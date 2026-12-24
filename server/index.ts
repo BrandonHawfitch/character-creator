@@ -12,17 +12,21 @@ import { checkCharacter, checkPack, Invalid } from '../shared/schema.ts';
 import { EDITIONS, PACK_LISTS, type Edition, type Pack, type Profile } from '../shared/types.ts';
 import { AiLink } from './ai.ts';
 import { Auth } from './auth.ts';
+import { Books, type Fetcher } from './books.ts';
 import { fetchPage } from './fetch-page.ts';
-import { HttpError, readJson, send, sendJson } from './http.ts';
-import { newId, Store } from './store.ts';
+import { HttpError, readJson, send, sendKept, sendJson } from './http.ts';
+import { newId, Store, withoutMonsters } from './store.ts';
+import { Table } from './table.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
-export function createApp(opts: { data: string; content?: string; dist?: string; hosts?: string[] }) {
+export function createApp(opts: { data: string; content?: string; dist?: string; hosts?: string[]; /** for tests: stands in for the internet */ fetcher?: Fetcher }) {
   const store = new Store(opts.data, opts.content ?? path.join(root, 'content'));
   const auth = new Auth(opts.data);
   const ai = new AiLink();
+  const table = new Table(store, opts.data);
+  const books = new Books(store, opts.fetcher);
   const dist = opts.dist ?? path.join(root, 'dist');
 
   /** Only names a home server goes by, so another site can't point its own name at us and use the browser as a go-between. */
@@ -48,6 +52,9 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
       throw new HttpError(404, 'Not found.');
     }
 
+    // ---- the shared screen: whoever has its link, no profile needed
+    if (a === 'screen' && m === 'GET') { table.checkToken(id); if (sub === 'live') return table.listen(res, null); return ok(table.view()); }
+
     // ---- profiles
     const me = auth.me(req);
     if (a === 'state' && m === 'GET') return ok({ profiles: auth.list(), me, problems: me?.role === 'dm' ? store.problems : [] });
@@ -68,6 +75,9 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     }
 
     const dmOnly = () => { if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can add or change library content.'); };
+
+    if (a === 'live' && m === 'GET') return table.listen(res, me);
+    if (a === 'table' || a === 'fights' || a === 'party') return ok(await table.handle(me, m, parts, m === 'POST' || m === 'PUT' ? await readJson(req) : undefined));
 
     // ---- characters
     if (a === 'characters') {
@@ -94,9 +104,10 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     // ---- content
     if (a === 'content' && m === 'GET') {
       const c = store.content(edition(id));
-      const headers = { ETag: c.tag, 'Cache-Control': 'private, no-cache' };
-      if (req.headers['if-none-match'] === c.tag) { res.writeHead(304, headers); res.end(); return; }
-      return send(req, res, 200, c.packs, { ...headers, 'Content-Type': 'application/json; charset=utf-8' });
+      const [body, tag] = me.role === 'dm' ? [c.packs, c.tag] : [c.open, c.openTag];
+      const headers = { ETag: tag, 'Cache-Control': 'private, no-cache' };
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, headers); res.end(); return; }
+      return sendKept(req, res, tag, body, { ...headers, 'Content-Type': 'application/json; charset=utf-8' });
     }
     if (a === 'packs') {
       if (m !== 'GET') dmOnly();
@@ -105,6 +116,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
         const b = await readJson(req);
         const pid = String(b.id ?? '');
         if (store.builtin.some((p) => p.id === pid)) throw new HttpError(400, 'The built-in content can’t be changed. Save to your own pack.');
+        if (store.packs.get(pid)?.synced) throw new HttpError(400, 'A synced book can’t be added to: the next sync would undo it. Save to your own pack.');
         await store.savePack(pid, (old) => {
           if (old) { if (old.edition !== b.edition) throw new HttpError(400, `“${old.name}” is for the ${old.edition} rules.`); }
           const next: any = old ? { ...old } : { format: 'loreforge.pack', version: 1, id: pid, name: b.name, edition: b.edition, description: b.description, addedBy: me.id };
@@ -113,9 +125,18 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
         });
         return ok();
       }
+      // a whole pack file, as it is: replaces the pack with the same id
+      if (m === 'POST' && id === 'whole') {
+        const b = checkPack(await readJson(req));
+        if (store.builtin.some((p) => p.id === b.id)) throw new HttpError(400, 'The built-in content can’t be changed.');
+        if (b.id.startsWith('homebrew-') && store.packs.has(b.id)) throw new HttpError(400, 'This file would replace the edits made here. Add its entries through the review below instead.');
+        if (store.packs.get(b.id) && store.packs.get(b.id)!.edition !== b.edition) throw new HttpError(400, 'A pack with this id is already here for the other edition.');
+        await store.savePack(b.id, () => ({ ...b, addedBy: me.id }));
+        return ok();
+      }
       const pack = store.packs.get(id ?? '');
       if (!pack) throw new HttpError(404, 'That pack doesn’t exist, or is built in.');
-      if (m === 'GET') return ok(pack);
+      if (m === 'GET') return ok(me.role === 'dm' ? pack : withoutMonsters(pack));
       if (m === 'DELETE') {
         const list = PACK_LISTS.find((l) => l === sub);
         await store.savePack(pack.id, (old) => {
@@ -126,6 +147,14 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
         });
         return ok();
       }
+    }
+
+    // ---- whole books, for DMs
+    if (a === 'books') {
+      dmOnly();
+      if (!id && m === 'GET') return ok(await books.view());
+      if (id === 'job' && m === 'GET') return ok({ job: books.progress() });
+      if (id === 'sync' && m === 'POST') return ok({ job: await books.start((await readJson(req)).books, me.id) });
     }
 
     // ---- importing, for DMs

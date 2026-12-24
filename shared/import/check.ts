@@ -87,7 +87,7 @@ export function testDrive(content: Content, classId: string, level: number, subc
 }
 
 const withEntry = (content: Content, kind: Kind, entry: { id: string }): Content => {
-  const list = ({ class: 'classes', subclass: 'subclasses', species: 'species', subspecies: 'subspecies', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items', options: 'optionSets' } as const)[kind];
+  const list = ({ class: 'classes', subclass: 'subclasses', species: 'species', subspecies: 'subspecies', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items', options: 'optionSets', monster: 'monsters' } as const)[kind];
   return { ...content, [list]: { ...content[list], [entry.id]: entry } };
 };
 

@@ -1,0 +1,66 @@
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { gather } from '../scripts/export-content.ts';
+import { createApp } from '../server/index.ts';
+import { importText } from '../shared/import/index.ts';
+import type { Pack } from '../shared/types.ts';
+import { c14 } from './helpers.ts';
+
+const head = { format: 'loreforge.pack' as const, version: 1 as const, edition: '2014' as const };
+const f = (id: string, text: string, more = {}) => ({ id, name: id, level: 3, text, ...more });
+const sub = (id: string, features: unknown[]) => ({ id, name: id, classId: 'fighter', text: '', features });
+const builtin = { ...head, id: 'srd', name: 'SRD', feats: Object.values(c14.feats), spells: Object.values(c14.spells) } as Pack;
+const packs = [
+  { ...head, id: 'homebrew-2014', name: 'Homebrew', subclasses: [sub('edited', [f('e-1', 'Mine.')])] },
+  { ...head, id: 'one', name: 'One', feats: [{ id: 'grappler', name: 'Grappler', text: 'x' }], subclasses: [sub('edited', [f('e-1', 'Theirs.')]), sub('knight', [f('k-1', 'See rules', { effects: [{ type: 'spell', spell: 'old-name' }] }), f('k-2', 'Wrong.')])], optionSets: [{ id: 'styles', name: 'Styles', options: [{ id: 'a', name: 'A', text: '' }] }] },
+  { ...head, id: 'two', name: 'Two', optionSets: [{ id: 'styles', name: 'Styles', options: [{ id: 'b', name: 'B', text: '' }] }] },
+  { ...head, id: 'open5e-x', name: 'Book', synced: '2026-01-01', feats: [{ id: 'x-feat', name: 'X', text: '' }] },
+] as unknown as Pack[];
+const fill = { edition: '2014' as const, remove: ['k-2'], spells: { 'old-name': 'new-name' }, add: { spells: [{ ...c14.spells.fireball, id: 'new-name', name: 'New Name' }, c14.spells.fireball] }, features: { 'k-1': { name: 'Bond', text: 'As an action, bond.', effects: [{ type: 'bonus' as const, target: 'initiative', value: 'cha' }] }, nope: { text: '' } } };
+
+describe('one file with everything', () => {
+  const made = gather('2014', structuredClone(packs), builtin, [fill]);
+  it('joins packs, lets edits win, fills gaps, and leaves synced books and built-in entries out', () => {
+    const p = made.pack;
+    expect(p.subclasses!.find((s) => s.id === 'edited')!.features[0].text).toBe('Mine.');
+    expect(p.subclasses!.find((s) => s.id === 'knight')!.features).toEqual([f('k-1', 'As an action, bond.', { name: 'Bond', effects: [{ type: 'spell', spell: 'new-name' }, { type: 'bonus', target: 'initiative', value: 'cha' }] })]);
+    expect(p.optionSets![0].options.map((o) => o.id)).toEqual(['a', 'b']);
+    expect(p.spells!.map((s) => s.id)).toEqual(['new-name']);
+    expect(p.feats).toBeUndefined();
+    expect(made).toMatchObject({ dropped: ['Grappler'], filled: 1, unused: ['nope'] });
+  });
+  it('is recognised as a complete pack', () => {
+    expect(importText(JSON.stringify(made.pack), c14, { edition: '2014' }).whole).toMatchObject({ id: 'my-library-2014' });
+    expect(importText(JSON.stringify(made.pack), c14, { edition: '2024' }).whole).toBeUndefined();
+  });
+
+  describe('uploaded', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loreforge-whole-'));
+    const app = createApp({ data: dir });
+    let base = '';
+    beforeAll(async () => { await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/`; });
+    afterAll(() => { app.server.closeAllConnections(); app.server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const post = (url: string, body: unknown, cookie = '') => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify(body) });
+    it('arrives exactly, replaces itself, and can’t touch built-in content or edits', async () => {
+      const who = async (name: string) => (await post('profiles', { name })).headers.get('set-cookie')!.split(';')[0];
+      const dm = await who('Dee');
+      const ann = await who('Ann');
+      expect((await post('packs/whole', made.pack, ann)).status).toBe(403);
+      expect((await post('packs/whole', made.pack, dm)).status).toBe(200);
+      const { addedBy, ...got } = app.store.packs.get('my-library-2014')!;
+      expect(addedBy).toBeTruthy();
+      expect(got).toEqual(made.pack);
+      const { subclasses: _s, ...less } = made.pack;
+      expect((await post('packs/whole', less, dm)).status).toBe(200);
+      expect(app.store.packs.get('my-library-2014')!.subclasses).toBeUndefined();
+      expect((await post('packs/whole', { ...made.pack, id: app.store.builtin.find((p) => p.edition === '2014')!.id }, dm)).status).toBe(400);
+      expect((await post('packs/whole', { ...made.pack, edition: '2024' }, dm)).status).toBe(400);
+      await post('packs', { ...made.pack, id: 'homebrew-2014' }, dm);
+      expect((await post('packs/whole', { ...made.pack, id: 'homebrew-2014' }, dm)).status).toBe(400);
+      expect((await post('packs/whole', { nonsense: true }, dm)).status).toBe(400);
+    });
+  });
+});

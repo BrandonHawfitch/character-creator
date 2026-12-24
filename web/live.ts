@@ -1,0 +1,48 @@
+/** Hears from the server when something changed, so open screens stay in step. The news is only "this changed"; the page then asks for it. */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PlayerView } from '../shared/encounter.ts';
+import { api } from './api.ts';
+
+export type News = 'hello' | 'table' | 'fight' | 'party' | 'character';
+type Hear = (what: News, data: { id?: string; rev?: number }) => void;
+const ears = new Set<Hear>();
+let source: EventSource | null = null;
+let from = '';
+let always = false;
+const open = () => {
+  source?.close();
+  source = new EventSource(from);
+  for (const n of ['hello', 'table', 'fight', 'party', 'character'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); ears.forEach((f) => f(n, d)); });
+};
+/** keep: stay connected while hidden, for a screen that nobody touches. */
+let turn = 0;
+/** Listens to one address at a time. Returns what stops it, unless something else has connected since. */
+export function connect(url: string, keep = false) { const mine = ++turn; from = url; always = keep; open(); return () => { if (mine === turn) disconnect(); }; }
+function disconnect() { source?.close(); source = null; from = ''; }
+// a hidden tab lets go of its connection (browsers allow only a few), and catches up with "hello" when it's back
+document.addEventListener('visibilitychange', () => { if (!from || always) return; if (document.visibilityState === 'hidden') { source?.close(); source = null; } else open(); });
+
+export function useNews(f: Hear) { const now = useRef(f); now.current = f; useEffect(() => { const g: Hear = (a, b) => now.current(a, b); ears.add(g); return () => { ears.delete(g); }; }, []); }
+
+/** Loads something now and whenever the news concerns it. The newest answer wins, whatever order they arrive in. */
+export function useFresh<T>(load: () => Promise<T>, concerns: (what: News, data: { id?: string }) => boolean, key = ''): { v: T | undefined; error: unknown; set: (v: T) => void; again: () => void } {
+  const [v, setV] = useState<T>();
+  const [error, setError] = useState<unknown>(null);
+  const n = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const again = () => { const mine = ++n.current; load().then((x) => { if (mine === n.current) { setV(x); setError(null); } }, (e) => { if (mine === n.current) setError(e); }); };
+  useEffect(() => { setV(undefined); setError(null); again(); return () => { n.current++; clearTimeout(timer.current); }; }, [key]);
+  useNews((what, data) => { if (what === 'hello' || concerns(what, data)) { clearTimeout(timer.current); timer.current = setTimeout(again, 40); } });
+  return { v, error, set: (x) => { n.current++; setV(x); }, again };
+}
+export type SeenTable = (PlayerView & { now: number }) | null;
+export const useTable = () => useFresh<SeenTable>(() => api('GET', 'table'), (w) => w === 'table');
+/** Seconds since a moment on the server's clock. */
+export function useSeconds(since: number | undefined, serverNow: number | undefined) {
+  const [, tick] = useState(0);
+  const skew = useRef(0);
+  useEffect(() => { if (serverNow) skew.current = Date.now() - serverNow; }, [serverNow]);
+  useEffect(() => { if (!since) return; const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, [since]);
+  return since ? Math.max(0, Math.floor((Date.now() - skew.current - since) / 1000)) : 0;
+}
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -7,6 +7,7 @@ import { mod, signed } from '../../shared/engine.ts';
 import { ABILITY_NAMES, type Ability, type ActionTime, type Attack, type Spell, type Stat } from '../../shared/types.ts';
 import { levelName, SpellText } from '../choices.tsx';
 import { CONDITION, plainText, Term, Terms } from '../tips.tsx';
+import { AtTable, useInFight } from './table.tsx';
 import { Breakdown, Dialog, Field, Icon, Note, Prose, RollRow, Segmented, useApp, useChar } from '../ui.tsx';
 
 const EX14 = ['', 'Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attacks and saves', 'Maximum HP halved', 'Speed 0', 'Death'];
@@ -71,6 +72,7 @@ export function Play() {
   const tab = (id: Show, name: string, t: ActionTime[]) => ({ id, name: <>{name} <small>{count(t)}</small></> });
   const turnUsed = (t: ActionTime) => !!p.turn && (t === 'action' || t === 'bonus' || t === 'reaction') && p.turn[t];
   return <div class="stack">
+    <AtTable id={c.id} />
     <Status onSave={setSave} onRest={() => setResting(true)} />
     {sheet.noCasting && spells.length > 0 && <Note bad>{sheet.noCasting}</Note>}
     <div class="playcols">
@@ -134,10 +136,11 @@ function SpellRows({ list, onCast }: { list: Castable[]; onCast: (x: Castable) =
 function Status({ onSave, onRest }: { onSave: (dc: number) => void; onRest: () => void }) {
   const { c, update } = useChar();
   const t = c.play.turn;
+  const led = useInFight(c.id);
   const flip = (k: 'action' | 'bonus' | 'reaction') => update((x) => (x.play.turn ? { ...x, play: { ...x.play, turn: { ...x.play.turn, [k]: !x.play.turn[k] } } } : x));
   return <div class="status"><Hp onSave={onSave} />
-    <section class="panel stack tight"><div class="row between"><h2>{t ? `Round ${t.round}` : 'Your turn'}</h2><div class="row"><button class="quiet" onClick={onRest}>Rest</button>{t && <button class="quiet" onClick={() => update(K.endTurns)}>End combat</button>}</div></div>
-      {t ? <><div class="turn">{([['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction']] as const).map(([k, l]) => <button key={k} class={t[k] ? 'used' : ''} aria-pressed={!t[k]} data-tip={l} data-tip-more onClick={() => flip(k)}><Icon n={t[k] ? 'close' : 'check'} /><span>{l}<small>{t[k] ? 'used' : 'ready'}</small></span></button>)}</div><button class="primary" onClick={() => update(K.nextTurn)}>Start my next turn</button></>
+    <section class="panel stack tight"><div class="row between"><h2>{t ? `Round ${t.round}` : 'Your turn'}</h2><div class="row"><button class="quiet" onClick={onRest}>Rest</button>{t && !led && <button class="quiet" onClick={() => update(K.endTurns)}>End combat</button>}</div></div>
+      {t ? <><div class="turn">{([['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction']] as const).map(([k, l]) => <button key={k} class={t[k] ? 'used' : ''} aria-pressed={!t[k]} data-tip={l} data-tip-more onClick={() => flip(k)}><Icon n={t[k] ? 'close' : 'check'} /><span>{l}<small>{t[k] ? 'used' : 'ready'}</small></span></button>)}</div>{led ? <small>The DM keeps the turns. These reset when yours begins.</small> : <button class="primary" onClick={() => update(K.nextTurn)}>Start my next turn</button>}</>
         : <><p class="soft">Track rounds, and see at a glance what you’ve used this turn.</p><div><button class="primary" onClick={() => update(K.startTurns)}>Start combat</button></div></>}
       {c.play.concentration && <div class="conc"><span class="grow"><Term>Concentration</Term>: <b>{c.play.concentration.name}</b></span><button onClick={() => update((x) => K.dropConcentration(x))}>End</button></div>}
     </section></div>;

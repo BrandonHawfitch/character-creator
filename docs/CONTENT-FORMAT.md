@@ -38,9 +38,11 @@ One pack belongs to one edition. Every list is optional.
 }
 ```
 
-Lists: `classes`, `subclasses`, `species`, `subspecies`, `backgrounds`, `feats`, `spells`, `items`, `optionSets`, `buffs`.
+Lists: `classes`, `subclasses`, `species`, `subspecies`, `backgrounds`, `feats`, `spells`, `items`, `optionSets`, `buffs`, `monsters`.
 
 Entries refer to each other by `id`, a lower-case name with hyphens. When two packs have the same id in the same list, the later pack's entry is used. Option sets with the same id are combined.
+
+A pack with `synced` (a date) is a whole book kept in step with Open5e. Entries can't be added to it; edits go in the homebrew pack.
 
 Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're always read last, and an option set in one replaces the whole list instead of adding to it.
 
@@ -67,6 +69,24 @@ Besides `effects`, `resources`, `buffs` and `actions`, items can have:
 | `bonus` | Magic bonus: attack and damage for a weapon, AC for armor and shields |
 | `base` | Ordinary items it can be made from, for "any sword". The player picks one, which sets its numbers and the training it needs |
 | `attunement`, `attuneText` | Effects wait until it's attuned; who can attune, in words |
+
+### Monsters
+
+Only DMs receive these.
+
+| Field | Meaning |
+|---|---|
+| `size`, `type`, `alignment` | As printed |
+| `ac`, `acNote`, `hp`, `hpDice`, `speed` | `hpDice` (`"3d6 + 3"`) is used for rolled hit points |
+| `scores` | `{ "str": 8, "dex": 14, … }` |
+| `saves`, `skills` | Totals, only where they differ from the plain modifier |
+| `cr`, `xp`, `prof`, `initiative` | `cr` is a number (`0.25`). The rest follow from it and Dexterity when left out |
+| `vulnerable`, `resist`, `immune`, `conditionImmune`, `senses`, `languages`, `gear` | Text |
+| `traits`, `actions`, `bonus`, `reactions`, `legendary` | Lists of `{ "name", "text" }` |
+| `legendaryCount` | Legendary actions each round |
+| `image` | A small picture as a `data:` address |
+
+Attacks, damage, save DCs and limits are read from the words: `+5 to hit`, `Hit: 7 (1d8 + 3)`, `DC 13 Dexterity saving throw`, `(Recharge 5-6)`, `(3/Day)`.
 
 ### Effects
 
@@ -110,3 +130,7 @@ A character file stores decisions, manual overrides and what changed at the tabl
 | `play` | Hit points, slots and uses spent, conditions, concentration, turn |
 
 **Export** on the characters page saves this file, and **Import a character file** reads it back.
+
+## Encounter
+
+One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It has `name`, `folder`, `edition`, `round`, `active` (whose turn it is) and `combatants`. A monster keeps its own copy of its stat block in `block`, with its `hp`, `max`, `temp`, `tags` and `used`. A character is only a reference (`character`), because its hit points and conditions live in the character's own file. `data/table.json` holds the table settings and the link for the shared screen.

@@ -28,6 +28,8 @@ const always = (l?: string[]) => !!l?.some((x) => !x.includes(': '));
 export function modeFor(chosen: Mode, s: { adv?: string[]; dis?: string[] }): Mode { const up = chosen === 'adv' || always(s.adv); const down = chosen === 'dis' || always(s.dis); return up === down ? 'normal' : up ? 'adv' : 'dis'; }
 export { rollD20, rollDice, type Roll };
 
+/** Whatever is typed or chosen here isn’t a shortcut. */
+export const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement; return !!t.closest?.('input:not([type=checkbox], [type=radio]), textarea, select, dialog, [contenteditable]') || !!document.querySelector('dialog[open]'); };
 export const go = (hash: string) => { location.hash = hash; };
 export function useMedia(q: string) { const [m, set] = useState(() => matchMedia(q).matches); useEffect(() => { const x = matchMedia(q); const f = () => set(x.matches); x.addEventListener('change', f); return () => x.removeEventListener('change', f); }, [q]); return m; }
 export function useTitle(t: string) { useEffect(() => { document.title = t ? `${t} · Loreforge` : 'Loreforge'; }, [t]); }
@@ -39,6 +41,7 @@ export const hue = (cls?: string) => ({ '--hue': String(cls ? HUES[cls] ?? [...c
 // ---------------------------------------------------------------- small things
 
 const ICONS: Record<string, string> = {
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', hide: 'M3 3l18 18M10 5.300A9.500 9.500 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.700M6 7.500A17 17 0 0 0 2 12s4 7 10 7a9.500 9.500 0 0 0 4-.9M10 10a3 3 0 0 0 4 4', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.500 1.500M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.500-1.500', heart: 'M12 20S4 15 4 9a4 4 0 0 1 8-1.500A4 4 0 0 1 20 9c0 6-8 11-8 11z', skull: 'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14zM9 11v1M15 11v1M12 15v1', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
   play: 'M14.5 4 20 3l-1 5.500L9 18.500 5.500 15zM4 13l7 7M7 17l-4 4', abilities: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.500-8 8-8s8 3 8 8', spells: 'M12 3l2.200 6.300L21 11l-6.800 1.700L12 19l-2.200-6.300L3 11l6.800-1.700zM19 16v5M16.500 18.500h5', items: 'M6 9h12l1.500 12h-15zM9 9V7a3 3 0 0 1 6 0v2M9 14h6', features: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6', about: 'M4 20l1-5L16 4l4 4L9 19z',
   back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12', theme: 'M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z', check: 'M5 13l4 4L19 7', right: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7', dn: 'M12 5v14M6 13l6 6 6-6', gear: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM8 14.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5', edit: 'M4 20l1-5L16 4l4 4L9 19z', up: 'M12 19V5M6 11l6-6 6 6', d20: 'M12 2.500 20.500 7v10L12 21.500 3.500 17V7zM12 7l5 8.500H7zM12 2.500V7M3.500 7 12 7l8.500 0M3.500 17l3.500-1.500M20.500 17 17 15.500M12 21.500l-5-6M12 21.500l5-6',
 };
