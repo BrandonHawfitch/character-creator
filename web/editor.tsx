@@ -184,7 +184,28 @@ function Dice({ v, set }: { v?: Any; set: (d: Any | undefined) => void }) {
   return <F label="Dice by slot level" hint="3: 8d6, 4: 9d6. For cantrips, by character level: 1: 1d10, 5: 2d10. + MOD adds the casting ability"><input value={t ?? dieText(v)} onInput={(e) => { const s = e.currentTarget.value; setT(s); const o = Object.fromEntries([...s.matchAll(/(\d+)\s*:\s*([^,]+)/g)].map((m) => [m[1], m[2].trim()])); set(Object.keys(o).length ? o : undefined); }} onBlur={() => setT(null)} /></F>;
 }
 
-export { unfinished };
+/** What still has to be filled in before an entry can be saved. */
+export function unfinished(list: PackList, e: Any, content?: Content, also: (l: PackList, id: string) => boolean = () => false): string {
+  if (!e.name?.trim() || !e.id) return 'give it a name';
+  const has = (l: 'classes' | 'species', id: string) => !content || !!content[l][id] || also(l, id);
+  if (list === 'subclasses' && !(e.classId && has('classes', e.classId))) return 'choose its class';
+  if (list === 'subspecies' && !(e.speciesId && has('species', e.speciesId))) return 'choose its species';
+  if (list === 'classes' && e.saves?.length !== 2) return 'choose two saving throws';
+  const unnamed = POWER_LISTS.some((l) => Array.isArray(e[l]) && list === 'monsters' && e[l].some((p: Power) => !p.name?.trim()));
+  if (unnamed) return 'name every trait and action';
+  const noName = e.features?.find((f: Feature) => !f.name?.trim()) ?? e.options?.find((o: Option) => !o.name?.trim());
+  if (noName) return `name every ${e.features ? 'feature' : 'option'}`;
+  const bad = findBad(e);
+  return bad === null ? '' : bad ? `fix “${bad}”` : 'fill in the empty number or formula';
+}
+const FORMULAS = new Set(['value', 'formula', 'when', 'max', 'die', 'count', 'prereq', 'cantrips', 'cost', 'dc', 'shortRegain', 'maxSpellLevel', 'attuneIf']);
+/** The first formula that can't be worked out. */
+function findBad(x: unknown): string | null {
+  if (!x || typeof x !== 'object') return null;
+  if (!Array.isArray(x)) for (const [k, v] of Object.entries(x as Any)) if (typeof v === 'string' && FORMULAS.has(k) && !(k === 'value' && ['proficiency', 'defense'].includes((x as Any).type)) && !(k === 'cost' && !(x as Any).time) && checkFormula(v)) return v;
+  for (const v of Object.values(x as Any)) { const b = findBad(v); if (b !== null) return b; }
+  return null;
+}
 
 export function EntryForm({ list, e, onChange, content, also = [], lockId }: { list: PackList; e: Any; onChange: (e: Any) => void; content: Content; /** entries being imported alongside, that this one may belong to */ also?: { list: PackList; id: string; name: string }[]; lockId?: boolean }) {
   const [json, setJson] = useState<string | null>(null);
