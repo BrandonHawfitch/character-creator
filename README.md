@@ -1,0 +1,113 @@
+# Loreforge
+
+A Dungeons & Dragons 5e character creator and play tracker for your home network. Working name; change it whenever you like.
+
+- What it should do, and why: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+- The two JSON formats: [docs/CONTENT-FORMAT.md](docs/CONTENT-FORMAT.md)
+
+## Run it on this PC
+
+Needs Node.js 22.18 or newer.
+
+```
+npm install
+npm run build
+npm start
+```
+
+Open http://localhost:8080. The first profile you create is the DM, who can see every character.
+
+## Put it on the Raspberry Pi
+
+It runs in the Prototype Hub on `pi-node-1`, in its own folder: `projects/loreforge`. The hub builds the `Dockerfile` and runs it on port 4008 (`hub.json`). Nothing else needs installing on the Pi.
+
+1. **On the Pi**, clone the repository into the hub's `projects` folder. The repository is private, so the Pi needs its own read-only deploy key (GitHub: repository **Settings > Deploy keys**):
+
+   ```
+   ssh-keygen -t ed25519 -N "" -C pi-node-1-loreforge -f ~/.ssh/loreforge_deploy
+   cat ~/.ssh/loreforge_deploy.pub
+   cd /path/to/projects
+   git clone -c core.sshCommand="ssh -i ~/.ssh/loreforge_deploy -o IdentitiesOnly=yes" git@github.com:BrandonHawfitch/character-creator.git loreforge
+   ```
+2. **In the hub**, http://pi-node-1.local:4000, press **Launch** on Loreforge. The first launch takes a few minutes.
+3. **To bring your characters along**, run this **on the PC** while it is running on the Pi, then press **Restart** in the hub:
+
+   ```
+   npm run deploy:data
+   npm run deploy:data
+   ```
+
+   It copies profiles, characters and packs, and stops if the Pi already has any. From then on the PC and the Pi are separate copies.
+
+**To update later**, push from the PC, run `git pull` in `projects/loreforge` on the Pi, and press **Rebuild** in the hub (log in with **Admin** first). Characters stay: they are in a Docker volume, not in the project folder. **Reset data** deletes them.
+
+The hub's **Files** tab shows the project folder to anyone on your network, so `data/` is never copied there.
+
+Without git, `npm run deploy` copies the code from the PC instead. For another host or folder: `node scripts/deploy-pi.ts --host NAME --dir /path/to/projects`.
+
+**Keep it at home.** It uses plain HTTP and short PINs, which suit a home network. Don't forward a port to it from the internet.
+
+### Settings
+
+Environment variables, all optional:
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `8080` | Port to listen on |
+| `HOST` | `0.0.0.0` | `127.0.0.1` allows this computer only |
+| `LOREFORGE_DATA` | `data` | Where profiles, characters and packs are kept |
+| `LOREFORGE_HOSTS` | none | Extra host names to answer to, separated by commas. IP addresses, plain names and `.local`, `.lan` or `.home` names already work |
+
+### Backups
+
+Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
+Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
+
+## Adding content
+
+Only DM profiles can do this. Everything is in the **DM workshop**:
+
+- **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
+- **Import** is described below.
+- **Packs** exports and deletes whole content files.
+
+**Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
+
+For a class, use its main page. Subclasses and option lists on other pages are offered next. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
+
+The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
+
+To test the importer against saved pages, put them in `data/import-tests/` and run `npm run check-import`.
+
+Kammerer custom data files can go through the same page, or be converted from the command line:
+
+```
+npm run import-kammerer -- "../DnD Scraper/CustomBuilderFull.json"
+```
+
+That file has already been converted to `data/packs/custom-builder-full.json`. It contains text from published books, so `data/` is excluded from git. Keep it private.
+
+### The AI helper
+
+Optional, for pages the normal reader can't follow. The model runs on the computer you're browsing from, not on the Pi.
+
+1. In **DM workshop > Import**, choose the edition, then **AI helper**, then **Get a connection code**.
+2. Run the command it shows in a terminal on your PC. It needs Node.js 20 or newer.
+3. Pick a model and download it (2.5 to 12 GB), or use one you already have in Ollama.
+
+The helper connects out to Loreforge and only sorts text. Everything it downloads is in `.loreforge-ai` in your home folder; delete that to remove it.
+
+## Development
+
+| Command | Does |
+| --- | --- |
+| `npm run dev:server` and `npm run dev` | Server, and the interface with live reload at http://localhost:5173 |
+| `npm test` | Rules, combat, importer and server tests |
+| `npm run typecheck` | Type checks |
+| `npm run content` | Rebuilds `content/` from `sources/` |
+
+`shared/` holds the rules engine, formats and importer; `server/` stores files and serves the API; `web/` is the interface.
+
+## Credits
+
+Rules content comes from the System Reference Documents 5.1 and 5.2 by Wizards of the Coast LLC (CC BY 4.0), as structured by [5e-bits/5e-database](https://github.com/5e-bits/5e-database). The Library page shows the full notice. Inspired by Walter Kammerer's Fifth Edition Character Sheet. Unofficial, and not endorsed by Wizards of the Coast.

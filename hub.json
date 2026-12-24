@@ -1,0 +1,13 @@
+{
+  "port": 4008,
+  "volumes": [
+    "/app/data"
+  ],
+  "links": [
+    {
+      "label": "Open",
+      "path": "/"
+    }
+  ],
+  "notes": "Pick or create a profile first. DMs also get the workshop for custom content."
+}

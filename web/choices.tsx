@@ -1,0 +1,209 @@
+/** The controls for making decisions: one ChoiceBox per open choice, plus ability scores and spells. */
+import { useMemo, useState } from 'preact/hooks';
+import { featPicks, hpForLevel, mod, picksFor, prune, signed, type Pick } from '../shared/engine.ts';
+import { ABILITIES, ABILITY_NAMES, type Ability, type Caster, type Character, type Content, type Sheet, type Slot, type Spell } from '../shared/types.ts';
+import { Chips, Dialog, Icon, Note, NumberInput, PickList, Prose, Segmented } from './ui.tsx';
+
+export interface Editing { c: Character; content: Content; sheet: Sheet; /** change the build; choices that no longer apply are dropped */ set: (f: (c: Character) => Character) => void }
+export const setBuild = (c: Character, b: Partial<Character['build']>): Character => ({ ...c, build: { ...c.build, ...b } });
+export const tidy = (content: Content, f: (c: Character) => Character) => (c: Character) => prune(f(c), content);
+
+const isCompact = (s: Slot) => ['skill', 'expertise', 'language', 'tool'].includes(s.choice.kind);
+export function ChoiceBox({ slot, e, heading = 'h3' }: { slot: Slot; e: Editing; heading?: 'h3' | 'h4' }) {
+  const H = heading;
+  const { choice, count, chosen } = slot;
+  const picks = useMemo(() => picksFor(slot, e.c, e.content, e.sheet), [e.c, e.content]);
+  const set = (ids: string[]) => e.set((c) => { const choices = { ...c.build.choices }; if (ids.length) choices[slot.key] = ids; else delete choices[slot.key]; return setBuild(c, { choices }); });
+  const left = choice.kind === 'asi' ? (slot.complete ? 0 : 1) : Math.max(0, count - chosen.length);
+  return <section class="choice" id={`choice-${slot.key}`}>
+    <header><H>{choice.label}</H><small>{slot.source}</small><span class={`state${slot.complete ? ' ok' : ''}`}>{slot.complete ? 'Done' : choice.kind === 'asi' ? 'Choose' : `${left} left to choose`}</span></header>
+    {choice.text && <p class="soft">{choice.text}</p>}
+    {choice.kind === 'asi' ? <Asi {...{ slot, e, set }} />
+      : choice.kind === 'ability' ? <Points {...{ slot, picks, set, e }} />
+        : isCompact(slot) ? <Chips picks={picks} chosen={chosen} count={count} onChange={set} label={choice.label} />
+          : <PickList picks={picks} chosen={chosen} count={count} onChange={set} label={choice.label} />}
+  </section>;
+}
+/** Raise scores with + and −, always showing what a score is and what it becomes. */
+function Raise({ e, chosen, count, amount, each, allowed, set }: { e: Editing; chosen: string[]; count: number; amount: number; each: number; allowed: Ability[]; set: (ids: string[]) => void }) {
+  const left = count - chosen.length;
+  return <div class="stack tight"><p class="left" aria-live="polite">{left ? <><b>{left}</b> {left === 1 ? 'increase' : 'increases'} left to place</> : <b>All placed</b>}</p><ul class="raise">{allowed.map((a) => {
+    const n = chosen.filter((x) => x === a).length;
+    const after = e.sheet.scores[a].value;
+    const before = Math.max(after - n * amount, 0);
+    const cap = after >= 20;
+    const less = () => { const i = chosen.lastIndexOf(a); set(chosen.filter((_, j) => j !== i)); };
+    return <li key={a} class={n ? 'on' : ''}><span class="grow"><b data-tip={ABILITY_NAMES[a]} data-tip-more>{ABILITY_NAMES[a]}</b><small>{n ? <>{before} → <b>{after}</b>{mod(after) !== mod(before) ? `, modifier ${signed(mod(before))} → ${signed(mod(after))}` : `, modifier stays ${signed(mod(after))}`}</> : <>{after}, modifier {signed(mod(after))}{cap && ' (at the limit)'}</>}</small></span>
+      <div class="stepper"><button aria-label={`Lower ${ABILITY_NAMES[a]}`} disabled={!n} onClick={less}>−</button><b>{n ? `+${n * amount}` : '0'}</b><button aria-label={`Raise ${ABILITY_NAMES[a]}`} disabled={!left || n >= each || cap} onClick={() => set([...chosen, a])}>+</button></div></li>;
+  })}</ul></div>;
+}
+function Points({ slot, picks, set, e }: { slot: Slot; picks: Pick[]; set: (ids: string[]) => void; e: Editing }) {
+  return <Raise e={e} chosen={slot.chosen} count={slot.count} amount={slot.choice.amount ?? 1} each={slot.choice.repeat ? 2 : 1} allowed={picks.map((p) => p.id as Ability)} set={set} />;
+}
+function Asi({ slot, e, set }: { slot: Slot; e: Editing; set: (ids: string[]) => void }) {
+  const isFeat = !!slot.chosen[0]?.startsWith('feat:');
+  const [mode, setMode] = useState<'raise' | 'feat'>(isFeat ? 'feat' : 'raise');
+  const feats = useMemo(() => {
+    // the same prerequisite checks as an ordinary feat choice
+    const as: Slot = { ...slot, choice: { ...slot.choice, kind: 'feat', from: 'general' }, chosen: isFeat ? [slot.chosen[0].slice(5)] : [] };
+    const general = picksFor(as, e.c, e.content, e.sheet);
+    const rest = featPicks(e.content, undefined, e.sheet.level, () => undefined).filter((f) => !general.some((g) => g.id === f.id) && !e.content.feats[f.id].category);
+    return [...general, ...rest].filter((f) => !/^ability-score-improvement/.test(f.id));
+  }, [e.c, e.content]);
+  const a = slot.chosen.filter((x) => !x.startsWith('feat:'));
+  return <div class="stack tight">
+    <Segmented label="Improve abilities or take a feat" value={mode} onSet={(m) => { setMode(m); if ((m === 'feat') !== isFeat && slot.chosen.length) set([]); }} options={[{ id: 'raise', name: 'Improve abilities' }, { id: 'feat', name: 'Take a feat' }]} />
+    {mode === 'raise' ? <><p class="soft">Raise two abilities by 1, or one by 2. Scores stop at 20.</p><Raise e={e} chosen={a} count={2} amount={1} each={2} allowed={[...ABILITIES]} set={set} /></>
+      : <PickList picks={feats} chosen={isFeat ? [slot.chosen[0].slice(5)] : []} count={1} onChange={(ids) => set(ids.map((x) => `feat:${x}`))} label="Feats" />}
+  </div>;
+}
+
+// ---------------------------------------------------------------- ability scores
+
+const ARRAY = [15, 14, 13, 12, 10, 8];
+const COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+export const pointsSpent = (b: Partial<Record<Ability, number>>) => ABILITIES.reduce((n, a) => n + (COST[b[a] ?? 8] ?? 0), 0);
+/** A sensible order for each class, for "Suggest". */
+const ORDER: Record<string, Ability[]> = {
+  barbarian: ['str', 'con', 'dex', 'wis', 'cha', 'int'], bard: ['cha', 'dex', 'con', 'wis', 'int', 'str'], cleric: ['wis', 'con', 'str', 'dex', 'cha', 'int'], druid: ['wis', 'con', 'dex', 'int', 'cha', 'str'],
+  fighter: ['str', 'con', 'dex', 'wis', 'cha', 'int'], monk: ['dex', 'wis', 'con', 'str', 'cha', 'int'], paladin: ['str', 'cha', 'con', 'wis', 'dex', 'int'], ranger: ['dex', 'wis', 'con', 'str', 'int', 'cha'],
+  rogue: ['dex', 'con', 'wis', 'cha', 'int', 'str'], sorcerer: ['cha', 'con', 'dex', 'wis', 'int', 'str'], warlock: ['cha', 'con', 'dex', 'wis', 'int', 'str'], wizard: ['int', 'con', 'dex', 'wis', 'cha', 'str'], artificer: ['int', 'con', 'dex', 'wis', 'cha', 'str'],
+};
+export function AbilityEditor({ e }: { e: Editing }) {
+  const { method, base, rolls } = e.c.build.abilities;
+  const cls = e.c.build.levels[0]?.class;
+  const save = (x: Partial<Character['build']['abilities']>) => e.set((c) => setBuild(c, { abilities: { ...c.build.abilities, ...x } }));
+  const pool = method === 'array' ? ARRAY : method === 'roll' ? rolls ?? [] : [];
+  const assign = (a: Ability, v: number | null) => {
+    const next = { ...base };
+    if (v === null) delete next[a];
+    else {
+      const have = pool.filter((x) => x === v).length;
+      const users = ABILITIES.filter((x) => x !== a && base[x] === v);
+      // taken: swap with whoever has it
+      if (users.length >= have) { const other = users[0]; if (base[a] === undefined) delete next[other]; else next[other] = base[a]; }
+      next[a] = v;
+    }
+    save({ base: next });
+  };
+  const rollAll = () => { const got = ABILITIES.map(() => { const r = [1, 2, 3, 4].map(() => Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * 6) + 1).sort((x, y) => y - x); return r[0] + r[1] + r[2]; }).sort((x, y) => y - x); save({ rolls: got, base: {} }); };
+  const suggest = () => { const p = [...pool].sort((x, y) => y - x); save({ base: Object.fromEntries((ORDER[cls ?? ''] ?? ABILITIES).map((a, i) => [a, p[i]])) }); };
+  const spent = pointsSpent(base);
+  return <div class="stack">
+    <Segmented label="How to set scores" value={method} onSet={(m) => save({ method: m, base: m === 'points' ? Object.fromEntries(ABILITIES.map((a) => [a, Math.min(15, Math.max(8, base[a] ?? 8))])) : m === 'manual' ? Object.fromEntries(ABILITIES.map((a) => [a, base[a] ?? 10])) : {} })}
+      options={[{ id: 'array', name: 'Standard array' }, { id: 'points', name: 'Point buy' }, { id: 'roll', name: 'Roll' }, { id: 'manual', name: 'Type them in' }]} />
+    <div class="row">
+      {method === 'array' && <p class="soft grow">Give each ability one of 15, 14, 13, 12, 10 and 8.</p>}
+      {method === 'points' && <p class="grow">{27 - spent < 0 ? <b class="danger">{spent - 27} points over</b> : <><b>{27 - spent}</b> of 27 points left</>}</p>}
+      {method === 'roll' && <><button onClick={rollAll}><Icon n="d20" />{rolls ? 'Roll again' : 'Roll 4d6, drop the lowest, six times'}</button>{rolls && <p class="grow">You rolled <b>{rolls.join(', ')}</b></p>}</>}
+      {pool.length > 0 && cls && <button onClick={suggest}>Suggest for {e.content.classes[cls]?.name}</button>}
+    </div>
+    <div class="scroll"><table class="data abilitygrid"><thead><tr><th>Ability</th><th>{pool.length ? 'Tap a number to assign it' : method === 'roll' ? '' : 'Base score'}</th><th class="mid">{e.c.edition === '2014' ? 'Race and other' : 'Background and other'}</th><th class="mid">Score</th><th class="mid" data-tip="modifier">Modifier</th></tr></thead><tbody>{ABILITIES.map((a) => {
+      const total = e.sheet.scores[a].value;
+      const v = base[a];
+      const extra = total - (v ?? 10);
+      // each number in the pool is one button; a repeated number is taken by one ability at a time
+      const mineAt = v === undefined ? -1 : pool.findIndex((x, i) => x === v && ABILITIES.filter((o) => base[o] === v).indexOf(a) === pool.slice(0, i).filter((y) => y === v).length);
+      return <tr key={a}><th scope="row"><span data-tip={ABILITY_NAMES[a]}>{ABILITY_NAMES[a]}</span>{cls && (ORDER[cls] ?? e.content.classes[cls]?.saves ?? []).slice(0, 1).includes(a) && <small class="block">main ability</small>}</th>
+        <td>{pool.length ? <div class="nums" role="group" aria-label={`${ABILITY_NAMES[a]} base score`}>{pool.map((x, i) => { const on = i === mineAt; const owner = on ? undefined : ABILITIES.find((o) => o !== a && base[o] === x && ABILITIES.filter((q) => base[q] === x).indexOf(o) === pool.slice(0, i).filter((y) => y === x).length); return <button key={i} aria-pressed={on} class={owner ? 'taken' : ''} aria-label={`${x}${owner ? `, now ${ABILITY_NAMES[owner]}. Swap` : ''}`} data-tip={owner ? `Now on ${ABILITY_NAMES[owner]}. Tap to swap.` : undefined} onClick={() => assign(a, on ? null : x)}>{x}</button>; })}</div>
+          : method === 'points' ? <div class="stepper"><button aria-label={`Lower ${ABILITY_NAMES[a]}`} disabled={(v ?? 8) <= 8} onClick={() => save({ base: { ...base, [a]: (v ?? 8) - 1 } })}>−</button><b>{v ?? 8}</b><button aria-label={`Raise ${ABILITY_NAMES[a]}`} disabled={(v ?? 8) >= 15 || spent - COST[v ?? 8] + COST[(v ?? 8) + 1] > 27} onClick={() => save({ base: { ...base, [a]: (v ?? 8) + 1 } })}>+</button><small>{(v ?? 8) < 15 ? `next costs ${COST[(v ?? 8) + 1] - COST[v ?? 8]}` : 'highest'}</small></div>
+            : method === 'manual' ? <NumberInput value={v ?? 10} min={1} max={30} label={`${ABILITY_NAMES[a]} base score`} onSet={(n) => save({ base: { ...base, [a]: n } })} /> : <span class="soft">Roll first</span>}</td>
+        <td class="mid" data-l="other" data-tip={e.sheet.scores[a].parts.slice(1).map((p) => `${p.label} ${typeof p.value === 'number' ? signed(p.value) : p.value}`).join(', ') || undefined}>{extra ? signed(extra) : '–'}</td><td class="mid" data-l="score"><b>{v === undefined ? '–' : total}</b></td><td class="mid" data-l="modifier"><output class="bigmod">{v === undefined ? '–' : signed(mod(total))}</output></td></tr>;
+    })}</tbody></table></div>
+  </div>;
+}
+
+// ---------------------------------------------------------------- hit points by level
+
+export function HpEditor({ e }: { e: Editing }) {
+  const levels = e.c.build.levels;
+  if (levels.length < 2) return null;
+  const set = (i: number, hp: 'avg' | number) => e.set((c) => setBuild(c, { levels: c.build.levels.map((l, j) => (j === i ? { ...l, hp } : l)) }));
+  return <details><summary>Hit points at each level</summary><div class="stack tight"><p class="soft">Level 1 gives the full die. After that, take the average or type what you rolled. Constitution is added on top.</p>
+    {levels.map((l, i) => { const d = e.content.classes[l.class]?.hitDie ?? 8; return <div class="row" key={i}><b style={{ width: '10rem' }}>{i + 1}. {e.content.classes[l.class]?.name ?? l.class}</b>{i === 0 ? <span>{hpForLevel('max', d)}</span> : <><NumberInput label={`Hit points at level ${i + 1}`} min={1} max={d} value={hpForLevel(l.hp, d)} onSet={(n) => set(i, n)} /><button class="quiet" disabled={l.hp === 'avg'} onClick={() => set(i, 'avg')}>{l.hp === 'avg' ? 'Average' : 'Use average'}</button></>}</div>; })}</div></details>;
+}
+
+// ---------------------------------------------------------------- spells
+
+export const levelName = (n: number) => (n ? `Level ${n}` : 'Cantrips');
+export const spellLine = (s: Spell) => [s.level ? `Level ${s.level} ${s.school.toLowerCase()}` : `${s.school} cantrip`, s.time, s.range, s.concentration && 'concentration', s.ritual && 'ritual'].filter(Boolean).join(' · ');
+export function SpellText({ s }: { s: Spell }) {
+  return <div class="stack tight"><p class="soft">{spellLine(s)}</p><table class="parts"><tbody><tr><th scope="row">Components</th><td>{s.components}{s.material && ` (${s.material.replace(/\.$/, '')})`}</td></tr><tr><th scope="row">Duration</th><td>{s.duration}</td></tr></tbody></table><Prose text={s.text} />{s.higher && <><h4>At higher levels</h4><Prose text={s.higher} /></>}{s.source && <small>{s.source}</small>}</div>;
+}
+export interface Counts { cantrips: number; spells: number; book: number }
+export function spellCounts(c: Character, k: Caster, content: Content): Counts {
+  const s = c.spells[k.id] ?? { known: [], prepared: [] };
+  const lv = (id: string) => content.spells[id]?.level ?? 1;
+  return { cantrips: s.known.filter((x) => lv(x) === 0).length, spells: (k.mode === 'known' ? s.known : s.prepared).filter((x) => lv(x) > 0).length, book: s.known.filter((x) => lv(x) > 0).length };
+}
+export const bookSize = (k: Caster) => 4 + 2 * k.classLevel;
+
+/** Learn and prepare spells for one class, by that class's own method. */
+export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
+  const { content, c, sheet } = e;
+  const mine = c.spells[k.id] ?? { known: [], prepared: [] };
+  const n = spellCounts(c, k, content);
+  const [q, setQ] = useState('');
+  const [level, setLevel] = useState('');
+  const [only, setOnly] = useState('all');
+  const [open, setOpen] = useState<Spell | null>(null);
+  const granted = new Set(sheet.granted.map((g) => g.spell));
+  const list = useMemo(() => Object.values(content.spells).filter((s) => (only === 'any' || s.classes.includes(k.list)) && s.level <= k.maxSpellLevel && (s.level > 0 || k.cantrips > 0) || mine.known.includes(s.id) || mine.prepared.includes(s.id)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)), [content, k.list, k.maxSpellLevel, k.cantrips, only]);
+  const has = (s: Spell) => mine.known.includes(s.id) || mine.prepared.includes(s.id);
+  const shown = list.filter((s) => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (level === '' || s.level === Number(level)) && (only === 'all' || only === 'any' || (only === 'mine' ? has(s) || granted.has(s.id) : only === 'ritual' ? s.ritual : only === 'conc' ? s.concentration : !s.concentration)));
+  const put = (f: (s: { known: string[]; prepared: string[] }) => { known: string[]; prepared: string[] }) => e.set((x) => ({ ...x, spells: { ...x.spells, [k.id]: f(x.spells[k.id] ?? { known: [], prepared: [] }) } }));
+  const flip = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
+  const known = (id: string) => put((s) => { const on = s.known.includes(id); return { known: flip(s.known, id), prepared: on ? s.prepared.filter((x) => x !== id) : s.prepared }; });
+  const prepare = (id: string) => put((s) => ({ ...s, prepared: flip(s.prepared, id) }));
+  const count = (label: string, now: number, max: number) => <span class={now > max ? 'danger' : ''}><b>{now}</b> of {max} {label}</span>;
+  const top = shown.slice(0, 400);
+  let last = -1;
+  return <section class="stack tight">
+    <div class="row" aria-live="polite" style={{ gap: '.3rem 1.4rem' }}>{k.cantrips > 0 && count('cantrips', n.cantrips, k.cantrips)}{k.mode === 'spellbook' && <span><b>{n.book}</b> in spellbook ({bookSize(k)} from levels, plus any you copy)</span>}{count(k.mode === 'known' ? 'spells known' : 'prepared', n.spells, k.count)}</div>
+    <div class="filters"><input type="search" placeholder="Search spells" aria-label="Search spells" value={q} onInput={(ev) => setQ(ev.currentTarget.value)} />
+      <select aria-label="Spell level" value={level} onChange={(ev) => setLevel(ev.currentTarget.value)}><option value="">All levels</option>{Array.from({ length: k.maxSpellLevel + 1 }, (_, i) => (i || k.cantrips) ? <option key={i} value={i}>{levelName(i)}</option> : null)}</select>
+      <select aria-label="Show" value={only} onChange={(ev) => setOnly(ev.currentTarget.value)}><option value="all">All spells</option><option value="mine">Mine</option><option value="ritual">Rituals</option><option value="conc">Concentration</option><option value="free">No concentration</option><option value="any">Every class’s spells</option></select></div>
+    {!list.length && <Note>The library has no spells marked for this class. Choose “Every class’s spells” above to pick by hand, or import some.</Note>}
+    <ul>{top.map((s) => {
+      const head = s.level !== last;
+      last = s.level;
+      const auto = granted.has(s.id) && !has(s);
+      const on = mine.known.includes(s.id);
+      const ready = mine.prepared.includes(s.id);
+      const full = s.level === 0 ? n.cantrips >= k.cantrips : n.spells >= k.count;
+      const outside = !s.classes.includes(k.list);
+      return <li key={s.id}>{head && <h4 style={{ margin: '1rem 0 .3rem' }}>{levelName(s.level)}</h4>}<div class="spell"><button class="rowname" onClick={() => setOpen(s)}><b>{s.name}</b><small>{spellLine(s)}{outside && ' · from another list'}</small></button>
+        <div class="row tight">{auto ? <small>Always ready</small>
+          : s.level === 0 || k.mode === 'known' ? <button class="chip" aria-pressed={on} aria-label={`${on ? 'Forget' : 'Learn'} ${s.name}`} disabled={!on && full} onClick={() => known(s.id)}>{on ? <><Icon n="check" />Known</> : 'Learn'}</button>
+            : <>{k.mode === 'spellbook' && <button class="chip" aria-pressed={on} aria-label={`${on ? 'Remove from' : 'Add to'} spellbook: ${s.name}`} onClick={() => known(s.id)}>{on ? 'In book' : 'Add'}</button>}
+              {(k.mode === 'prepared' || on) && <button class="chip" aria-pressed={ready} aria-label={`${ready ? 'Unprepare' : 'Prepare'} ${s.name}`} disabled={!ready && full} onClick={() => prepare(s.id)}>{ready ? <><Icon n="check" />Ready</> : 'Prepare'}</button>}</>}</div></div></li>;
+    })}</ul>
+    {list.length > 0 && !shown.length && <Note>No spells match those filters.</Note>}
+    {open && <Dialog title={open.name} onClose={() => setOpen(null)}><SpellText s={open} /></Dialog>}
+  </section>;
+}
+
+// ---------------------------------------------------------------- what is still undecided
+
+export type Step = 'class' | 'species' | 'background' | 'abilities' | 'spells' | 'equipment' | 'review';
+export function todo(c: Character, sheet: Sheet, content: Content): { step: Step; text: string }[] {
+  const out: { step: Step; text: string }[] = [];
+  const b = c.build;
+  if (!b.levels.length) out.push({ step: 'class', text: 'Choose a class' });
+  if (!b.species) out.push({ step: 'species', text: c.edition === '2014' ? 'Choose a race' : 'Choose a species' });
+  else { const s = content.species[b.species]; const subs = Object.values(content.subspecies).filter((x) => x.speciesId === b.species); if (subs.length && !b.subspecies && !s?.subspeciesOptional) out.push({ step: 'species', text: `Choose a ${(s?.subspeciesLabel ?? 'subrace').toLowerCase()}` }); }
+  if (!b.background) out.push({ step: 'background', text: 'Choose a background' });
+  const unset = ABILITIES.filter((a) => b.abilities.base[a] === undefined);
+  if (unset.length) out.push({ step: 'abilities', text: unset.length === 6 ? 'Set your ability scores' : `Set ${unset.map((a) => ABILITY_NAMES[a]).join(', ')}` });
+  for (const s of sheet.slotsToFill) out.push({ step: s.group, text: `${s.choice.label} (${s.source})` });
+  for (const k of sheet.casters) {
+    const n = spellCounts(c, k, content);
+    const some = (l: (s: Spell) => boolean) => Object.values(content.spells).some((s) => s.classes.includes(k.list) && l(s));
+    const need = (now: number, max: number, what: string) => { if (now < max) out.push({ step: 'spells', text: `${k.name}: ${max - now} more ${what}` }); };
+    if (some((s) => s.level === 0)) need(n.cantrips, k.cantrips, k.cantrips - n.cantrips === 1 ? 'cantrip' : 'cantrips');
+    if (!some((s) => s.level > 0)) continue;
+    if (k.mode === 'spellbook') need(n.book, bookSize(k), 'spells in the book');
+    need(n.spells, k.count, k.mode === 'known' ? 'spells to learn' : 'spells to prepare');
+  }
+  return out;
+}

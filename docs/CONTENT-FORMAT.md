@@ -1,0 +1,112 @@
+# Loreforge file formats
+
+Both formats are plain JSON. The exact definitions are in [shared/types.ts](../shared/types.ts), and [shared/schema.ts](../shared/schema.ts) checks every file that comes in.
+
+## Content pack
+
+One pack belongs to one edition. Every list is optional.
+
+```json
+{
+  "format": "loreforge.pack",
+  "version": 1,
+  "id": "my-homebrew",
+  "name": "My homebrew",
+  "edition": "2014",
+  "subclasses": [
+    {
+      "id": "ember-knight",
+      "name": "Ember Knight",
+      "classId": "fighter",
+      "features": [
+        {
+          "id": "ember-knight-kindled-guard",
+          "name": "Kindled Guard",
+          "level": 3,
+          "text": "While you wear no armor, your AC is 13 + your Constitution modifier.",
+          "effects": [
+            { "type": "ac", "formula": "13 + con", "shield": true, "when": "armor == 'none'" },
+            { "type": "defense", "kind": "resistance", "value": "fire" }
+          ],
+          "resources": [
+            { "id": "flare", "name": "Flare", "max": "prof", "reset": "long" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Lists: `classes`, `subclasses`, `species`, `subspecies`, `backgrounds`, `feats`, `spells`, `items`, `optionSets`, `buffs`.
+
+Entries refer to each other by `id`, a lower-case name with hyphens. When two packs have the same id in the same list, the later pack's entry is used. Option sets with the same id are combined.
+
+Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're always read last, and an option set in one replaces the whole list instead of adding to it.
+
+### What a feature can do
+
+`text` is what the player reads. The rest is what the app calculates:
+
+| Part | For |
+| --- | --- |
+| `effects` | Changes that always apply, or apply while `when` is true |
+| `choices` | Something the player picks: a skill, spell, feat, option… |
+| `resources` | Limited uses, with `reset` of `short`, `long` or `none` |
+| `buffs` | Something switched on during play, such as Rage |
+| `actions` | What appears on the Play page. If left out, it's worked out from the text |
+| `note` | A short live value: `"{ceil(classLevel / 2)}d6"` |
+
+### Items
+
+Besides `effects`, `resources`, `buffs` and `actions`, items can have:
+
+| Part | For |
+| --- | --- |
+| `weapon`, `armor` | Dice, damage type and properties; base AC, kind, Strength needed |
+| `bonus` | Magic bonus: attack and damage for a weapon, AC for armor and shields |
+| `base` | Ordinary items it can be made from, for "any sword". The player picks one, which sets its numbers and the training it needs |
+| `attunement`, `attuneText` | Effects wait until it's attuned; who can attune, in words |
+
+### Effects
+
+| Type | Example |
+| --- | --- |
+| `bonus` | `{ "type": "bonus", "target": "initiative", "value": "prof" }` |
+| `set` | `{ "type": "set", "target": "speed.fly", "value": "30" }` (used only if higher) |
+| `ac` | `{ "type": "ac", "formula": "10 + dex + wis", "when": "armor == 'none' and not shield" }` |
+| `ability` | `{ "type": "ability", "ability": "str", "value": 1 }` |
+| `proficiency` | `{ "type": "proficiency", "kind": "skill", "value": "stealth" }` |
+| `spell` | `{ "type": "spell", "spell": "fire-bolt", "ability": "int" }` |
+| `sense` | `{ "type": "sense", "name": "Darkvision", "range": 60 }` |
+| `defense` | `{ "type": "defense", "kind": "immunity", "value": "poison" }` |
+| `advantage` | `{ "type": "advantage", "on": "save.dex", "note": "against traps" }` |
+| `attacks` | `{ "type": "attacks", "count": "2" }` |
+| `crit` | `{ "type": "crit", "range": 19 }` |
+| `unarmed` | `{ "type": "unarmed", "die": "6", "dex": true }` |
+
+Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
+
+### Formulas
+
+Short text, worked out by a small safe reader. It can't run code.
+
+- **Values:** `str` `dex` `con` `int` `wis` `cha` (modifiers), `strScore` and so on (scores), `prof`, `level`, `classLevel`, `speed`, `armor` (`'none'`, `'light'`, `'medium'`, `'heavy'`), `shield`
+- **Operators:** `+ - * /`, `== != < <= > >=`, `and or not`, brackets
+- **Functions:** `min`, `max`, `floor`, `ceil`, `if(test, a, b)`, `level('fighter')`, `has('feature-id')`, `active('buff-id')`
+- **Tables:** `step(classLevel, 1,2, 3,3, 6,4)` is 2 from level 1, 3 from level 3 and 4 from level 6
+
+## Character
+
+A character file stores decisions, manual overrides and what changed at the table, kept apart. Calculated values are never stored, so a rules fix reaches every existing character.
+
+| Field | Holds |
+| --- | --- |
+| `edition` | `2014` or `2024`; fixed when the character is created |
+| `build` | Species, background, ability scores, class levels, and `choices` such as `{ "fighter/fighting-style": ["defense"] }` |
+| `inventory`, `coins` | What they carry, and whether it's equipped or attuned |
+| `spells` | Spells known and prepared, by class |
+| `overrides` | Values set by hand, such as `{ "ac": 21 }` |
+| `play` | Hit points, slots and uses spent, conditions, concentration, turn |
+
+**Export** on the characters page saves this file, and **Import a character file** reads it back.

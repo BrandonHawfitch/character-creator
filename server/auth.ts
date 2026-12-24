@@ -1,0 +1,114 @@
+/** Profiles, PINs and sessions. Meant for a home network: see REQUIREMENTS Q5. */
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import type { IncomingMessage } from 'node:http';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type { Profile } from '../shared/types.ts';
+import { HttpError } from './http.ts';
+import { newId, writeJson } from './store.ts';
+
+interface Stored extends Omit<Profile, 'hasPin'> { pin?: { salt: string; hash: string } }
+const derive = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+export const COOKIE = 'loreforge';
+const DAYS = 60;
+
+export class Auth {
+  private profiles: Stored[] = [];
+  private sessions: Record<string, { profile: string; until: number }> = {};
+  private tries = new Map<string, { n: number; until: number }>();
+  private files: { profiles: string; sessions: string };
+  private writing: Promise<unknown> = Promise.resolve();
+
+  constructor(dir: string) {
+    this.files = { profiles: path.join(dir, 'profiles.json'), sessions: path.join(dir, 'sessions.json') };
+    if (fs.existsSync(this.files.profiles)) this.profiles = JSON.parse(fs.readFileSync(this.files.profiles, 'utf8'));
+    try { this.sessions = JSON.parse(fs.readFileSync(this.files.sessions, 'utf8')); } catch { /* everyone signs in again */ }
+  }
+  private save(what: 'profiles' | 'sessions') { this.writing = this.writing.catch(() => undefined).then(() => writeJson(this.files[what], what === 'profiles' ? this.profiles : this.sessions)); return this.writing; }
+
+  list(): Profile[] { return this.profiles.map(({ pin, ...p }) => ({ ...p, hasPin: !!pin })); }
+  me(req: IncomingMessage): Profile | null {
+    const token = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(req.headers.cookie ?? '')?.[1];
+    const s = token && this.sessions[sha(token)];
+    if (!s || s.until < Date.now()) return null;
+    return this.list().find((p) => p.id === s.profile) ?? null;
+  }
+  private async hash(pin: unknown): Promise<Stored['pin']> {
+    if (pin === undefined || pin === null || pin === '') return undefined;
+    if (typeof pin !== 'string' || !/^\d{4,12}$/.test(pin)) throw new HttpError(400, 'A PIN is 4 to 12 digits.');
+    const salt = randomBytes(16);
+    return { salt: salt.toString('hex'), hash: (await derive(pin, salt, 32)).toString('hex') };
+  }
+  private clean(name: unknown, except?: string) {
+    const n = typeof name === 'string' ? name.trim().slice(0, 40) : '';
+    if (!n) throw new HttpError(400, 'A profile needs a name.');
+    if (this.profiles.some((p) => p.id !== except && p.name.toLowerCase() === n.toLowerCase())) throw new HttpError(400, 'That name is taken.');
+    return n;
+  }
+  async create(b: Record<string, unknown>, me: Profile | null): Promise<Profile> {
+    const pin = await this.hash(b.pin);
+    // checked after the slow part, so two at once can't both be "first"
+    const first = !this.profiles.length;
+    if (b.role === 'dm' && !first && me?.role !== 'dm') throw new HttpError(403, 'Only a DM can add another DM.');
+    if (this.profiles.length >= 50) throw new HttpError(400, 'There are already 50 profiles.');
+    const p: Stored = { id: newId(), name: this.clean(b.name), role: first || b.role === 'dm' ? 'dm' : 'player', color: /^#[0-9a-f]{6}$/i.test(String(b.color)) ? String(b.color) : '#5b7a8c', ...(pin ? { pin } : {}) };
+    this.profiles.push(p);
+    await this.save('profiles');
+    return this.list().find((x) => x.id === p.id)!;
+  }
+  async update(id: string, b: Record<string, unknown>, me: Profile) {
+    const p = this.profiles.find((x) => x.id === id);
+    if (!p) throw new HttpError(404, 'No such profile.');
+    if (me.id !== id && me.role !== 'dm') throw new HttpError(403, 'You can only change your own profile.');
+    if (b.role !== undefined && b.role !== p.role) {
+      if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can change roles.');
+      if (p.role === 'dm' && this.profiles.filter((x) => x.role === 'dm').length < 2) throw new HttpError(400, 'There has to be at least one DM.');
+      p.role = b.role === 'dm' ? 'dm' : 'player';
+    }
+    if (b.name !== undefined) p.name = this.clean(b.name, id);
+    if (b.pin !== undefined) {
+      const pin = await this.hash(b.pin);
+      if (pin) p.pin = pin; else delete p.pin;
+      for (const [k, s] of Object.entries(this.sessions)) if (s.profile === id && me.id !== id) delete this.sessions[k];
+      await this.save('sessions');
+    }
+    await this.save('profiles');
+  }
+  async remove(id: string, me: Profile) {
+    if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can remove a profile.');
+    if (me.id === id) throw new HttpError(400, 'You can’t remove the profile you’re using.');
+    this.profiles = this.profiles.filter((p) => p.id !== id);
+    for (const [k, s] of Object.entries(this.sessions)) if (s.profile === id) delete this.sessions[k];
+    await this.save('sessions');
+    await this.save('profiles');
+  }
+  async login(id: unknown, pin: unknown): Promise<string> {
+    const p = this.profiles.find((x) => x.id === id);
+    if (!p) throw new HttpError(404, 'No such profile.');
+    if (p.pin) {
+      const t = this.tries.get(p.id);
+      if (t && t.n >= 5 && t.until > Date.now()) throw new HttpError(429, `Too many wrong PINs. Try again in ${Math.ceil((t.until - Date.now()) / 1000)} seconds.`);
+      // counted before checking, so guesses sent all at once are limited too
+      const n = (t?.n ?? 0) + 1;
+      this.tries.set(p.id, { n, until: Date.now() + Math.min(900, 30 * 2 ** Math.max(0, n - 5)) * 1000 });
+      const got = await derive(String(pin ?? '').slice(0, 64), Buffer.from(p.pin.salt, 'hex'), 32);
+      if (!timingSafeEqual(got, Buffer.from(p.pin.hash, 'hex'))) throw new HttpError(401, 'That PIN isn’t right.');
+      this.tries.delete(p.id);
+    }
+    return this.session(p.id);
+  }
+  async session(profile: string): Promise<string> {
+    const token = randomBytes(24).toString('base64url');
+    for (const [k, s] of Object.entries(this.sessions)) if (s.until < Date.now()) delete this.sessions[k];
+    this.sessions[sha(token)] = { profile, until: Date.now() + DAYS * 864e5 };
+    await this.save('sessions');
+    return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${DAYS * 86400}`;
+  }
+  async logout(req: IncomingMessage) {
+    const token = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(req.headers.cookie ?? '')?.[1];
+    if (token) { delete this.sessions[sha(token)]; await this.save('sessions'); }
+    return `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+  }
+}

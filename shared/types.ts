@@ -1,0 +1,472 @@
+/** The two file formats (character, content pack) and what the engine calculates from them. */
+
+export type Edition = '2014' | '2024';
+export const EDITIONS: Edition[] = ['2014', '2024'];
+
+export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+export type Ability = (typeof ABILITIES)[number];
+export const ABILITY_NAMES: Record<Ability, string> = {
+  str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma',
+};
+
+export const SKILLS: Record<string, { name: string; ability: Ability }> = {
+  acrobatics: { name: 'Acrobatics', ability: 'dex' },
+  'animal-handling': { name: 'Animal Handling', ability: 'wis' },
+  arcana: { name: 'Arcana', ability: 'int' },
+  athletics: { name: 'Athletics', ability: 'str' },
+  deception: { name: 'Deception', ability: 'cha' },
+  history: { name: 'History', ability: 'int' },
+  insight: { name: 'Insight', ability: 'wis' },
+  intimidation: { name: 'Intimidation', ability: 'cha' },
+  investigation: { name: 'Investigation', ability: 'int' },
+  medicine: { name: 'Medicine', ability: 'wis' },
+  nature: { name: 'Nature', ability: 'int' },
+  perception: { name: 'Perception', ability: 'wis' },
+  performance: { name: 'Performance', ability: 'cha' },
+  persuasion: { name: 'Persuasion', ability: 'cha' },
+  religion: { name: 'Religion', ability: 'int' },
+  'sleight-of-hand': { name: 'Sleight of Hand', ability: 'dex' },
+  stealth: { name: 'Stealth', ability: 'dex' },
+  survival: { name: 'Survival', ability: 'wis' },
+};
+
+/** A formula in Loreforge's small expression language, e.g. "10 + dex + con". See formula.ts. */
+export type Formula = string;
+
+// ---------------------------------------------------------------- content
+
+export type Effect =
+  /** Add to a calculated value. Targets: ac, initiative, speed, hp, passive-perception, spell-attack, spell-dc,
+   *  save, save.dex, check, skill.stealth, attack, attack.ranged, damage, damage.onehanded … */
+  | { type: 'bonus'; target: string; value: Formula; when?: Formula }
+  /** Replace a value if higher: speed, speed.fly, ability score "score.str" … */
+  | { type: 'set'; target: string; value: Formula; when?: Formula }
+  /** Another way to calculate AC; the best one that applies is used. */
+  | { type: 'ac'; formula: Formula; shield?: boolean; when?: Formula }
+  | { type: 'ability'; ability: Ability; value: number; max?: number }
+  | { type: 'proficiency'; kind: 'skill' | 'save' | 'armor' | 'weapon' | 'tool' | 'language'; value: string; level?: 'half' | 'full' | 'expertise' }
+  /** Grants a spell that is always ready and doesn't count towards limits. */
+  | { type: 'spell'; spell: string; ability?: Ability; note?: string; when?: Formula }
+  | { type: 'sense'; name: string; range: number }
+  | { type: 'defense'; kind: 'resistance' | 'immunity' | 'vulnerability' | 'condition'; value: string; when?: Formula }
+  /** on: save, save.dex, skill.stealth, check.str, attack, initiative, death */
+  | { type: 'advantage'; on: string; dis?: boolean; note?: string; when?: Formula }
+  | { type: 'attacks'; count: Formula }
+  | { type: 'crit'; range: number }
+  /** Unarmed strike die size; dex: may use Dexterity, for unarmed strikes and monk weapons (unarmedOnly: just the strikes) */
+  | { type: 'unarmed'; die: Formula; dex?: boolean; unarmedOnly?: boolean; when?: Formula };
+
+export interface Resource {
+  id: string;
+  name: string;
+  max: Formula;
+  /** what brings it back */
+  reset: 'short' | 'long' | 'none';
+  /** uses regained on a short rest, for long-rest resources that partly recover */
+  shortRegain?: Formula;
+  /** item charges: dice regained each dawn */
+  regain?: string;
+  die?: Formula;
+}
+
+/** Something that can be switched on during play and changes the numbers while it is. */
+export interface Buff {
+  id: string;
+  name: string;
+  text?: string;
+  effects: Effect[];
+  concentration?: boolean;
+  /** resource spent when switched on */
+  uses?: string;
+}
+
+export type ActionTime = 'action' | 'bonus' | 'reaction' | 'free' | 'special';
+/** Something a character can do. Those left out are worked out from the feature's text (see actions.ts). */
+export interface Action {
+  id: string;
+  name: string;
+  time: ActionTime;
+  text?: string;
+  /** resource it spends, and how much (default 1) */
+  uses?: string;
+  cost?: Formula;
+  /** dice to roll, formulas in braces: "1d10 + {classLevel}" */
+  roll?: string;
+  /** what the roll does; left out: just a roll */
+  effect?: 'damage' | 'heal' | 'temp';
+  damageType?: string;
+  /** what the target rolls, and against what */
+  save?: Ability;
+  dc?: Formula;
+  /** effect switched on by it */
+  buff?: string;
+  /** spell cast by it */
+  spell?: string;
+  /** item: one is used up */
+  consume?: boolean;
+}
+/** A number worth showing while playing: "Ki save DC", "Hemocraft die". */
+export interface NamedValue { name: string; value: Formula }
+
+/** The parts of a feature, option or item that do something. */
+export interface Mechanics {
+  effects?: Effect[];
+  resources?: Resource[];
+  buffs?: Buff[];
+  actions?: Action[];
+  values?: NamedValue[];
+}
+
+export interface Choice {
+  id: string;
+  label: string;
+  kind: 'option' | 'skill' | 'expertise' | 'ability' | 'asi' | 'feat' | 'subclass' | 'language' | 'tool' | 'spell' | 'mastery';
+  count: Formula;
+  /** option: an option set id. skill/language/tool/ability: allowed ids (left out: any). feat: a category. spell: class lists */
+  from?: string | string[];
+  options?: Option[];
+  /** ability: how much each pick adds */
+  amount?: number;
+  /** skill: what is gained (default full proficiency) */
+  grant?: 'full' | 'expertise';
+  /** spell: allowed spell levels */
+  spellLevel?: number;
+  maxSpellLevel?: Formula;
+  /** ability: whether one ability may be picked more than once */
+  repeat?: boolean;
+  /** already decided by whatever grants it, so never asked */
+  given?: string[];
+  text?: string;
+}
+
+export interface Feature extends Mechanics {
+  id: string;
+  name: string;
+  level: number;
+  text: string;
+  /** a short live value beside the name, formulas in braces: "{ceil(classLevel / 2)}d6" */
+  note?: string;
+  choices?: Choice[];
+}
+
+export interface Option extends Mechanics {
+  id: string;
+  name: string;
+  text: string;
+  prereq?: Formula;
+  prereqText?: string;
+  choices?: Choice[];
+}
+
+export interface OptionSet { id: string; name: string; source?: string; url?: string; text?: string; options: Option[] }
+
+export interface Spellcasting {
+  ability: Ability;
+  progression: 'full' | 'half' | 'half-up' | 'third' | 'pact';
+  /** known: fixed list. prepared: from the whole class list. spellbook: prepared from a personal book */
+  mode: 'known' | 'prepared' | 'spellbook';
+  cantrips: Formula;
+  /** spells known or prepared */
+  count: Formula;
+  /** whose spell list */
+  list: string;
+}
+
+export interface GearChoice { label: string; options: GearOption[] }
+export interface GearOption {
+  label: string;
+  items: { item: string; qty: number }[];
+  /** "any martial weapon": the player picks from these */
+  picks?: { label: string; count: number; from: string[] }[];
+  gold?: number;
+}
+
+interface Entry { id: string; name: string; source?: string; text?: string; /** where it was imported from */ url?: string }
+
+export interface ClassDef extends Entry {
+  hitDie: number;
+  primary?: string;
+  saves: Ability[];
+  armor: string[];
+  weapons: string[];
+  tools?: string[];
+  skills: { count: number; from: string[] };
+  multiclass?: { prereq?: Formula; prereqText?: string; armor?: string[]; weapons?: string[]; tools?: string[]; skills?: number };
+  subclassLevel: number;
+  subclassLabel?: string;
+  spellcasting?: Spellcasting;
+  features: Feature[];
+  equipment?: GearChoice[];
+}
+export interface Subclass extends Entry { classId: string; spellcasting?: Spellcasting; features: Feature[] }
+export interface Species extends Entry {
+  size: string;
+  speed: number;
+  abilities?: Partial<Record<Ability, number>>;
+  languages?: string[];
+  features: Feature[];
+  subspeciesLabel?: string;
+  subspeciesOptional?: boolean;
+}
+export interface Subspecies extends Entry {
+  speciesId: string;
+  abilities?: Partial<Record<Ability, number>>;
+  /** these ability bonuses stand in for the species' own */
+  replacesAbilities?: boolean;
+  speed?: number;
+  languages?: string[];
+  features: Feature[];
+}
+export interface Background extends Entry {
+  skills: string[];
+  tools?: string[];
+  languages?: string[];
+  /** 2024: the three abilities its increases can go to */
+  abilityOptions?: Ability[];
+  feat?: string;
+  /** picks the background makes for that feat, by choice: { "list": ["wizard"] } */
+  featChoices?: Record<string, string[]>;
+  features: Feature[];
+  equipment?: GearChoice[];
+}
+export interface Feat extends Option { source?: string; category?: string; level?: number; repeatable?: boolean }
+
+export interface Spell extends Entry {
+  level: number;
+  school: string;
+  classes: string[];
+  time: string;
+  range: string;
+  components: string;
+  material?: string;
+  duration: string;
+  concentration?: boolean;
+  ritual?: boolean;
+  text: string;
+  higher?: string;
+  attack?: 'melee' | 'ranged';
+  save?: string;
+  damageType?: string;
+  /** dice by slot level, or by character level for cantrips */
+  dice?: Record<string, string>;
+  heals?: boolean;
+  buff?: string;
+}
+
+export interface Item extends Entry, Mechanics {
+  kind: 'weapon' | 'armor' | 'shield' | 'gear' | 'magic';
+  category?: string;
+  cost?: string;
+  weight?: number;
+  rarity?: string;
+  attunement?: boolean;
+  weapon?: {
+    dice: string; type: string; versatile?: string; martial?: boolean; ranged?: boolean;
+    range?: string; properties: string[]; mastery?: string;
+  };
+  armor?: { kind: 'light' | 'medium' | 'heavy'; base: number; dexMax?: number; strength?: number; stealthDis?: boolean };
+  /** magic weapon or armor: the ordinary items it can be. One of them gives it its damage or AC */
+  base?: string[];
+  /** magic bonus: to attack and damage (weapon) or AC (armor, shield) */
+  bonus?: number;
+  /** who can attune to it */
+  attuneIf?: Formula;
+  attuneText?: string;
+}
+
+export interface Pack {
+  format: 'loreforge.pack';
+  version: 1;
+  id: string;
+  name: string;
+  edition: Edition;
+  description?: string;
+  license?: string;
+  /** who added it (a profile id); built-in packs have none */
+  addedBy?: string;
+  classes?: ClassDef[];
+  subclasses?: Subclass[];
+  species?: Species[];
+  subspecies?: Subspecies[];
+  backgrounds?: Background[];
+  feats?: Feat[];
+  spells?: Spell[];
+  items?: Item[];
+  optionSets?: OptionSet[];
+  buffs?: Buff[];
+}
+export const PACK_LISTS = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'optionSets', 'buffs'] as const;
+export type PackList = (typeof PACK_LISTS)[number];
+
+/** Every enabled pack of one edition, merged, looked up by id. */
+export interface Content {
+  edition: Edition;
+  classes: Record<string, ClassDef>;
+  subclasses: Record<string, Subclass>;
+  species: Record<string, Species>;
+  subspecies: Record<string, Subspecies>;
+  backgrounds: Record<string, Background>;
+  feats: Record<string, Feat>;
+  spells: Record<string, Spell>;
+  items: Record<string, Item>;
+  optionSets: Record<string, OptionSet>;
+  buffs: Record<string, Buff>;
+}
+
+// ---------------------------------------------------------------- character
+
+export interface InventoryEntry {
+  id: string;
+  /** a content item's id; left out for something typed in */
+  item?: string;
+  name?: string;
+  qty: number;
+  equipped?: boolean;
+  attuned?: boolean;
+  /** magic bonus: to attack and damage (weapon) or AC (armour, shield, other) */
+  bonus?: number;
+  /** magic item: which ordinary weapon or armor it is */
+  base?: string;
+  notes?: string;
+}
+
+export interface Character {
+  format: 'loreforge.character';
+  version: 1;
+  id: string;
+  rev: number;
+  edition: Edition;
+  ownerId: string;
+  name: string;
+  created: string;
+  updated: string;
+  details: { alignment?: string; appearance?: string; personality?: string; backstory?: string; notes?: string };
+  /** decisions only, never calculated values */
+  build: {
+    species?: string;
+    subspecies?: string;
+    background?: string;
+    abilities: { method: 'array' | 'points' | 'roll' | 'manual'; base: Partial<Record<Ability, number>>; rolls?: number[] };
+    levels: { class: string; hp: 'max' | 'avg' | number }[];
+    /** what was picked, by choice: { "fighter/fighting-style": ["defense"] } */
+    choices: Record<string, string[]>;
+    /** set once creation is finished */
+    done?: boolean;
+    /** the starting equipment taken, so it can only be taken once and can be handed back */
+    gear?: { ids: string[]; gold: number; class?: string; background?: string };
+    /** starting equipment was handed back and is waiting to be chosen again */
+    gearOpen?: true;
+  };
+  inventory: InventoryEntry[];
+  coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  /** by class */
+  spells: Record<string, { known: string[]; prepared: string[] }>;
+  /** calculated values replaced by hand */
+  overrides: Record<string, number>;
+  /** what changes at the table */
+  play: Play;
+}
+
+export interface Play {
+  /** null: at full */
+  hp: number | null;
+  temp: number;
+  slotsUsed: Record<string, number>;
+  pactUsed: number;
+  resourcesUsed: Record<string, number>;
+  hitDiceUsed: Record<string, number>;
+  conditions: string[];
+  exhaustion: number;
+  concentration: { spell: string; name: string } | null;
+  death: { success: number; fail: number };
+  inspiration: boolean;
+  buffs: string[];
+  turn: { round: number; action: boolean; bonus: boolean; reaction: boolean } | null;
+  log: { at: string; text: string }[];
+}
+
+export const newPlay = (): Play => ({
+  hp: null, temp: 0, slotsUsed: {}, pactUsed: 0, resourcesUsed: {}, hitDiceUsed: {}, conditions: [], exhaustion: 0,
+  concentration: null, death: { success: 0, fail: 0 }, inspiration: false, buffs: [], turn: null, log: [],
+});
+
+export const newCharacter = (edition: Edition, ownerId: string, id: string): Character => ({
+  format: 'loreforge.character', version: 1, id, rev: 0, edition, ownerId, name: '',
+  created: new Date().toISOString(), updated: new Date().toISOString(), details: {},
+  build: { abilities: { method: 'array', base: {} }, levels: [], choices: {} },
+  inventory: [], coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, spells: {}, overrides: {}, play: newPlay(),
+});
+
+export interface Profile { id: string; name: string; role: 'player' | 'dm'; color: string; hasPin: boolean }
+
+// ---------------------------------------------------------------- calculated sheet
+
+export interface Part { label: string; value: number | string }
+export interface Stat { value: number; parts: Part[]; /** dice added to the roll, e.g. Bless */ dice?: string[]; /** the calculated value, when it was replaced by hand */ calculated?: number }
+
+export interface Slot {
+  key: string;
+  choice: Choice;
+  count: number;
+  chosen: string[];
+  /** "Fighter 1", "Elf" */
+  source: string;
+  group: 'class' | 'species' | 'background';
+  classId?: string;
+  classLevel?: number;
+  /** character level at which it appeared */
+  charLevel: number;
+  complete: boolean;
+}
+
+export interface ActiveFeature { feature: Feature | Option; source: string; key: string; level: number; group: Slot['group']; note?: string }
+
+export interface Attack {
+  id: string; name: string; toHit: Stat; damage: string; damageParts: Part[]; damageType: string;
+  versatile?: string; range?: string; properties: string[]; mastery?: string; proficient: boolean; crit: number;
+  adv?: string[]; dis?: string[]; /** what it shoots, and how many are left */ ammo?: { entry: string; name: string; qty: number } | null;
+}
+
+export interface Caster {
+  id: string; classId: string; name: string; ability: Ability; mode: Spellcasting['mode']; list: string; classLevel: number;
+  dc: Stat; attack: Stat; cantrips: number; count: number; maxSpellLevel: number; pact: boolean;
+}
+
+export interface SkillStat extends Stat { ability: Ability; prof: 0 | 0.5 | 1 | 2; adv?: string[]; dis?: string[] }
+
+export interface Sheet {
+  level: number;
+  classes: { id: string; name: string; level: number; subclass?: string; hitDie: number }[];
+  prof: number;
+  scores: Record<Ability, Stat>;
+  mods: Record<Ability, number>;
+  saves: Record<Ability, SkillStat>;
+  skills: Record<string, SkillStat>;
+  ac: Stat; hp: Stat; initiative: Stat; speed: Stat; passive: Stat;
+  speeds: Record<string, number>;
+  attacksPerAction: number;
+  attacks: Attack[];
+  casters: Caster[];
+  /** slots by level 1–9 */
+  slots: number[];
+  pact: { count: number; level: number } | null;
+  /** spells that are always ready, with where from */
+  granted: { spell: string; source: string; ability: Ability; note?: string }[];
+  resources: (Omit<Resource, 'max' | 'die' | 'shortRegain'> & { max: number; die?: number; shortRegain?: number; source: string })[];
+  buffs: (Buff & { source: string })[];
+  senses: { name: string; range: number }[];
+  defenses: { kind: string; value: string; source: string }[];
+  advantages: { on: string; dis: boolean; note: string }[];
+  proficiencies: { armor: string[]; weapon: string[]; tool: string[]; language: string[] };
+  features: ActiveFeature[];
+  /** actions, named values and charges of items in use */
+  items: { entry: string; item: Item; charges: boolean }[];
+  values: { name: string; value: number | string; source: string }[];
+  /** why no spell can be cast right now */
+  noCasting?: string;
+  attuned: number;
+  weight: number;
+  slotsToFill: Slot[];
+  allSlots: Slot[];
+  warnings: string[];
+}

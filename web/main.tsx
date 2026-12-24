@@ -1,0 +1,85 @@
+import './style.css';
+import { Component, render, type ComponentChildren } from 'preact';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { compute } from '../shared/engine.ts';
+import type { Content } from '../shared/types.ts';
+import { api, flushAll, forget, loadContent, openCharacter, type AppState, type Live } from './api.ts';
+import type { Step } from './choices.tsx';
+import { AppContext, CharContext, Dialog, errorText, hue, Icon, modeFor, Note, rollD20, rollDice, type AppCtx, type Roll } from './ui.tsx';
+import { Builder } from './pages/build.tsx';
+import { Gate, Home, Settings } from './pages/home.tsx';
+import { LevelPage } from './pages/level.tsx';
+import { Library } from './pages/library.tsx';
+import { Workshop } from './pages/workshop.tsx';
+import { TipLayer } from './tips.tsx';
+import { SheetPage, TABS, type Tab } from './pages/sheet.tsx';
+
+const theme = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+document.documentElement.dataset.theme = theme;
+
+const useRoute = () => { const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); const [r, set] = useState(read); useEffect(() => { const f = () => set(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []); return r; };
+type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll };
+
+function App() {
+  const [state, setState] = useState<AppState | null>(null);
+  const [error, setError] = useState('');
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [mode, setMode] = useState<AppCtx['mode']>('normal');
+  const [dark, setDark] = useState(theme === 'dark');
+  const n = useRef(0);
+  const route = useRoute();
+  // a new page starts at the top; switching tabs beside the fixed column on a wide screen doesn't jump
+  const place = `${route[0] ?? ''}/${route[1] ?? ''}/${TABS.includes((route[2] ?? 'play') as Tab) && matchMedia('(min-width: 960px)').matches ? '' : route[2] ?? ''}`;
+  useEffect(() => { scrollTo(0, 0); }, [place]);
+  const reload = useCallback(async () => { try { setState(await api<AppState>('GET', 'state')); setError(''); } catch (e) { setError(errorText(e)); } }, []);
+  useEffect(() => { void reload(); }, []);
+  const toast = (t: Omit<Toast, 'id'>, ms: number) => { const id = ++n.current; setToasts((l) => [...l.slice(-2), { ...t, id }]); setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), ms); };
+  const flip = () => { const t = dark ? 'light' : 'dark'; setDark(!dark); localStorage.setItem('theme', t); document.documentElement.dataset.theme = t; };
+  if (!state) return <main class="gate">{error ? <><Note bad>{error}</Note><button onClick={() => void reload()}>Try again</button></> : <p>Loading…</p>}</main>;
+  if (!state.me) return <Gate state={state} reload={reload} />;
+  const ctx: AppCtx = {
+    me: state.me, profiles: state.profiles, reload, mode, setMode, say: (text, bad) => toast({ text, bad }, bad ? 7000 : 4000),
+    roll: (stat, label, crit) => { const r = rollD20(stat.value, label, modeFor(mode, stat), stat.dice, crit); setMode('normal'); toast({ roll: r }, 9000); return r; },
+    dice: (expr, label, crit) => { const r = rollDice(expr, label, crit); toast({ roll: r }, 9000); return r; },
+  };
+  const [a, id, sub, step] = route;
+  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
+  const nav = (h: string, t: string, on: boolean) => <a href={h} aria-current={on ? 'page' : undefined}>{t}</a>;
+  return <AppContext.Provider value={ctx}>
+    <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' && nav('#/workshop', 'DM workshop', a === 'workshop' || a === 'import')}</nav>
+      <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
+    <main><Catch key={a === 'library' ? 'library' : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
+    <Toasts list={toasts} />
+    <TipLayer />
+  </AppContext.Provider>;
+}
+function Toasts({ list }: { list: Toast[] }) {
+  // a popover sits above open dialogs, which ordinary elements can't
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = ref.current; if (!el) return; try { if (el.matches(':popover-open')) el.hidePopover(); if (list.length) el.showPopover(); } catch { /* older browsers: shown in place */ } }, [list]);
+  return <div class="toasts" ref={ref} popover="manual" role="status" aria-live="polite">{list.map((t) => t.roll ? <div class="toast rolled" key={t.id}><b>{t.roll.total}</b><span>{t.roll.label}{t.roll.crit && <strong> · Critical!</strong>}{t.roll.fumble && <strong> · Natural 1</strong>}</span><small>{t.roll.detail}</small></div> : <div class={`toast${t.bad ? ' bad' : ''}`} key={t.id}>{t.text}</div>)}</div>;
+}
+class Catch extends Component<{ children: ComponentChildren }, { e?: Error }> {
+  state: { e?: Error } = {};
+  componentDidCatch(e: Error) { console.error(e); this.setState({ e }); }
+  render() { return this.state.e ? <div class="stack"><Note bad>This page hit a problem: {this.state.e.message}</Note><p>Your character is saved. Imported content with a mistake in it can cause this; check the Library.</p><a href="#/">Back to characters</a></div> : this.props.children; }
+}
+
+function CharacterPage({ id, view, step }: { id: string; view?: string; step?: string }) {
+  const [live, setLive] = useState<Live | null>(null);
+  const [content, setContent] = useState<Content | null>(null);
+  const [error, setError] = useState('');
+  const [, bump] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => { let un = () => {}; let gone = false; (async () => { try { const l = await openCharacter(id); const k = await loadContent(l.c.edition); if (gone) return; un = l.subscribe(() => bump(0)); setLive(l); setContent(k.content); } catch (e) { setError(errorText(e)); } })(); return () => { gone = true; un(); }; }, [id]);
+  const c = live?.c;
+  const sheet = useMemo(() => (c && content ? compute(c, content) : null), [c, content]);
+  if (error) return <div class="stack"><Note bad>{error}</Note><a href="#/">Back to characters</a></div>;
+  if (!live || !c || !content || !sheet) return <p>Loading…</p>;
+  const says = { saved: 'Saved', saving: 'Saving…', offline: 'Not saved: can’t reach the server. Trying again.', conflict: 'Changed elsewhere', error: `Not saved: ${live.error}` }[live.state];
+  return <CharContext.Provider value={{ c, live, sheet, content, update: live.update.bind(live) }}><div style={hue(c.build.levels[0]?.class)}>
+    <p class={`save${['offline', 'error'].includes(live.state) ? ' bad' : ''}`} role="status">{says}</p>
+    {view === 'build' ? <Builder step={(step ?? 'class') as Step} /> : view === 'level' ? <LevelPage /> : <SheetPage tab={TABS.includes(view as Tab) ? view as Tab : 'play'} />}
+    {live.state === 'conflict' && <Dialog title="Changed on another device" onClose={() => live.resolve('theirs')}><p>{c.name || 'This character'} was changed somewhere else while you were editing. Which version should be kept?</p><div class="row end"><button onClick={() => live.resolve('mine')}>Keep what’s on this screen</button><button class="primary" onClick={() => live.resolve('theirs')}>Use the other version</button></div></Dialog>}
+  </div></CharContext.Provider>;
+}
+render(<App />, document.getElementById('app')!);

@@ -1,0 +1,168 @@
+# Loreforge: requirements
+
+The source of truth for what this project is and how it behaves. When the code and this document disagree, one of them has a bug. Change this document first when a decision changes.
+
+"Loreforge" is a working name. Last updated 2026-12-24.
+
+## 1. Purpose
+
+A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and plays fifth edition characters. It keeps what works in Walter Kammerer's *Fifth Edition Character Sheet* (a simple interface, and a walkthrough that offers you options at each level) and adds what that app lacks: live combat and spell tracking, importing from outside sources, and a better-looking, clearer interface.
+
+**Who it is for**
+
+| Person | Needs |
+| --- | --- |
+| New player | To be led through creation without knowing the rules, and to see why each number is what it is |
+| Experienced player | Fast level-ups, multiclassing, homebrew, overrides |
+| DM | To see every player's character; later, to run battles |
+
+## 2. Decisions
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | Content format | Our own schema. Kammerer JSON is **converted** on import; there is no export back to it |
+| D2 | Editions | 2014 and 2024, kept fully separate. Edition is chosen first, fixed for the character's life, and always visible. Conversion may come later |
+| D3 | Users | Player profiles with an optional PIN, on the home network. Players see their own characters; DM profiles see all |
+| D4 | Rules strictness | Legal options by default. Any calculated value can be overridden, and overrides are always marked |
+| D5 | Importing | Rule-based parsing first, always followed by a review screen |
+| D6 | AI importing | Optional second route. The model runs on the **visitor's own computer**, never on the Pi. The user picks and downloads a model from the app |
+| D7 | Devices | Phones and laptops equally |
+| D8 | Look | Modern, high contrast, with fantasy accents; light and dark |
+| D9 | Host | Raspberry Pi 4 or 5, 64-bit |
+| D10 | Who changes content | Only DM profiles. Creating, importing, editing and deleting content live in the DM workshop; players read the library |
+| D11 | Editing built-in or imported content | Edits are kept in a separate “Homebrew” pack that takes priority, so the original can always be restored |
+
+Choices made without asking, easy to revisit:
+
+- **Storage is plain JSON files**, one per character and one per content pack, instead of a database. This serves the "highly interpretable data" goal: you can read, diff, back up and fix them by hand.
+- **Multiclassing** is included.
+- **Hit points** per level: average, rolled in the app, or typed in.
+- **Content beyond the SRD** (from your Kammerer file) stays on your machine and out of version control, because it isn't openly licensed.
+
+## 3. Functional requirements
+
+Status: **P** = in this prototype, **L** = later.
+
+### 3.1 Profiles
+- **F1.1 (P)** Pick a profile, with a PIN if one is set. The first profile created is a DM.
+- **F1.2 (P)** Players can open only their own characters. DMs can open all. Enforced by the server, not just hidden.
+- **F1.3 (P)** Only a DM can create another DM profile.
+
+### 3.2 Portfolio
+- **F2.1 (P)** List, open, duplicate, delete, export and import characters. Each card shows edition, class, level, HP and AC.
+- **F2.2 (P)** Deleted characters go to a trash folder on disk, not straight to oblivion.
+
+### 3.3 Creation
+- **F3.1 (P)** Guided steps: edition, class, species, background, abilities, spells, equipment, review. Steps can be revisited in any order.
+- **F3.2 (P)** Ability scores by standard array, point buy, rolling or typing. Base, bonus, score and modifier are always shown side by side; increases show the score before and after.
+- **F3.3 (P)** Every decision the rules require appears as a labelled choice, and the app lists what is still undecided. Unfinished characters can be saved.
+- **F3.4 (P)** Start at any level from 1 to 20.
+- **F3.5 (P)** Edition differences are respected: ability bonuses come from species in 2014 and background in 2024; origin feats, weapon mastery and level 3 subclasses in 2024.
+
+- **F3.6 (P)** Starting equipment can be added once. It can be handed back and chosen again; things found since stay.
+
+### 3.4 Levelling
+- **F4.1 (P)** Level up one level at a time: class (or a new one, with prerequisites checked), hit points, then only the choices that level brings, then a before/after summary.
+- **F4.2 (P)** Undo the latest level.
+
+### 3.5 Calculation
+- **F5.1 (P)** Calculated: ability scores and modifiers, proficiency, AC, HP, initiative, speed, saves, skills, passive perception, attacks, spell DC and attack, slots (multiclass and pact), spells known/prepared, resource uses, hit dice, senses and resistances.
+- **F5.2 (P)** Every calculated value can show its breakdown (for example: AC 18 = chain mail 16 + shield 2).
+- **F5.3 (P)** Calculations are one pure function of character + content, with no hidden state, and are unit tested.
+
+- **F5.4 (P)** Equipment counts: armor, shield and weapon proficiency (with the penalties for lacking it), attunement (three at most), magic bonuses and effects, charges, ammunition, consumables, carried weight.
+
+### 3.6 Spellbook
+- **F6.1 (P)** Per casting class: learn, prepare, search and filter, honouring each class's own method (known, prepared, wizard spellbook) and limits.
+- **F6.2 (P)** Always-prepared spells from subclasses and feats don't count towards limits.
+
+### 3.7 Combat tracking
+- **F7.1 (P)** Damage, healing, temporary HP; death saves at 0 HP.
+- **F7.2 (P)** Cast from the sheet: choose the slot level, spend it, see scaled damage, set concentration (warning before replacing), and prompt for a concentration save on damage.
+- **F7.3 (P)** Active effects such as Rage, Mage Armor, Shield or Bless change the calculated numbers while on.
+- **F7.4 (P)** Conditions, exhaustion (by edition), class resources, action/bonus action/reaction and round tracking.
+- **F7.5 (P)** Dice rolls with advantage and disadvantage, a log, and undo.
+- **F7.7 (P)** The Play page lists everything a character can do by what it costs (action, bonus action, reaction, other), with what is left of each resource beside it.
+- **F7.6 (P)** Short and long rests restore the right things for the edition.
+
+### 3.8 Importing
+- **F8.1 (P)** Inputs: web address, pasted text, or a file; formats: HTML (wikidot and others), Markdown, plain text, CSV, Kammerer JSON, Loreforge JSON.
+- **F8.2 (P)** Recognises classes, subclasses, species, backgrounds, feats, spells and items, and suggests mechanical effects found in the text (for example "+1 bonus to AC").
+- **F8.3 (P)** Nothing is saved until reviewed. Each entry shows what was recognised, what was uncertain, and can be edited or left out.
+- **F8.4 (P)** The edition is set on every import and must be confirmed.
+- **F8.5 (P)** Conversions report what they could not carry over.
+- **F8.6 (P)** One page per request, started by a person. No bulk crawling.
+- **F8.7 (L)** PDF and Word files.
+- **F8.8 (P)** Every import has a report: which features the app applies, which only in part, and which need a person, quoting the sentence it couldn't apply. Classes are also tested by building a character at every level from 1 to 20.
+- **F8.9 (P)** Pages an import depends on (subclasses, option lists) are listed, and the ones it can't work without are marked.
+
+### 3.9 AI-assisted importing
+- **F9.1 (P)** A small helper program runs on the visitor's computer and connects out to the Pi with a one-time code.
+- **F9.2 (P)** The app lists models that fit that computer, and downloads and selects them on request. An existing Ollama installation is also offered.
+- **F9.3 (P)** The model only sorts the text into fields. Its output goes through the same review, and text that does not appear in the source is flagged.
+- **F9.4 (P)** Everything else works without it.
+
+### 3.10 Library and DM workshop
+- **F10.1 (P)** The library shows subclasses under their classes and also in one list; long lists are tables with search and filters.
+- **F10.2 (P)** A DM can create, copy, edit and delete every kind of entry that can be imported, with forms or as JSON. The server enforces the DM role.
+- **F10.3 (P)** Rules can be read from a description someone types, using the same reader as the importer.
+
+### 3.11 Help
+- **F11.1 (P)** Tooltips on hover, keyboard focus and long press. Settings: off, essentials or everything, and how soon. Kept per device.
+
+### 3.12 Later
+- **L1** DM battle tracker: encounters, initiative, monsters, live party state. The groundwork is the DM role and combat state being stored in one place per character (`play`).
+- **L2** Downloadable app. The first step is an installable web app, which needs HTTPS on the Pi.
+- **L3** 2014 to 2024 character conversion.
+- **L4** Printable sheet.
+
+## 4. Data
+
+### 4.1 Character file
+```jsonc
+{
+  "format": "loreforge.character", "version": 1,
+  "id": "…", "rev": 12, "edition": "2014", "ownerId": "…", "name": "Brakka",
+  "build": {                      // decisions only; never calculated values
+    "species": "dwarf", "subspecies": "hill-dwarf", "background": "soldier",
+    "abilities": { "method": "array", "base": { "str": 15 } },
+    "levels": [ { "class": "fighter", "hp": "max" }, { "class": "fighter", "hp": 7 } ],
+    "choices": { "fighter/fighting-style": ["defense"] }
+  },
+  "inventory": [ { "item": "chain-mail", "qty": 1, "equipped": true } ],
+  "spells": { "wizard": { "known": ["shield"], "prepared": ["shield"] } },
+  "overrides": { "ac": 19 },      // manual values, always shown as such
+  "play": { "hp": 21, "slotsUsed": { "1": 1 } }   // changes at the table
+}
+```
+Three rules keep it readable: decisions, manual overrides and table state never mix; calculated values are not stored; and references use readable names (`fighting-style`), not numbers.
+
+### 4.2 Content pack
+One JSON file holding classes, subclasses, species, backgrounds, feats, spells, items and option lists for exactly **one** edition. Mechanics are data: features carry `effects`, `choices`, `resource` and `buff` entries, with formulas written as short text such as `"10 + dex + con"` or `"step(classLevel, 1,2, 3,3, 6,4)"`. Built-in and imported content use the same format and the same engine. See [CONTENT-FORMAT.md](CONTENT-FORMAT.md).
+
+### 4.3 Built-in sources
+
+| Edition | Source | Covers |
+| --- | --- | --- |
+| 2014 | SRD 5.1 (5e-bits database) | 12 classes with full text, 9 races, 319 spells, equipment, magic items |
+| 2014 | Your `CustomBuilderFull.json`, converted | Remaining subclasses, races, feats, backgrounds, the Artificer |
+| 2024 | SRD 5.2 (5e-bits database) | 12 classes with one subclass each, 9 species, 4 backgrounds, 17 feats, 339 spells |
+
+2024 content outside the SRD has to be imported.
+
+## 5. Quality requirements
+- **Q1** Runs comfortably on a Pi 4 with 2 GB. No build step or native modules are needed on the Pi.
+- **Q2** Works without internet, except importing from a web address and downloading a model.
+- **Q3** Accessible: usable by keyboard and screen reader, WCAG AA contrast, 44 px touch targets, meaning never carried by colour alone, reduced motion respected.
+- **Q4** No lost work: changes save automatically, writes are atomic, and two devices editing one character get a conflict message instead of silent overwriting.
+- **Q5** Home network only. PINs are hashed, but traffic is plain HTTP, so do **not** expose it to the internet as is.
+- **Q6** The import fetcher refuses addresses inside the home network.
+- **Q7** SRD attribution is shown in the app.
+
+## 6. Done, for this prototype
+1. Both editions: create a level 1 character and level it to 5 in a browser, with correct numbers.
+2. A spellcaster can cast, lose slots, hold and lose concentration, and recover on a rest.
+3. Converted Kammerer content is selectable in the 2014 creator.
+4. A saved wikidot page imports into usable content through the review screen.
+5. The rules engine's tests pass.
+6. The Blood Hunter page and its linked Lycan and Blood Curse pages import into a class whose choices, equipment and Play page work (`npm run check-import`).

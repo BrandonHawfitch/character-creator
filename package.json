@@ -1,0 +1,35 @@
+{
+  "name": "loreforge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Dungeons & Dragons 5e character creator and play tracker for a home server.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node server/index.ts",
+    "dev": "vite",
+    "dev:server": "node --watch-path=server --watch-path=shared server/index.ts",
+    "build": "vite build",
+    "content": "node scripts/build-content.ts",
+    "check-import": "node scripts/check-import.ts",
+    "import-kammerer": "node scripts/import-kammerer.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "node-html-parser": "^9.0.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "preact": "^10.29.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

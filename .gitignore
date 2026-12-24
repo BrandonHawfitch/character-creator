@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# characters, profiles and content that isn't openly licensed: never commit
+data/

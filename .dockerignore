@@ -1,0 +1,18 @@
+**/node_modules
+<<<<<<< HEAD
+dist
+.git
+docs
+sources
+tests
+scripts
+=======
+.git
+>>>>>>> 1bc31b4af7d0abc8d336995e272ce5d69563fc90
+README.md
+Dockerfile
+.dockerignore
+hub.json
+npm-debug.log*
+# Live data lives in a Docker volume, never in the image.
+data
