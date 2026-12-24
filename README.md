@@ -62,11 +62,26 @@ Environment variables, all optional:
 Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
 Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
 
+## Running a game
+
+Only DMs see the **DM screen**.
+
+- **Encounters:** prepare fights with monsters and characters, file them in folders, copy, export and reuse them. In a fight, press `?` for the keyboard shortcuts.
+- **Party:** everyone's hit points, passive scores, conditions and spell slots, with damage, rests and rolls for several at once.
+- **Table settings:** what players may see, and a link for a TV or tablet that needs no profile. Anyone on your network with the link can open it.
+
+Characters in a fight are the real ones: damage shows on the player's own sheet, and the other way round. Players follow along under **Table**, where they can roll initiative, end their turn and suggest damage. A character starts concentrating by casting the spell on their own sheet.
+
+Monsters are library entries, so you can create, copy, edit and import them in the **Workshop**. It reads pasted stat blocks and Improved Initiative's exported JSON.
+
+Players' suggestions and the undo history are lost when the server restarts. Fights aren't.
+
 ## Adding content
 
 Only DM profiles can do this. Everything is in the **DM workshop**:
 
 - **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
+- **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
 - **Import** is described below.
 - **Packs** exports and deletes whole content files.
 
@@ -75,6 +90,12 @@ Only DM profiles can do this. Everything is in the **DM workshop**:
 For a class, use its main page. Subclasses and option lists on other pages are offered next. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
 
 The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
+
+### Moving a whole library
+
+`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, open **DM workshop > Import**, choose the rules, pick the file, and press **Add the whole file**. Uploading a newer export replaces the older one.
+
+Files in `data/fills/` improve entries on the way out, for example with real descriptions where a source only says "see rules". `data/` is private: exports can contain text based on published books.
 
 To test the importer against saved pages, put them in `data/import-tests/` and run `npm run check-import`.
 

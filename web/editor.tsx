@@ -1,24 +1,27 @@
 /** Forms for every kind of library entry. Used by the DM workshop and to correct an import before saving it. */
 import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { INSTRUMENTS, LANGUAGES, TOOLS } from '../shared/engine.ts';
+import { INSTRUMENTS, LANGUAGES, signed, TOOLS } from '../shared/engine.ts';
 import { checkFormula } from '../shared/formula.ts';
+import { unfinished } from '../shared/unfinished.ts';
 import { DAMAGE, describeEffect, describeFormula } from '../shared/import/effects.ts';
 import { parseGear } from '../shared/import/gear.ts';
 import { readRules, RULE_KEYS } from '../shared/import/reread.ts';
-import { ABILITIES, ABILITY_NAMES, SKILLS, type Action, type Buff, type Choice, type Content, type Effect, type Feature, type GearChoice, type Option, type PackList, type Resource, type Spellcasting } from '../shared/types.ts';
+import { ABILITIES, ABILITY_NAMES, POWER_LISTS, SKILLS, type Action, type Buff, type Choice, type Content, type Effect, type Feature, type GearChoice, type Option, type PackList, type Power, type Resource, type Spellcasting } from '../shared/types.ts';
 import { slug } from '../shared/util.ts';
+import { crText, readPower } from '../shared/monsters.ts';
+import { PicturePick } from './statblock.tsx';
 import { errorText, Icon, Note } from './ui.tsx';
 
 type Any = Record<string, any>;
 type Set_ = (p: Any) => void;
 /** What one entry of each list is called. */
-export const ONE: Record<PackList, string> = { classes: 'Class', subclasses: 'Subclass', species: 'Species or race', subspecies: 'Subspecies or subrace', backgrounds: 'Background', feats: 'Feat', spells: 'Spell', items: 'Item', optionSets: 'Option list', buffs: 'Effect' };
+export const ONE: Record<PackList, string> = { classes: 'Class', subclasses: 'Subclass', species: 'Species or race', subspecies: 'Subspecies or subrace', backgrounds: 'Background', feats: 'Feat', spells: 'Spell', items: 'Item', optionSets: 'Option list', buffs: 'Effect', monsters: 'Monster' };
 export const blank = (list: PackList): Any => ({
   classes: { hitDie: 8, saves: [], armor: [], weapons: ['simple'], skills: { count: 2, from: [] }, subclassLevel: 3, features: [], text: '' },
   subclasses: { classId: '', features: [], text: '' }, species: { size: 'Medium', speed: 30, features: [], languages: ['Common'], text: '' }, subspecies: { speciesId: '', features: [], text: '' },
   backgrounds: { skills: [], features: [], text: '' }, feats: { text: '' }, spells: { level: 1, school: 'Evocation', classes: [], time: '1 action', range: '60 feet', components: 'V, S', duration: 'Instantaneous', text: '' },
-  items: { kind: 'magic', text: '' }, optionSets: { options: [] }, buffs: { effects: [], text: '' },
+  items: { kind: 'magic', text: '' }, optionSets: { options: [] }, buffs: { effects: [], text: '' }, monsters: { size: 'Medium', type: 'humanoid', ac: 12, hp: 10, hpDice: '3d6', speed: '30 ft.', scores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, cr: 0.25 },
 } as Record<PackList, Any>)[list];
 
 // ---------------------------------------------------------------- fields
@@ -62,7 +65,7 @@ function Rows({ title, one, rows = [], set, name, sub, make, children, open: sta
 const KEEP = new Set(['name', 'text', 'label', 'target', 'on', 'value', 'effects', 'formula', 'max', 'count', 'spell', 'properties', 'dice', 'type']);
 const clean = (o: Any): Any => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && (KEEP.has(k) || (v !== '' && !(Array.isArray(v) && !v.length)))));
 /** The same, but fields the format needs stay even when empty. */
-const NEED: Record<string, unknown> = { text: '', name: '', effects: [], features: [], options: [], label: '', saves: [], armor: [], weapons: [], skills: [], classes: [], target: '', on: '', value: '', spell: '' };
+const NEED: Record<string, unknown> = { text: '', name: '', effects: [], features: [], options: [], label: '', saves: [], armor: [], weapons: [], skills: [], classes: [], target: '', on: '', value: '', spell: '', size: '', type: '', speed: '' };
 const merge = (e: Any, p: Any, need: string[]) => { const o = clean({ ...e, ...p }); for (const k of need) if (o[k] === undefined) o[k] = NEED[k]; return o; };
 
 // ---------------------------------------------------------------- effects
@@ -181,31 +184,12 @@ function Dice({ v, set }: { v?: Any; set: (d: Any | undefined) => void }) {
   return <F label="Dice by slot level" hint="3: 8d6, 4: 9d6. For cantrips, by character level: 1: 1d10, 5: 2d10. + MOD adds the casting ability"><input value={t ?? dieText(v)} onInput={(e) => { const s = e.currentTarget.value; setT(s); const o = Object.fromEntries([...s.matchAll(/(\d+)\s*:\s*([^,]+)/g)].map((m) => [m[1], m[2].trim()])); set(Object.keys(o).length ? o : undefined); }} onBlur={() => setT(null)} /></F>;
 }
 
-/** What still has to be filled in before an entry can be saved. */
-export function unfinished(list: PackList, e: Any, content?: Content, also: (l: PackList, id: string) => boolean = () => false): string {
-  if (!e.name?.trim() || !e.id) return 'give it a name';
-  const has = (l: 'classes' | 'species', id: string) => !content || !!content[l][id] || also(l, id);
-  if (list === 'subclasses' && !(e.classId && has('classes', e.classId))) return 'choose its class';
-  if (list === 'subspecies' && !(e.speciesId && has('species', e.speciesId))) return 'choose its species';
-  if (list === 'classes' && e.saves?.length !== 2) return 'choose two saving throws';
-  const noName = e.features?.find((f: Feature) => !f.name?.trim()) ?? e.options?.find((o: Option) => !o.name?.trim());
-  if (noName) return `name every ${e.features ? 'feature' : 'option'}`;
-  const bad = findBad(e);
-  return bad === null ? '' : bad ? `fix “${bad}”` : 'fill in the empty number or formula';
-}
-const FORMULAS = new Set(['value', 'formula', 'when', 'max', 'die', 'count', 'prereq', 'cantrips', 'cost', 'dc', 'shortRegain', 'maxSpellLevel', 'attuneIf']);
-/** The first formula that can't be worked out. */
-function findBad(x: unknown): string | null {
-  if (!x || typeof x !== 'object') return null;
-  if (!Array.isArray(x)) for (const [k, v] of Object.entries(x as Any)) if (typeof v === 'string' && FORMULAS.has(k) && !(k === 'value' && ['proficiency', 'defense'].includes((x as Any).type)) && !(k === 'cost' && !(x as Any).time) && checkFormula(v)) return v;
-  for (const v of Object.values(x as Any)) { const b = findBad(v); if (b !== null) return b; }
-  return null;
-}
+export { unfinished };
 
 export function EntryForm({ list, e, onChange, content, also = [], lockId }: { list: PackList; e: Any; onChange: (e: Any) => void; content: Content; /** entries being imported alongside, that this one may belong to */ also?: { list: PackList; id: string; name: string }[]; lockId?: boolean }) {
   const [json, setJson] = useState<string | null>(null);
   const [bad, setBad] = useState('');
-  const need: Record<PackList, string[]> = { classes: ['saves', 'armor', 'weapons', 'features', 'name'], subclasses: ['features', 'name'], species: ['features', 'name'], subspecies: ['features', 'name'], backgrounds: ['skills', 'features', 'name'], feats: ['text', 'name'], spells: ['classes', 'text', 'name'], items: ['name'], optionSets: ['options', 'name'], buffs: ['effects', 'name'] };
+  const need: Record<PackList, string[]> = { classes: ['saves', 'armor', 'weapons', 'features', 'name'], subclasses: ['features', 'name'], species: ['features', 'name'], subspecies: ['features', 'name'], backgrounds: ['skills', 'features', 'name'], feats: ['text', 'name'], spells: ['classes', 'text', 'name'], items: ['name'], optionSets: ['options', 'name'], buffs: ['effects', 'name'], monsters: ['name', 'size', 'type', 'speed'] };
   const set: Set_ = (p) => onChange(merge(e, p, need[list]));
   const with_ = (l: 'classes' | 'species'): [string, string][] => { const m = new Map([...byName(content[l]), ...also.filter((a) => a.list === l).map((a): [string, string] => [a.id, a.name])]); return [...m].sort((a, b) => a[1].localeCompare(b[1])); };
   const casters = byName(content.classes).filter(([id]) => content.classes[id].spellcasting);
@@ -236,8 +220,27 @@ export function EntryForm({ list, e, onChange, content, also = [], lockId }: { l
     {list === 'items' && <ItemFields e={e} set={set} content={content} />}
     {list === 'optionSets' && <Options rows={e.options} set={(options) => set({ options })} content={content} />}
     {list === 'buffs' && <><Tick label="Needs concentration" v={e.concentration} set={(b) => set({ concentration: b || undefined })} /><Effects title="While it’s on" rows={e.effects} set={(effects) => set({ effects })} content={content} forms={[]} /></>}
+    {list === 'monsters' && <MonsterFields e={e} set={set} />}
     <div><button type="button" class="quiet" onClick={() => setJson(JSON.stringify(e, null, 2))}>Edit as JSON</button></div>
   </div>;
+}
+
+const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].map((s): [string, string] => [s, s]);
+const CRS = [0, 0.125, 0.25, 0.5, ...Array.from({ length: 30 }, (_, i) => i + 1)].map((n): [string, string] => [String(n), crText(n)]);
+function MonsterFields({ e, set }: { e: Any; set: Set_ }) {
+  const number = (s: string) => Math.trunc(Number(s.replace(/[−–]/g, '-').replace(/[^\d-]/g, ''))) || 0;
+  const skillText = Object.entries(e.skills ?? {}).map(([k, v]) => `${SKILLS[k]?.name ?? k} ${v}`).join(', ');
+  const [sk, setSk] = useState<string | null>(null);
+  const powers = (k: string, title: string, one: string) => <Rows title={title} one={one} rows={e[k]} set={(l) => set({ [k]: l })} name={(p) => p.name} sub={(p) => { const r = readPower(p as Power); return [r.attack !== undefined && `${signed(r.attack)} to hit`, r.damage.map((d) => d.dice).join(' + '), r.save && `DC ${r.dc} ${ABILITY_NAMES[r.save]}`, r.uses && (r.uses.per === 'day' ? `${r.uses.max} a day` : r.uses.per === 'recharge' ? `recharges on ${r.uses.on}+` : 'once per rest')].filter(Boolean).join(', '); }} make={() => ({ name: '', text: '' })}>{(p, put) => <><Txt label="Name" v={p.name} set={(name) => put({ name })} hint="Limits go in the name: Fire Breath (Recharge 5–6), Web (3/Day)" /><Area label="Text" v={p.text} set={(text) => put({ text })} hint="Rolls are read from the words, such as “+5 to hit … Hit: 7 (1d8 + 3) slashing damage” or “DC 13 Dexterity saving throw”." /></>}</Rows>;
+  return <><div class="edgrid"><Sel label="Size" v={e.size} set={(size) => set({ size })} options={SIZES} /><Txt label="Type" v={e.type} set={(type) => set({ type })} ph="humanoid (goblinoid)" /><Txt label="Alignment" v={e.alignment} set={(alignment) => set({ alignment })} /><Sel label="Challenge" v={String(e.cr)} set={(v) => set({ cr: Number(v), xp: undefined, prof: undefined })} options={CRS} hint="Sets the XP and proficiency bonus" />
+      <Num label="Armor Class" min={0} v={e.ac} set={(ac) => set({ ac: Math.max(0, Math.trunc(ac ?? 10)) })} /><Txt label="Armor, in words" v={e.acNote} set={(acNote) => set({ acNote })} ph="natural armor" /><Num label="Hit points" min={1} v={e.hp} set={(hp) => set({ hp: Math.max(1, Math.trunc(hp ?? 1)) })} /><Txt label="Hit dice" v={e.hpDice} set={(hpDice) => set({ hpDice })} ph="2d8 + 2" hint="For rolling its hit points" /><Txt label="Speed" v={e.speed} set={(speed) => set({ speed })} ph="30 ft., fly 60 ft." /><Num label="Initiative bonus" v={e.initiative} set={(n) => set({ initiative: n === undefined ? undefined : Math.trunc(n) })} hint="Empty: its Dexterity modifier" /></div>
+    <fieldset class="field"><legend>Ability scores</legend><div class="edgrid six">{abil.map(([k, n]) => <Num key={k} label={n} min={0} v={e.scores?.[k]} set={(x) => set({ scores: { ...e.scores, [k]: Math.min(60, Math.trunc(x ?? 10)) } })} />)}</div></fieldset>
+    <fieldset class="field"><legend>Saving throws, where they differ from the plain modifier</legend><div class="edgrid six">{abil.map(([k, n]) => <Num key={k} label={n} v={e.saves?.[k]} set={(x) => { const o = clean({ ...e.saves, [k]: x === undefined ? undefined : Math.trunc(x) }); set({ saves: Object.keys(o).length ? o : undefined }); }} />)}</div></fieldset>
+    <div class="edgrid"><F label="Skills" hint="Stealth 6, Perception 3"><input value={sk ?? skillText} onInput={(ev) => { const t = ev.currentTarget.value; setSk(t); const o = Object.fromEntries(t.split(',').flatMap((x) => { const m = /^\s*([a-z ]+?)\s*([+−–-]?\s*\d+)\s*$/i.exec(x); const id = m && Object.keys(SKILLS).find((s) => SKILLS[s].name.toLowerCase() === m[1].toLowerCase()); return id ? [[id, number(m![2])]] : []; })); set({ skills: Object.keys(o).length ? o : undefined }); }} onBlur={() => setSk(null)} /></F>
+      {([['vulnerable', 'Vulnerable to'], ['resist', 'Resists'], ['immune', 'Immune to'], ['conditionImmune', 'Conditions it can’t have'], ['senses', 'Senses'], ['languages', 'Languages'], ['gear', 'Gear']] as const).map(([k, n]) => <Txt key={k} label={n} v={e[k]} set={(v) => set({ [k]: v })} />)}</div>
+    {powers('traits', 'Traits', 'trait')}{powers('actions', 'Actions', 'action')}{powers('bonus', 'Bonus actions', 'bonus action')}{powers('reactions', 'Reactions', 'reaction')}{powers('legendary', 'Legendary actions', 'legendary action')}
+    {e.legendary?.length > 0 && <Num label="Legendary actions each round" min={0} v={e.legendaryCount ?? 3} set={(n) => set({ legendaryCount: Math.min(20, Math.trunc(n ?? 3)) })} />}
+    <PicturePick v={e.image} set={(image) => set({ image })} /></>;
 }
 
 function ItemFields({ e, set, content }: { e: Any; set: Set_; content: Content }) {

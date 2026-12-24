@@ -715,10 +715,10 @@ export const levelDown = (c: Character, content: Content): Character => prune({ 
 
 /** Merge packs into one lookup. Later packs win where ids repeat; option lists are combined. */
 export function mergePacks(edition: Content['edition'], packs: import('./types.ts').Pack[]): Content {
-  const out: Content = { edition, classes: {}, subclasses: {}, species: {}, subspecies: {}, backgrounds: {}, feats: {}, spells: {}, items: {}, optionSets: {}, buffs: {} };
+  const out: Content = { edition, classes: {}, subclasses: {}, species: {}, subspecies: {}, backgrounds: {}, feats: {}, spells: {}, items: {}, optionSets: {}, buffs: {}, monsters: {} };
   for (const p of packs) {
     if (p.edition !== edition) continue;
-    for (const list of ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'buffs'] as const) {
+    for (const list of ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'buffs', 'monsters'] as const) {
       for (const e of p[list] ?? []) (out[list] as Record<string, unknown>)[e.id] = 'source' in e || list === 'buffs' ? e : { ...e, source: p.name };
     }
     for (const s of p.optionSets ?? []) {

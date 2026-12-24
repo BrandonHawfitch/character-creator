@@ -53,6 +53,79 @@ describe('server', () => {
     expect((await call('DELETE', `characters/${c.id}`, undefined, ann)).status).toBe(200);
     expect(fs.readdirSync(path.join(dir, 'trash')).length).toBe(1);
   });
+  it('a fight: live on every screen, the character’s own sheet changes, and players get only what they may see', async () => {
+    const goblin = (await call('GET', 'content/2014', undefined, dm)).body[0].monsters.find((m: any) => m.id === 'goblin');
+    expect((await call('GET', 'content/2014', undefined, ann)).body[0].monsters).toBeUndefined();
+    const base14 = newCharacter('2014', annId, 'x');
+    const c = (await call('POST', 'characters', { ...base14, name: 'Brakka', build: { ...base14.build, done: true, abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 8, wis: 10, cha: 10 } }, levels: [{ class: 'fighter', hp: 'max' }] } }, ann)).body; // 12 HP
+    for (const u of ['fights', 'party', 'table/settings']) expect((await call('GET', u, undefined, ann)).status).toBe(403);
+    expect((await call('GET', 'table', undefined, ann)).body).toBeNull();
+    const id = (await call('POST', 'fights', { name: 'Ambush', edition: '2014' }, dm)).body.id;
+    const act = async (op: unknown) => { const r = await call('POST', `fights/${id}/do`, op, dm); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
+    await act({ do: 'add-monsters', block: goblin, qty: 2, hidden: true });
+    let f = await act({ do: 'add-characters', ids: [c.id] });
+    expect(f.hard.word).toBe('Deadly');
+    const [g1, g2, me] = f.e.combatants.map((x: any) => x.id);
+
+    // a player's screen hears about it
+    const stop = new AbortController();
+    const live = await fetch(`${base}live`, { headers: { cookie: ann }, signal: stop.signal });
+    const reader = live.body!.getReader();
+    let heard = '';
+    void (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) return; heard += new TextDecoder().decode(value); } } catch { /* stopped */ } })();
+
+    await act({ do: 'start', rolls: { [me]: 18, [g1]: 12, [g2]: 5 } });
+    f = await act({ do: 'hp', ids: [me], kind: 'damage', amount: 5 });
+    expect(f.people[c.id]).toMatchObject({ hp: 7, max: 12 });
+    expect((await call('GET', `characters/${c.id}`, undefined, ann)).body.play.hp).toBe(7);
+    await act({ do: 'set', ids: [g1], put: { hidden: false } });
+    const v = (await call('GET', 'table', undefined, ann)).body;
+    expect(v.combatants.map((x: any) => x.name)).toEqual(['Brakka', 'Goblin 1']);
+    expect(JSON.stringify(v)).not.toContain('Goblin 2');
+    await new Promise((r) => setTimeout(r, 100));
+    stop.abort();
+    expect(heard).toContain('event: table');
+    expect(heard).toContain(c.id);
+    expect(heard).not.toContain('event: fight');
+
+    // suggestions, and ending one's own turn only
+    expect((await call('POST', 'table', { do: 'suggest', targets: [g2], kind: 'damage', amount: 4 }, ann)).status).toBe(400);
+    expect((await call('POST', 'table', { do: 'suggest', targets: [g1], kind: 'damage', amount: 9 }, ann)).status).toBe(200);
+    f = (await call('GET', `fights/${id}`, undefined, dm)).body;
+    expect(f.suggestions).toMatchObject([{ from: 'Ann', amount: 9 }]);
+    f = (await call('POST', `fights/${id}/suggestions/${f.suggestions[0].id}`, { answer: 'half' }, dm)).body;
+    expect(f.e.combatants.find((x: any) => x.id === g1).hp).toBe(3);
+    expect((await call('POST', 'table', { do: 'end-turn', id: g1 }, ann)).status).toBe(403);
+    expect((await call('POST', 'table', { do: 'end-turn', id: me }, bob)).status).toBe(403);
+    expect((await call('POST', 'table', { do: 'end-turn', id: me }, ann)).status).toBe(200);
+    expect((await call('POST', 'table', { do: 'end-turn', id: me }, ann)).status).toBe(409);
+
+    // undo takes back the DM's change and keeps what the player did since
+    await act({ do: 'hp', ids: [me], kind: 'damage', amount: 3 });
+    const now = (await call('GET', `characters/${c.id}`, undefined, ann)).body;
+    await call('PUT', `characters/${c.id}`, { ...now, coins: { ...now.coins, gp: 7 } }, ann);
+    f = (await call('POST', `fights/${id}/undo`, {}, dm)).body;
+    expect(f.people[c.id].hp).toBe(7);
+    expect((await call('GET', `characters/${c.id}`, undefined, ann)).body.coins.gp).toBe(7);
+
+    // the shared screen
+    expect((await call('GET', 'screen/')).status).toBe(404);
+    expect((await call('GET', 'screen/undefined')).status).toBe(404);
+    const { token } = (await call('POST', 'table/link', {}, dm)).body;
+    expect((await call('GET', `screen/${token}`)).body.combatants.length).toBe(2);
+    await call('POST', 'table/link', { renew: true }, dm);
+    expect((await call('GET', `screen/${token}`)).status).toBe(404);
+
+    const copy = (await call('POST', 'fights', { copy: id }, dm)).body.id;
+    expect((await call('GET', `fights/${copy}`, undefined, dm)).body.e).toMatchObject({ name: 'Ambush (copy)', running: false });
+    expect((await call('GET', `characters/${c.id}`, undefined, ann)).body.play.turn).not.toBeNull();
+    expect((await call('DELETE', `fights/${id}`, undefined, dm)).status).toBe(200);
+    expect((await call('GET', `characters/${c.id}`, undefined, ann)).body.play.turn).toBeNull();
+    expect((await call('GET', 'table', undefined, ann)).body).toBeNull();
+    expect((await call('POST', 'party/do', { ids: [c.id], do: 'long' }, dm)).status).toBe(200);
+    expect((await call('GET', 'party', undefined, dm)).body.people[0].hp).toBe(12);
+    await call('DELETE', `characters/${c.id}`, undefined, ann);
+  });
   it('content packs are checked, and only a DM changes or imports them', async () => {
     const feat = { id: 'x', name: 'X', text: '', effects: [{ type: 'bonus', target: 'ac', value: '1' }] };
     expect((await call('POST', 'packs', { id: 'mine', name: 'Mine', edition: '2014', feats: [{ ...feat, effects: [{ type: 'bonus', target: 'ac', value: '1 +' }] }] }, dm)).body.error).toMatch(/X, effects/);

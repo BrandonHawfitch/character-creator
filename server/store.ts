@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { mergePacks } from '../shared/engine.ts';
-import { checkCharacter, checkPack } from '../shared/schema.ts';
+import type { Encounter } from '../shared/encounter.ts';
+import { checkCharacter, checkEncounter, checkPack } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Content, type Edition, type Pack } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 
@@ -21,18 +22,24 @@ export async function writeJson(file: string, value: unknown, pretty = true) {
   }
 }
 
+/** What players may have: everything but the monsters. */
+export const withoutMonsters = ({ monsters, ...p }: Pack): Pack => p;
+
 export class Store {
   dir: string;
   characters = new Map<string, Character>();
   packs = new Map<string, Pack>();
+  encounters = new Map<string, Encounter>();
+  /** told about every saved character */
+  onCharacter: (c: Character) => void = () => {};
   builtin: Pack[] = [];
   problems: string[] = [];
   private queue = new Map<string, Promise<unknown>>();
-  private cache = new Map<Edition, { packs: string; tag: string; content: Content }>();
+  private cache = new Map<Edition, { packs: string; tag: string; open: string; openTag: string; content: Content }>();
 
   constructor(dir: string, contentDir: string) {
     this.dir = dir;
-    for (const d of ['characters', 'packs', 'trash']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ['characters', 'packs', 'encounters', 'trash']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     for (const y of EDITIONS) this.builtin.push(JSON.parse(fs.readFileSync(path.join(contentDir, `srd-${y}.json`), 'utf8')));
     const load = <T extends { id: string }>(sub: string, check: (d: unknown) => T, into: Map<string, T>) => {
       for (const f of fs.readdirSync(path.join(dir, sub))) {
@@ -43,10 +50,11 @@ export class Store {
     };
     load('characters', checkCharacter, this.characters);
     load('packs', checkPack, this.packs);
+    load('encounters', checkEncounter, this.encounters);
   }
 
   /** One change at a time per file. */
-  private lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const run = (this.queue.get(key) ?? Promise.resolve()).then(fn, fn);
     const tail = run.catch(() => undefined);
     this.queue.set(key, tail);
@@ -66,9 +74,27 @@ export class Store {
       const next = { ...c, rev: isNew ? 1 : c.rev + 1, updated: new Date().toISOString() };
       await writeJson(this.file('characters', c.id), next);
       this.characters.set(c.id, next);
+      this.onCharacter(next);
       return next;
     });
   }
+  /** A change made by the server itself, on top of whatever is there now. */
+  changeCharacter(id: string, f: (c: Character) => Character): Promise<{ before: Character; after: Character } | null> {
+    return this.lock(`c/${id}`, async () => {
+      const before = this.characters.get(id);
+      if (!before) return null;
+      const changed = f(before);
+      if (changed === before) return null;
+      const after = checkCharacter({ ...changed, rev: before.rev + 1, updated: new Date().toISOString() });
+      await writeJson(this.file('characters', id), after);
+      this.characters.set(id, after);
+      this.onCharacter(after);
+      return { before, after };
+    });
+  }
+  /** Call inside lock(`f/${id}`). */
+  async putEncounter(e: Encounter): Promise<Encounter> { const next = checkEncounter({ ...e, rev: e.rev + 1, updated: new Date().toISOString() }); await writeJson(this.file('encounters', e.id), next, false); this.encounters.set(e.id, next); return next; }
+  async dropEncounter(id: string) { await this.trash('encounters', id); this.encounters.delete(id); }
   deleteCharacter(id: string) { return this.lock(`c/${id}`, async () => { if (!this.characters.has(id)) throw new HttpError(404, 'That character no longer exists.'); await this.trash('characters', id); this.characters.delete(id); }); }
 
   savePack(id: string, change: (have: Pack | undefined) => Pack | null) {
@@ -87,8 +113,10 @@ export class Store {
     let hit = this.cache.get(edition);
     if (!hit) {
       const list = this.packsFor(edition);
+      const tagOf = (s: string) => `"${createHash('sha1').update(s).digest('base64url')}"`;
       const packs = JSON.stringify(list);
-      hit = { packs, tag: `"${createHash('sha1').update(packs).digest('base64url')}"`, content: mergePacks(edition, list) };
+      const open = JSON.stringify(list.map(withoutMonsters));
+      hit = { packs, tag: tagOf(packs), open, openTag: tagOf(open), content: mergePacks(edition, list) };
       this.cache.set(edition, hit);
     }
     return hit;

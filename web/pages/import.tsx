@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { mergePacks } from '../../shared/engine.ts';
 import { KIND_LIST, type Draft, type ImportResult, type Kind, type PageLink } from '../../shared/import/index.ts';
 import { slug } from '../../shared/util.ts';
-import type { Content, Edition, Pack, PackList } from '../../shared/types.ts';
+import type { Content, Edition, Monster, Pack, PackList } from '../../shared/types.ts';
 import { api, contentChanged, loadContent } from '../api.ts';
 import { EntryForm, unfinished } from '../editor.tsx';
 import { ReportView, Tally, TestDrive, useReport } from '../report.tsx';
+import { StatBlock } from '../statblock.tsx';
 import { Dialog, errorText, Field, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
 
-export const KINDS: Record<Kind, string> = { class: 'Class', subclass: 'Subclass', species: 'Species or race', subspecies: 'Subspecies or subrace', background: 'Background', feat: 'Feat', spell: 'Spell', item: 'Item', options: 'Option list' };
+export const KINDS: Record<Kind, string> = { class: 'Class', subclass: 'Subclass', species: 'Species or race', subspecies: 'Subspecies or subrace', background: 'Background', feat: 'Feat', spell: 'Spell', item: 'Item', monster: 'Monster', options: 'Option list' };
 type Row = Draft & { keep: boolean; n: number };
 type Any = Record<string, any>;
 type Got = ImportResult & { url?: string };
@@ -34,9 +35,10 @@ export function ImportPage() {
   const [aiOpen, setAiOpen] = useState(false);
   const [links, setLinks] = useState<(PageLink & { on: boolean; state?: 'done' | string })[]>([]);
   const [view, setView] = useState('');
+  const [tidy, setTidy] = useState(true);
   useTitle('Import');
   useEffect(() => { if (edition) loadContent(edition).then(setLib, (e) => setError(errorText(e))); }, [edition]);
-  const mine = lib?.packs.filter((p) => !p.id.startsWith('srd')) ?? [];
+  const mine = lib?.packs.filter((p) => !p.id.startsWith('srd') && !p.synced) ?? [];
   const homeOf = (d: Draft) => mine.find((p) => (p[KIND_LIST[d.kind]] as { id: string }[] | undefined)?.some((e) => e.id === d.entry.id));
   const toRows = (r: Got): Row[] => r.drafts.map((d) => ({ ...d, keep: !!d.entry.id && !(d.have && r.drafts.length > 3 && !homeOf(d)), n: ++count }));
   const take = (r: Got) => {
@@ -101,6 +103,19 @@ export function ImportPage() {
     } catch (e) { setError(errorText(e)); }
     setBusy('');
   };
+  /** earlier uploads with nothing in them that this file doesn't have */
+  const covered = got?.whole ? mine.filter((p) => p.id !== got.whole!.id && !p.id.startsWith('homebrew-') && Object.values(KIND_LIST).every((l) => ((p[l] ?? []) as { id: string }[]).every((e) => l === 'optionSets' ? got.extras?.optionSets?.some((x) => x.id === e.id) : got.drafts.some((d) => KIND_LIST[d.kind] === l && d.entry.id === e.id)))) : [];
+  const addWhole = async () => {
+    setBusy('Adding…'); setError('');
+    try {
+      await api('POST', 'packs/whole', { format: 'loreforge.pack', version: 1, edition, ...got!.whole, ...got!.extras, ...asLists(got!.drafts as Row[]) });
+      if (tidy) for (const p of covered) await api('DELETE', `packs/${p.id}`);
+      contentChanged();
+      say(`Added “${got!.whole!.name}” to the ${edition} library.`);
+      go('#/workshop/packs');
+    } catch (e) { setError(errorText(e)); }
+    setBusy('');
+  };
   const edit = (n: number, p: Partial<Row>) => setRows((l) => l.map((r) => (r.n === n ? { ...r, ...p } : r)));
   const shown = rows.filter((r) => r.entry.name?.toLowerCase().includes(view.toLowerCase()));
   const waiting = links.filter((l) => l.state !== 'done');
@@ -117,6 +132,9 @@ export function ImportPage() {
     {error && <Note bad>{error}</Note>}
     {got && <section class="panel stack" id="review" tabIndex={-1}><h2>3. Review{rows.length > 0 && `: ${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} found`}</h2>
       {got.notes.length > 5 ? <details><summary>{got.notes.length} things to know about this import</summary><ul class="log">{got.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details> : got.notes.map((n, i) => <Note key={i}>{n}</Note>)}
+      {got.whole && rows.length > 0 && <div class="linked stack tight"><h3>This is a complete content pack</h3><p>Add “{got.whole.name}” as it is: all {rows.length} entries with their option lists, exactly as they were exported.{lib?.packs.some((p) => p.id === got.whole!.id) && ' It replaces the pack of the same name that’s here now.'} Your own edits stay in use.</p>
+        {covered.length > 0 && <label class="row"><input type="checkbox" checked={tidy} onChange={() => setTidy(!tidy)} /><span class="grow">Also delete the earlier upload this file replaces: {covered.map((p) => p.name).join(', ')}</span></label>}
+        <div><button class="primary" disabled={!!busy || !lib} onClick={addWhole}>{busy || 'Add the whole file'}</button></div><p><small>Or choose entries yourself below.</small></p></div>}
       {waiting.length > 0 && <div class="linked stack tight"><h3>This page relies on others</h3><p>Subclasses and option lists on their own pages aren’t included until you read them.{waiting.some((l) => l.needed) && <> <b>{waiting.filter((l) => l.needed).map((l) => l.label).join(' and ')}</b> {waiting.filter((l) => l.needed).length === 1 ? 'is' : 'are'} needed for a choice on this page.</>}{waiting.some((l) => l.on && l.have) && ' Reading one again replaces your earlier import of it.'}</p><div class="chips">{waiting.map((l) => <button key={l.url} class="chip" aria-pressed={l.on} disabled={!!busy} onClick={() => setLinks(links.map((x) => (x === l ? { ...x, on: !x.on } : x)))}>{l.on && <Icon n="check" />}{l.label}{l.have && <small>in the library</small>}</button>)}</div>
         {waiting.filter((l) => l.state).map((l) => <Note bad key={l.url}>{l.label}: {l.state}</Note>)}
         <div class="row"><button class="primary" disabled={!!busy || !waiting.some((l) => l.on)} onClick={follow}>{busy || 'Read the ticked pages too'}</button><button class="quiet" disabled={!!busy} onClick={() => setLinks(links.map((l) => ({ ...l, on: true })))}>Tick all</button></div></div>}
@@ -147,8 +165,9 @@ function DraftRow({ r, edit, content, trouble, rows, few, edited }: { edited: bo
       {trouble && <Note bad>To save this, {trouble}.</Note>}
       {edited && <Note>You’ve edited this one by hand. Your edited version stays in use after importing. To use the new import, open it in the Library, choose Edit, then “Go back to the original”.</Note>}
       {r.notes.filter((n) => !/Import that list too/.test(n) || lists.some((l) => !content?.optionSets[l])).map((n, i) => <Note key={i}>{n}</Note>)}
-      <div><Segmented label="View" value={tab} onSet={setTab} options={[...(checks ? [{ id: 'check' as const, name: 'What works' }] : []), ...(cls && content.classes[cls] ? [{ id: 'try' as const, name: 'Try it' }] : []), { id: 'edit' as const, name: 'Edit' }]} /></div>
-      {tab === 'check' && checks && <ReportView r={report} onFix={() => setTab('edit')} />}
+      <div><Segmented label="View" value={tab} onSet={setTab} options={[...(checks ? [{ id: 'check' as const, name: r.kind === 'monster' ? 'Stat block' : 'What works' }] : []), ...(cls && content.classes[cls] ? [{ id: 'try' as const, name: 'Try it' }] : []), { id: 'edit' as const, name: 'Edit' }]} /></div>
+      {tab === 'check' && r.kind === 'monster' && !trouble && <StatBlock m={e as Monster} />}
+      {tab === 'check' && checks && r.kind !== 'monster' && <ReportView r={report} onFix={() => setTab('edit')} />}
       {tab === 'try' && cls && <TestDrive content={content} classId={cls} subclass={r.kind === 'subclass' ? e.id : undefined} />}
       {(tab === 'edit' || !checks) && <EntryForm list={KIND_LIST[r.kind]} e={e} content={content} onChange={(x) => edit({ entry: x as Row['entry'] })} also={rows.filter((x) => x.keep && x.n !== r.n && x.entry.id).map((x) => ({ list: KIND_LIST[x.kind], id: x.entry.id, name: x.entry.name ?? '' }))} />}
     </div>}

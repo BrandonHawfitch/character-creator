@@ -31,6 +31,10 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D9 | Host | Raspberry Pi 4 or 5, 64-bit |
 | D10 | Who changes content | Only DM profiles. Creating, importing, editing and deleting content live in the DM workshop; players read the library |
 | D11 | Editing built-in or imported content | Edits are kept in a separate “Homebrew” pack that takes priority, so the original can always be restored |
+| D12 | DM screen | Modelled on Improved Initiative, which it replaces: prepared encounters, initiative, stat blocks, timed conditions, player view |
+| D13 | Characters in a fight | Live, both ways. A character has one set of hit points and conditions, whoever changes them |
+| D14 | Players in a fight | They see the turn order, set their own initiative, end their own turn, and suggest damage or conditions, which the DM accepts, halves or rejects |
+| D15 | What players see of monsters | Health in words by default. Hidden monsters, stat blocks and DM notes never leave the server for a player |
 
 Choices made without asking, easy to revisit:
 
@@ -88,13 +92,15 @@ Status: **P** = in this prototype, **L** = later.
 ### 3.8 Importing
 - **F8.1 (P)** Inputs: web address, pasted text, or a file; formats: HTML (wikidot and others), Markdown, plain text, CSV, Kammerer JSON, Loreforge JSON.
 - **F8.2 (P)** Recognises classes, subclasses, species, backgrounds, feats, spells and items, and suggests mechanical effects found in the text (for example "+1 bonus to AC").
-- **F8.3 (P)** Nothing is saved until reviewed. Each entry shows what was recognised, what was uncertain, and can be edited or left out.
+- **F8.3 (P)** Nothing is saved until reviewed, except in the bulk imports of F8.10 and F8.11, which a DM starts knowingly. Each entry shows what was recognised, what was uncertain, and can be edited or left out.
 - **F8.4 (P)** The edition is set on every import and must be confirmed.
 - **F8.5 (P)** Conversions report what they could not carry over.
-- **F8.6 (P)** One page per request, started by a person. No bulk crawling.
+- **F8.6 (P)** Bulk import is supported from files and from openly licensed sources (F8.10, F8.11). Web pages are read one at a time, when a person asks: the app doesn't crawl sites, since many hold text from published books.
 - **F8.7 (L)** PDF and Word files.
 - **F8.8 (P)** Every import has a report: which features the app applies, which only in part, and which need a person, quoting the sentence it couldn't apply. Classes are also tested by building a character at every level from 1 to 20.
 - **F8.9 (P)** Pages an import depends on (subclasses, option lists) are listed, and the ones it can't work without are marked.
+- **F8.10 (P)** A complete Loreforge pack can be added whole, without going through its entries. It replaces the pack with the same id, never a DM's own edits, and offers to delete earlier uploads it fully covers. `npm run export-content` makes such a file from everything a library adds to the built-in content.
+- **F8.11 (P)** Whole books sync from Open5e in the DM workshop. Syncing again updates them and keeps DM edits. Entries withdrawn upstream are kept, and an incomplete download changes nothing. Only unconditional bonuses are calculated, because nobody reviews the entries. Each book's license is shown in the Library.
 
 ### 3.9 AI-assisted importing
 - **F9.1 (P)** A small helper program runs on the visitor's computer and connects out to the Pi with a one-time code.
@@ -110,8 +116,17 @@ Status: **P** = in this prototype, **L** = later.
 ### 3.11 Help
 - **F11.1 (P)** Tooltips on hover, keyboard focus and long press. Settings: off, essentials or everything, and how soon. Kept per device.
 
-### 3.12 Later
-- **L1** DM battle tracker: encounters, initiative, monsters, live party state. The groundwork is the DM role and combat state being stored in one place per character (`play`).
+### 3.12 DM screen
+- **F12.1 (P)** Party: every character's HP, AC, passive scores, save DCs, conditions and slots, live. Damage, heal, add conditions, rest, or roll one check for everyone.
+- **F12.2 (P)** Monsters are library entries like any other: both SRDs, plus created, copied, edited and imported ones (text stat blocks, and Improved Initiative exports).
+- **F12.3 (P)** Encounters are prepared, filed in folders, copied, reset and reused. Each belongs to one edition and shows its difficulty by that edition's rules.
+- **F12.4 (P)** Combat: rolled, typed or linked initiative; turns, rounds and timers; damage and healing for several at once; temporary HP; conditions and notes that end by themselves; concentration checks; reactions, legendary actions, limited and recharging abilities; hiding; undo.
+- **F12.5 (P)** Each monster in a fight has its own copy of its stat block, which can be changed for that fight.
+- **F12.6 (P)** Player view: in the app, and as a link for a shared screen that needs no profile. The DM decides how much it shows.
+- **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
+
+### 3.13 Later
+- **L1** DM screen extras: maps, custom colours or CSS for the table screen, changeable keyboard shortcuts.
 - **L2** Downloadable app. The first step is an installable web app, which needs HTTPS on the Pi.
 - **L3** 2014 to 2024 character conversion.
 - **L4** Printable sheet.
@@ -166,3 +181,4 @@ One JSON file holding classes, subclasses, species, backgrounds, feats, spells, 
 4. A saved wikidot page imports into usable content through the review screen.
 5. The rules engine's tests pass.
 6. The Blood Hunter page and its linked Lycan and Blood Curse pages import into a class whose choices, equipment and Play page work (`npm run check-import`).
+7. A fight runs from preparation to the end with two devices open: DM damage shows on the player's sheet, and the player's initiative and suggestions reach the DM.

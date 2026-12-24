@@ -3,7 +3,10 @@ import { Component, render, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { compute } from '../shared/engine.ts';
 import type { Content } from '../shared/types.ts';
-import { api, flushAll, forget, loadContent, openCharacter, type AppState, type Live } from './api.ts';
+import { api, contentChanged, flushAll, forget, heard, loadContent, openCharacter, type AppState, type Live } from './api.ts';
+import { connect, useNews } from './live.ts';
+import { DmPage } from './pages/dm.tsx';
+import { ScreenPage, TablePage } from './pages/table.tsx';
 import type { Step } from './choices.tsx';
 import { AppContext, CharContext, Dialog, errorText, hue, Icon, modeFor, Note, rollD20, rollDice, type AppCtx, type Roll } from './ui.tsx';
 import { Builder } from './pages/build.tsx';
@@ -35,6 +38,12 @@ function App() {
   useEffect(() => { void reload(); }, []);
   const toast = (t: Omit<Toast, 'id'>, ms: number) => { const id = ++n.current; setToasts((l) => [...l.slice(-2), { ...t, id }]); setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), ms); };
   const flip = () => { const t = dark ? 'light' : 'dark'; setDark(!dark); localStorage.setItem('theme', t); document.documentElement.dataset.theme = t; };
+  const meId = state?.me?.id;
+  const screen = route[0] === 'screen' && !!route[1];
+  // what the server sends depends on who is asking, so a change of profile starts afresh
+  useEffect(() => { if (screen || !meId) return; contentChanged(); return connect('/api/live'); }, [meId, state?.me?.role, screen]);
+  useNews((what, d) => { if (what === 'character') heard(d.id, d.rev); else if (what === 'hello') heard(undefined); });
+  if (screen) return <ScreenPage token={route[1]} />;
   if (!state) return <main class="gate">{error ? <><Note bad>{error}</Note><button onClick={() => void reload()}>Try again</button></> : <p>Loading…</p>}</main>;
   if (!state.me) return <Gate state={state} reload={reload} />;
   const ctx: AppCtx = {
@@ -43,10 +52,10 @@ function App() {
     dice: (expr, label, crit) => { const r = rollDice(expr, label, crit); toast({ roll: r }, 9000); return r; },
   };
   const [a, id, sub, step] = route;
-  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
+  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
   const nav = (h: string, t: string, on: boolean) => <a href={h} aria-current={on ? 'page' : undefined}>{t}</a>;
   return <AppContext.Provider value={ctx}>
-    <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' && nav('#/workshop', 'DM workshop', a === 'workshop' || a === 'import')}</nav>
+    <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : nav('#/table', 'Table', a === 'table')}</nav>
       <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
     <main><Catch key={a === 'library' ? 'library' : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
     <Toasts list={toasts} />
@@ -75,6 +84,7 @@ function CharacterPage({ id, view, step }: { id: string; view?: string; step?: s
   const sheet = useMemo(() => (c && content ? compute(c, content) : null), [c, content]);
   if (error) return <div class="stack"><Note bad>{error}</Note><a href="#/">Back to characters</a></div>;
   if (!live || !c || !content || !sheet) return <p>Loading…</p>;
+  live.max = sheet.hp.value;
   const says = { saved: 'Saved', saving: 'Saving…', offline: 'Not saved: can’t reach the server. Trying again.', conflict: 'Changed elsewhere', error: `Not saved: ${live.error}` }[live.state];
   return <CharContext.Provider value={{ c, live, sheet, content, update: live.update.bind(live) }}><div style={hue(c.build.levels[0]?.class)}>
     <p class={`save${['offline', 'error'].includes(live.state) ? ' bad' : ''}`} role="status">{says}</p>

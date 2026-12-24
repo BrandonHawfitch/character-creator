@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ARTISAN_TOOLS, INSTRUMENTS } from '../shared/engine.ts';
-import { ABILITIES, SKILLS, type Ability, type Background, type ClassDef, type Edition, type Effect, type Feat, type Feature, type GearChoice, type GearOption, type Item, type Option, type Pack, type Species, type Spell, type Spellcasting, type Subclass, type Subspecies } from '../shared/types.ts';
+import { ABILITIES, SKILLS, type Ability, type Background, type ClassDef, type Edition, type Effect, type Feat, type Feature, type GearChoice, type GearOption, type Item, type Monster, type Option, type Power, type Pack, type Species, type Spell, type Spellcasting, type Subclass, type Subspecies } from '../shared/types.ts';
 import { slug, stepFormula } from '../shared/util.ts';
 import { itemMechanics } from '../shared/import/items.ts';
 import * as M from './mechanics.ts';
@@ -351,12 +351,41 @@ function build(y: Edition): Pack {
       ]
     : [{ id: 'metamagic', name: 'Metamagic', options: M.METAMAGIC_2024 }, { id: 'eldritch-invocations', name: 'Eldritch Invocations', options: M.INVOCATIONS_2024 }];
 
+  // ---- monsters
+  const usage = (u: any) => (!u ? '' : u.type === 'per day' ? ` (${u.times}/Day${u.times_in_lair ? `, or ${u.times_in_lair}/Day in Lair` : ''})` : u.type === 'recharge on roll' ? ` (Recharge ${u.min_value}${u.min_value < 6 ? '–6' : ''})` : ' (Recharges after a Short or Long Rest)');
+  const sub = (i: string) => i.replace(/^(skill|saving-throw)-/, '');
+  const powers = (l: any[] = []): Power[] | undefined => {
+    const out = l.map((a): Power => {
+      let text = clean(a.desc);
+      // the 2024 file keeps the spells of a Spellcasting action beside its text
+      const sp = a.spellcasting?.spells as any[] | undefined;
+      if (sp?.length && y === '2024' && /spellcasting/i.test(a.name)) { const by = new Map<string, string[]>(); for (const x of sp) { const k = x.usage?.type === 'per day' ? `${x.usage.times}/Day Each` : 'At Will'; by.set(k, [...(by.get(k) ?? []), x.name]); } text += [...by].map(([k, v]) => `\n\n**${k}:** ${v.join(', ')}`).join(''); }
+      return { name: `${a.name}${/\((?:recharge|\d+\/day)/i.test(a.name) ? '' : usage(a.usage)}`, text };
+    });
+    return out.length ? out : undefined;
+  };
+  const monsters = load(y, 'Monsters').map((m): Monster => {
+    const prof = (kind: string) => Object.fromEntries((m.proficiencies ?? []).filter((p: any) => p.proficiency.index.startsWith(kind)).map((p: any) => [sub(p.proficiency.index), p.value]));
+    const saves = prof('saving-throw'); const skills = prof('skill');
+    const ac = m.armor_class[0];
+    const note = [ac.type === 'natural' ? 'natural armor' : '', ...(ac.armor ?? []).map((a: any) => a.name.toLowerCase()), ac.desc ?? '', ...m.armor_class.slice(1).map((a: any) => `${a.value} ${a.spell ? `with ${a.spell.name.toLowerCase()}` : a.condition ? `while ${a.condition.name.toLowerCase()}` : a.desc ?? ''}`.trim())].filter(Boolean).join(', ');
+    const list = (l: any[]) => (l ?? []).map((x) => (typeof x === 'string' ? x : x.name)).join(', ').toLowerCase() || undefined;
+    return {
+      id: m.index, name: m.name, size: m.size, type: m.subtype ? `${m.type} (${m.subtype})` : m.type, alignment: m.alignment, ac: ac.value, acNote: note || undefined, hp: m.hit_points, hpDice: m.hit_points_roll ? m.hit_points_roll.replace(/([+-])/, ' $1 ') : m.hit_dice,
+      speed: Object.entries(m.speed).map(([k, v]) => (k === 'hover' ? '' : `${k === 'walk' ? '' : `${k} `}${v}${k === 'fly' && m.speed.hover ? ' (hover)' : ''}`)).filter(Boolean).join(', '),
+      scores: { str: m.strength, dex: m.dexterity, con: m.constitution, int: m.intelligence, wis: m.wisdom, cha: m.charisma }, ...(Object.keys(saves).length ? { saves } : {}), ...(Object.keys(skills).length ? { skills } : {}),
+      vulnerable: list(m.damage_vulnerabilities), resist: list(m.damage_resistances), immune: list(m.damage_immunities), conditionImmune: list(m.condition_immunities),
+      senses: Object.entries(m.senses).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(', '), languages: m.languages || undefined, gear: m.gear || undefined, cr: m.challenge_rating, xp: m.xp, prof: m.proficiency_bonus,
+      text: clean(m.desc) || undefined, traits: powers(m.special_abilities), actions: powers(m.actions), bonus: powers(m.bonus_actions), reactions: powers(m.reactions), legendary: powers(m.legendary_actions),
+    };
+  });
+
   for (const k of Object.keys(mech)) if (!used.has(k) && mech[k] !== null) console.warn(`  ${y} mechanics never matched: ${k}`);
   return {
     format: 'loreforge.pack', version: 1, id: `srd-${y}`, name: y === '2014' ? 'SRD 5.1' : 'SRD 5.2', edition: y,
     description: y === '2014' ? 'The free 2014 rules.' : 'The free 2024 rules.',
     license: `This work includes material from the System Reference Document ${y === '2014' ? '5.1' : '5.2'} by Wizards of the Coast LLC, available under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/legalcode). Structured data from 5e-bits/5e-database (MIT). Game effects were added and some text shortened.`,
-    classes, subclasses, species, subspecies, backgrounds, feats, spells, items, optionSets,
+    classes, subclasses, species, subspecies, backgrounds, feats, spells, items, optionSets, monsters,
     buffs: M.BUFFS.map((b) => ({ ...b, effects: b.effects[y] })),
   };
 }
@@ -365,5 +394,5 @@ for (const y of ['2014', '2024'] as Edition[]) {
   const pack = build(y);
   const file = path.join(root, 'content', `srd-${y}.json`);
   fs.writeFileSync(file, `${JSON.stringify(pack, null, 1)}\n`);
-  console.log(`${y}: ${pack.classes!.length} classes, ${pack.subclasses!.length} subclasses, ${pack.species!.length} species, ${pack.subspecies!.length} subspecies, ${pack.feats!.length} feats, ${pack.spells!.length} spells, ${pack.items!.length} items → ${(fs.statSync(file).size / 1e6).toFixed(1)} MB`);
+  console.log(`${y}: ${pack.classes!.length} classes, ${pack.subclasses!.length} subclasses, ${pack.species!.length} species, ${pack.subspecies!.length} subspecies, ${pack.feats!.length} feats, ${pack.spells!.length} spells, ${pack.items!.length} items, ${pack.monsters!.length} monsters → ${(fs.statSync(file).size / 1e6).toFixed(1)} MB`);
 }

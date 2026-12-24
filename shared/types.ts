@@ -274,6 +274,47 @@ export interface Item extends Entry, Mechanics {
   attuneText?: string;
 }
 
+/** A trait or action as printed. What it rolls is read from the words (see monsters.ts), so text and numbers can't disagree. */
+export interface Power { name: string; text: string }
+export const POWER_LISTS = ['traits', 'actions', 'bonus', 'reactions', 'legendary'] as const;
+export type PowerList = (typeof POWER_LISTS)[number];
+export interface Monster extends Entry {
+  size: string;
+  type: string;
+  alignment?: string;
+  ac: number;
+  acNote?: string;
+  hp: number;
+  hpDice?: string;
+  speed: string;
+  scores: Record<Ability, number>;
+  /** only those that differ from the plain modifier */
+  saves?: Partial<Record<Ability, number>>;
+  skills?: Record<string, number>;
+  /** left out: the Dexterity modifier */
+  initiative?: number;
+  vulnerable?: string;
+  resist?: string;
+  immune?: string;
+  conditionImmune?: string;
+  senses?: string;
+  languages?: string;
+  gear?: string;
+  cr: number;
+  /** left out: worked out from the challenge rating */
+  xp?: number;
+  prof?: number;
+  traits?: Power[];
+  actions?: Power[];
+  bonus?: Power[];
+  reactions?: Power[];
+  legendary?: Power[];
+  /** legendary actions per round (default 3 when it has any) */
+  legendaryCount?: number;
+  /** a small picture, as a data: address */
+  image?: string;
+}
+
 export interface Pack {
   format: 'loreforge.pack';
   version: 1;
@@ -284,6 +325,8 @@ export interface Pack {
   license?: string;
   /** who added it (a profile id); built-in packs have none */
   addedBy?: string;
+  /** a whole book kept in step with its source (see import/open5e.ts): when that was last done */
+  synced?: string;
   classes?: ClassDef[];
   subclasses?: Subclass[];
   species?: Species[];
@@ -294,8 +337,10 @@ export interface Pack {
   items?: Item[];
   optionSets?: OptionSet[];
   buffs?: Buff[];
+  /** only sent to DMs */
+  monsters?: Monster[];
 }
-export const PACK_LISTS = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'optionSets', 'buffs'] as const;
+export const PACK_LISTS = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'optionSets', 'buffs', 'monsters'] as const;
 export type PackList = (typeof PACK_LISTS)[number];
 
 /** Every enabled pack of one edition, merged, looked up by id. */
@@ -311,6 +356,8 @@ export interface Content {
   items: Record<string, Item>;
   optionSets: Record<string, OptionSet>;
   buffs: Record<string, Buff>;
+  /** empty for players */
+  monsters: Record<string, Monster>;
 }
 
 // ---------------------------------------------------------------- character

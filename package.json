@@ -16,6 +16,7 @@
     "deploy:data": "node scripts/deploy-pi.ts --data",
     "content": "node scripts/build-content.ts",
     "check-import": "node scripts/check-import.ts",
+    "export-content": "node scripts/export-content.ts",
     "import-kammerer": "node scripts/import-kammerer.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

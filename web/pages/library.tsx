@@ -4,15 +4,17 @@ import type { ComponentChildren } from 'preact';
 import { signed } from '../../shared/engine.ts';
 import { deriveActions, TIME_NAMES } from '../../shared/actions.ts';
 import { describeEffect, describeFormula } from '../../shared/import/effects.ts';
-import { ABILITY_NAMES, SKILLS, type Choice, type ClassDef, type Content, type Edition, type Feature, type Item, type Option, type PackList, type Spell, type Subclass } from '../../shared/types.ts';
+import { ABILITY_NAMES, SKILLS, type Choice, type ClassDef, type Content, type Edition, type Feature, type Item, type Monster, type Option, type Pack, type PackList, type Spell, type Subclass } from '../../shared/types.ts';
 import { loadContent } from '../api.ts';
+import { crText } from '../../shared/monsters.ts';
 import { SpellText, levelName } from '../choices.tsx';
+import { StatBlock } from '../statblock.tsx';
 import { Edition_, errorText, hue, Icon, Note, Prose, Segmented, useApp, useTitle } from '../ui.tsx';
 
-export const LISTS: Record<PackList, string> = { classes: 'Classes', subclasses: 'Subclasses', species: 'Species', subspecies: 'Subspecies', backgrounds: 'Backgrounds', feats: 'Feats', spells: 'Spells', items: 'Equipment', optionSets: 'Option lists', buffs: 'Effects' };
+export const LISTS: Record<PackList, string> = { classes: 'Classes', subclasses: 'Subclasses', species: 'Species', subspecies: 'Subspecies', backgrounds: 'Backgrounds', feats: 'Feats', spells: 'Spells', items: 'Equipment', optionSets: 'Option lists', buffs: 'Effects', monsters: 'Monsters' };
 const listName = (l: PackList, e: Edition) => (e === '2014' && l === 'species' ? 'Races' : e === '2014' && l === 'subspecies' ? 'Subraces' : LISTS[l]);
-const HINT: Record<PackList, string> = { classes: 'with their subclasses', subclasses: 'all in one list', species: 'and their variants', subspecies: 'all in one list', backgrounds: '', feats: '', spells: 'search and filter', items: 'weapons, armor, magic items', optionSets: 'invocations, styles…', buffs: 'switches used in play' };
-const ORDER: PackList[] = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'optionSets', 'buffs'];
+const HINT: Record<PackList, string> = { classes: 'with their subclasses', subclasses: 'all in one list', species: 'and their variants', subspecies: 'all in one list', backgrounds: '', feats: '', spells: 'search and filter', items: 'weapons, armor, magic items', optionSets: 'invocations, styles…', buffs: 'switches used in play', monsters: 'only DMs see these' };
+const ORDER: PackList[] = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'spells', 'items', 'optionSets', 'buffs', 'monsters'];
 type Any = Record<string, any>;
 const sorted = <T extends { name: string }>(l: Record<string, T>) => Object.values(l).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -23,8 +25,9 @@ export function Library({ path }: { path: string[] }) {
   const id = raw ? decodeURIComponent(raw) : undefined;
   const { me } = useApp();
   const [content, setContent] = useState<Content | null>(null);
+  const [books, setBooks] = useState<Pack[]>([]);
   const [error, setError] = useState('');
-  useEffect(() => { setContent(null); loadContent(edition).then((x) => setContent(x.content), (e) => setError(errorText(e))); }, [edition]);
+  useEffect(() => { setContent(null); loadContent(edition).then((x) => { setContent(x.content); setBooks(x.packs.filter((p) => p.synced && p.license)); }, (e) => setError(errorText(e))); }, [edition]);
   const e = list && id && content ? (content[list] as Any)[id] : undefined;
   useTitle(e?.name ?? (list ? listName(list, edition) : 'Library'));
   const at = (...p: string[]) => `#/library/${[edition, ...p.map(encodeURIComponent)].join('/')}`;
@@ -33,10 +36,10 @@ export function Library({ path }: { path: string[] }) {
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>Library</h1><div class="row"><Segmented label="Edition" value={edition} onSet={pick} options={[{ id: '2014', name: '2014 rules' }, { id: '2024', name: '2024 rules' }]} />{dm && <a class="btn" href="#/workshop"><Icon n="edit" />DM workshop</a>}</div></div>
     {error && <Note bad>{error}</Note>}
     {!content ? !error && <p>Loading…</p> : <div class="lib">
-      <nav class={`libnav${list ? ' picked' : ''}`} aria-label="Library sections">{ORDER.map((x) => <a key={x} href={at(x)} aria-current={x === list ? 'page' : undefined}><span>{listName(x, edition)}<small>{HINT[x]}</small></span><small class="n">{Object.keys(content[x]).length}</small></a>)}</nav>
+      <nav class={`libnav${list ? ' picked' : ''}`} aria-label="Library sections">{ORDER.filter((x) => dm || x !== 'monsters').map((x) => <a key={x} href={at(x)} aria-current={x === list ? 'page' : undefined}><span>{listName(x, edition)}<small>{HINT[x]}</small></span><small class="n">{Object.keys(content[x]).length}</small></a>)}</nav>
       <div class="libmain">{!list ? <Front content={content} at={at} /> : id ? e ? <Entry {...{ list, e, content, at, dm, edition }} /> : <Note>That entry isn’t in the {edition} library.</Note> : <List {...{ list, content, at, edition, dm }} />}</div>
     </div>}
-    <details class="panel"><summary>Sources and license</summary><div class="stack tight"><p>This work includes material from the System Reference Document 5.1 and the System Reference Document 5.2.1 by Wizards of the Coast LLC, both available at dndbeyond.com/srd and licensed under the Creative Commons Attribution 4.0 International License (creativecommons.org/licenses/by/4.0/legalcode). The text was reformatted and mechanics were added.</p><p>Structured SRD data comes from the 5e-bits project (MIT License). Loreforge is not affiliated with Wizards of the Coast.</p></div></details>
+    <details class="panel"><summary>Sources and license</summary><div class="stack tight"><p>This work includes material from the System Reference Document 5.1 and the System Reference Document 5.2.1 by Wizards of the Coast LLC, both available at dndbeyond.com/srd and licensed under the Creative Commons Attribution 4.0 International License (creativecommons.org/licenses/by/4.0/legalcode). The text was reformatted and mechanics were added.</p><p>Structured SRD data comes from the 5e-bits project (MIT License). Loreforge is not affiliated with Wizards of the Coast.</p>{books.map((p) => <p key={p.id}>{p.license}</p>)}</div></details>
   </div>;
 }
 type At = (...p: string[]) => string;
@@ -58,6 +61,7 @@ function List({ list, content, at, edition, dm }: P & { list: PackList; edition:
   const head = <div class="row between"><h2>{listName(list, edition)}</h2>{dm && <a class="btn" href={`#/workshop/edit/${edition}/${list}/new`}><Icon n="plus" />New</a>}</div>;
   if (list === 'classes') return <div class="stack">{head}<ClassTree {...{ content, at }} /></div>;
   if (list === 'spells') return <div class="stack">{head}<Spells {...{ content, at }} /></div>;
+  if (list === 'monsters') return <div class="stack">{head}{dm ? <Monsters {...{ content, at }} /> : <Note>Only DMs can look up monsters.</Note>}</div>;
   if (list === 'items') return <div class="stack">{head}<Items {...{ content, at }} /></div>;
   if (list === 'species') { const subs = sorted(content.subspecies); return <div class="stack">{head}<div class="tree">{all.map((s) => <section class="treecard" key={s.id}><h3><a href={at('species', s.id)}>{s.name}</a></h3><small>{s.size}, {s.speed} ft</small><ul>{subs.filter((x) => x.speciesId === s.id).map((x) => <li key={x.id}><a href={at('subspecies', x.id)}>{x.name}</a></li>)}</ul></section>)}</div></div>; }
   const col: Record<string, [string, (x: Any) => ComponentChildren][]> = {
@@ -81,6 +85,14 @@ function Spells({ content, at }: P) {
   const rows = all.filter((s) => s.name.toLowerCase().includes(q.trim().toLowerCase()) && (!lv || s.level === Number(lv)) && (!cl || s.classes.includes(cl)) && (!sc || s.school === sc) && (!tag || (tag === 'ritual' ? s.ritual : tag === 'conc' ? s.concentration : !s.concentration)));
   return <><div class="filterbar"><input type="search" placeholder={`Search ${all.length} spells`} aria-label="Search spells" value={q} onInput={(e) => setQ(e.currentTarget.value)} /><Pick_ label="Level" all="Any level" v={lv} set={setLv} options={Array.from({ length: 10 }, (_, i) => [String(i), levelName(i)])} /><Pick_ label="Class" all="Any class" v={cl} set={setCl} options={sorted(content.classes).filter((k) => k.spellcasting).map((k) => [k.id, k.name])} /><Pick_ label="School" all="Any school" v={sc} set={setSc} options={[...new Set(all.map((s) => s.school))].sort().map((x) => [x, x])} /><Pick_ label="Kind" all="Any kind" v={tag} set={setTag} options={[['ritual', 'Rituals'], ['conc', 'Concentration'], ['free', 'No concentration']]} /></div>
     <More rows={rows.length}>{(n) => <div class="scroll"><table class="data"><thead><tr><th>Spell</th><th>Level</th><th>School</th><th>Time</th><th>Range</th><th>Duration</th></tr></thead><tbody>{rows.slice(0, n).map((s) => <tr key={s.id}><th scope="row"><a href={at('spells', s.id)}>{s.name}</a>{s.concentration && <abbr data-tip="concentration">C</abbr>}{s.ritual && <abbr data-tip="ritual">R</abbr>}</th><td>{s.level || 'Cantrip'}</td><td>{s.school}</td><td>{s.time.replace(/,.*/, '')}</td><td>{s.range}</td><td>{s.duration.replace(/^Concentration, /i, '')}</td></tr>)}</tbody></table></div>}</More></>;
+}
+function Monsters({ content, at }: P) {
+  const [q, setQ] = useState(''); const [cr, setCr] = useState(''); const [ty, setTy] = useState('');
+  const all = useMemo(() => sorted(content.monsters), [content]);
+  const kind = (m: Monster) => m.type.replace(/ \(.*/, '');
+  const rows = all.filter((m) => `${m.name} ${m.type}`.toLowerCase().includes(q.trim().toLowerCase()) && (!cr || m.cr === Number(cr)) && (!ty || kind(m) === ty));
+  return <><div class="filterbar"><input type="search" placeholder={`Search ${all.length} monsters`} aria-label="Search monsters" value={q} onInput={(e) => setQ(e.currentTarget.value)} /><Pick_ label="Challenge" all="Any challenge" v={cr} set={setCr} options={[...new Set(all.map((m) => m.cr))].sort((a, b) => a - b).map((c) => [String(c), `CR ${crText(c)}`])} /><Pick_ label="Type" all="Any type" v={ty} set={setTy} options={[...new Set(all.map(kind))].filter(Boolean).sort().map((x) => [x, x])} /></div>
+    <More rows={rows.length}>{(n) => <div class="scroll"><table class="data"><thead><tr><th>Monster</th><th>CR</th><th>Type</th><th>Size</th><th>AC</th><th>HP</th><th>Source</th></tr></thead><tbody>{rows.slice(0, n).map((m) => <tr key={m.id}><th scope="row"><a href={at('monsters', m.id)}>{m.name}</a></th><td>{crText(m.cr)}</td><td>{m.type}</td><td>{m.size}</td><td>{m.ac}</td><td>{m.hp}</td><td>{m.source}</td></tr>)}</tbody></table></div>}</More></>;
 }
 const sortOf = (i: Item) => (i.kind === 'magic' ? 'magic' : i.kind === 'shield' ? 'armor' : i.kind);
 function Items({ content, at }: P) {
@@ -139,6 +151,7 @@ function Entry({ list, e, content, at, dm, edition }: P & { list: PackList; e: A
     {list === 'spells' && <><Facts rows={[['Spell lists', (e as Spell).classes.map((x) => content.classes[x]?.name ?? x).join(', ')]]} /><SpellText s={e as Spell} /></>}
     {list === 'items' && <ItemView i={e as Item} content={content} />}
     {list === 'optionSets' && <><Prose text={e.text} /><OptionList options={e.options} content={content} /></>}
+    {list === 'monsters' && <>{(e as Monster).image && <img class="monpic" src={e.image} alt="" />}<StatBlock m={e as Monster} /></>}
     {list === 'buffs' && <><Prose text={e.text} /><DoesList x={{ effects: e.effects }} content={content} /></>}
     {e.url && /^https?:/.test(e.url) && <p><a href={e.url} target="_blank" rel="noreferrer">Where this was imported from</a></p>}
   </article>;

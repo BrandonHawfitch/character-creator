@@ -5,14 +5,15 @@ import { slug, stepFormula, title as titleCase } from '../util.ts';
 import type { Block } from './blocks.ts';
 import { noTerms, weaponId, withInferred, type Terms } from './effects.ts';
 import { parseGear } from './gear.ts';
+import { looksLikeMonster, readMonsters } from './monsters.ts';
 import { itemMechanics } from './items.ts';
 import { bodyText, formWords, interpret, namedItems, setId, steps, strip, toOption, type Column, type Reading } from './mechanics.ts';
 
-export type Kind = 'class' | 'subclass' | 'species' | 'subspecies' | 'background' | 'feat' | 'spell' | 'item' | 'options';
-export const KIND_LIST: Record<Kind, PackList> = { class: 'classes', subclass: 'subclasses', species: 'species', subspecies: 'subspecies', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items', options: 'optionSets' };
+export type Kind = 'class' | 'subclass' | 'species' | 'subspecies' | 'background' | 'feat' | 'spell' | 'item' | 'options' | 'monster';
+export const KIND_LIST: Record<Kind, PackList> = { class: 'classes', subclass: 'subclasses', species: 'species', subspecies: 'subspecies', background: 'backgrounds', feat: 'feats', spell: 'spells', item: 'items', options: 'optionSets', monster: 'monsters' };
 export interface Draft { kind: Kind; entry: NonNullable<Pack[PackList]>[number] & { name?: string }; notes: string[]; sure: boolean; /** where the library already has it from */ have?: string }
 export interface Library { classes: { id: string; name: string; def?: ClassDef }[]; species: { id: string; name: string }[]; spells: Set<string>; items: Item[]; /** option lists, by singular id */ sets: Map<string, string>; /** options with known effects */ known: Map<string, Option> }
-export interface Context { edition: Edition; title?: string; url?: string; hint?: Kind; library: Library }
+export interface Context { edition: Edition; title?: string; url?: string; hint?: Kind; library: Library; /** the text with its own line breaks, which stat blocks depend on */ lines?: string }
 
 const lines = (b: Block[]) => b.flatMap((x) => (x.t === 'table' ? x.rows.map((r) => r.join(': ')) : [strip(x.text)]));
 /** The value after "Label:" anywhere in the text. */
@@ -67,6 +68,7 @@ export function recognise(blocks: Block[], ctx: Context): Draft[] {
   const pageTitle = strip(ctx.title || (parts[0]?.name ?? '') || '');
   const hint = ctx.hint;
   if (hint === 'options') return [optionsDraft(blocks, ctx, pageTitle)];
+  if (hint === 'monster' || (!hint && looksLikeMonster(ctx.lines ?? all))) return readMonsters(ctx.lines ?? all).map((m): Draft => ({ kind: 'monster', entry: ctx.url ? { ...m.entry, url: ctx.url } : m.entry, notes: m.notes, sure: !m.notes.length }));
   const spellCount = (all.match(/casting time\s*:/gi) ?? []).length;
   if (hint === 'spell' || (!hint && spellCount)) return spellDrafts(blocks, ctx, pageTitle);
   if (hint === 'class' || (!hint && isClass(blocks))) return [classDraft(blocks, ctx, pageTitle)];
@@ -338,7 +340,7 @@ function speciesDrafts(blocks: Block[], ctx: Context, name: string): Draft[] {
   return [...(main ? [main] : []), ...full.filter((p) => p !== base).map((p) => speciesDraft(p.name, p.body, ctx, main ? (main.entry as Species).id : known!.id))];
 }
 
-function speciesDraft(name: string, b: Block[], ctx: Context, parent?: string): Draft {
+export function speciesDraft(name: string, b: Block[], ctx: Context, parent?: string): Draft {
   const notes: string[] = [];
   const id = slug(name.replace(/^(species|race|lineage)\s*:\s*/i, ''));
   const abilities: Partial<Record<Ability, number>> = {};
@@ -403,7 +405,7 @@ function backgroundDraft(name: string, b: Block[], ctx: Context): Draft {
   return { kind: 'background', entry, notes, sure: skills.length === 2 };
 }
 
-function featDraft(name: string, b: Block[], ctx: Context): Draft {
+export function featDraft(name: string, b: Block[], ctx: Context): Draft {
   const notes: string[] = [];
   name = name.replace(/^feat\s*:\s*/i, '');
   const pre = field(b, 'Prerequisites?') ?? /\(prerequisite:?\s*([^)]+)\)/i.exec(lines(b).join('\n'))?.[1];
@@ -422,7 +424,7 @@ function featDraft(name: string, b: Block[], ctx: Context): Draft {
   return { kind: 'feat', entry, notes, sure: text.length > 40 };
 }
 
-function itemDraft(name: string, b: Block[], ctx: Context): Draft {
+export function itemDraft(name: string, b: Block[], ctx: Context): Draft {
   const notes: string[] = [];
   const [first, ...rest] = lines(b).filter((l) => !/^source/i.test(l));
   const text = rest.join('\n\n') || first || '';
@@ -443,7 +445,7 @@ function spellDrafts(blocks: Block[], ctx: Context, name: string): Draft[] {
   const own = each[0] && slug(each[0].name) !== slug(name) && !ctx.title ? each[0].name : name || each[0]?.name;
   return [spellDraft(own ?? 'Unnamed', blocks.filter((b) => !(b.t === 'h' && slug(b.text) === slug(own ?? ''))), ctx)];
 }
-function spellDraft(name: string, b: Block[], ctx: Context): Draft {
+export function spellDraft(name: string, b: Block[], ctx: Context): Draft {
   const notes: string[] = [];
   const ls = lines(b);
   const typeLine = ls.find((l) => new RegExp(`\\b(${SCHOOLS})\\b`, 'i').test(l) && l.length < 140) ?? '';

@@ -1,6 +1,7 @@
 /** Checks on everything that arrives from outside: characters, packs and requests. */
 import { z } from 'zod';
 import { checkFormula } from './formula.ts';
+import type { Encounter, Op } from './encounter.ts';
 import { ABILITIES, PACK_LISTS, type Character, type Pack } from './types.ts';
 
 const id = z.string().min(1).max(200).refine((s) => !['__proto__', 'constructor', 'prototype'].includes(s), 'not allowed as an id');
@@ -51,6 +52,17 @@ const url = z.string().max(2000).optional();
 const entry = { id, name: name.min(1), url, source: name.optional(), text: text.optional() };
 const strings = z.array(z.string().max(500)).max(300);
 
+const powers = z.array(z.object({ name, text })).max(100).optional();
+const score = z.number().int().min(-10).max(60);
+/** pictures are kept inside the file, shrunk by the browser first */
+export const picture = z.string().max(400_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'not a picture').optional();
+export const monster = z.object({
+  ...entry, size: name, type: name, alignment: name.optional(), ac: count, acNote: name.optional(), hp: count, hpDice: name.optional(), speed: name,
+  scores: z.object({ str: score, dex: score, con: score, int: score, wis: score, cha: score }), saves: z.partialRecord(ability, score).optional(), skills: z.record(id, score).optional(), initiative: score.optional(),
+  vulnerable: z.string().max(1000).optional(), resist: z.string().max(1000).optional(), immune: z.string().max(1000).optional(), conditionImmune: z.string().max(1000).optional(), senses: z.string().max(1000).optional(), languages: z.string().max(1000).optional(), gear: z.string().max(1000).optional(),
+  cr: z.number().min(0).max(40), xp: count.optional(), prof: count.optional(), traits: powers, actions: powers, bonus: powers, reactions: powers, legendary: powers, legendaryCount: z.number().int().min(0).max(20).optional(), image: picture,
+});
+
 const LISTS = {
   classes: z.object({
     ...entry, hitDie: z.number().int().min(4).max(20), primary: name.optional(), saves: z.array(ability).max(6), armor: strings, weapons: strings, tools: strings.optional(),
@@ -75,10 +87,11 @@ const LISTS = {
   }),
   optionSets: z.object({ id, name, url, text: text.optional(), source: name.optional(), options: z.array(option).max(2000) }),
   buffs: buff,
+  monsters: monster,
 };
 export const packSchema = z.object({
   format: z.literal('loreforge.pack'), version: z.literal(1), id: z.string().regex(/^[a-z0-9-]{1,80}$/, 'use lower-case letters, digits and hyphens'), name: name.min(1), edition: z.enum(['2014', '2024']),
-  description: z.string().max(5000).optional(), license: z.string().max(5000).optional(), addedBy: id.optional(),
+  description: z.string().max(5000).optional(), license: z.string().max(5000).optional(), addedBy: id.optional(), synced: z.string().max(40).optional(),
   ...Object.fromEntries(PACK_LISTS.map((l) => [l, z.array(LISTS[l] as z.ZodType).max(5000).optional()])),
 });
 
@@ -110,6 +123,48 @@ const explain = (e: z.ZodError, root: unknown) => e.issues.slice(0, 5).map((i) =
   const at = typeof n === 'number' ? (root as Record<string, { name?: string }[]>)[String(list)]?.[n]?.name : undefined;
   return `${at ? `${at}, ${i.path.slice(2).join('.')}` : i.path.join('.') || 'file'}: ${i.message}`;
 }).join('; ');
+// ---------------------------------------------------------------- fights
+
+const cid = z.string().min(1).max(80);
+const ids = z.array(cid).max(500);
+const whole = z.number().int().min(-100_000).max(100_000);
+const small = z.string().max(200);
+const side = z.enum(['foe', 'ally']);
+const until = z.enum(['start', 'end']);
+const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'not a color');
+const tag = z.object({ id: cid, text: small, hidden: z.boolean().optional(), of: cid.optional(), until: until.optional(), left: whole.optional(), over: whole.optional() });
+const combatant = z.object({
+  id: cid, name, number: count.optional(), alias: small.optional(), side, character: cid.optional(), block: monster.optional(), initiative: whole.nullable(), group: cid.optional(), hp: whole, max: count, temp: count, tags: z.array(tag).max(200), concentration: small.optional(), reaction: z.boolean().optional(),
+  used: z.record(z.string().max(600), count), hidden: z.boolean().optional(), showAc: z.boolean().optional(), color: color.optional(), notes: text.optional(), image: picture, rounds: count, ms: z.number().min(0),
+});
+const stats = z.object({ rounds: count, ms: z.number(), dm: z.number(), people: z.array(z.object({ name, rounds: count, ms: z.number() })).max(500) });
+export const encounterSchema = z.object({
+  format: z.literal('loreforge.encounter'), version: z.literal(1), id: cid, rev: count, edition: z.enum(['2014', '2024']), name: small, folder: small.optional(), notes: text.optional(), created: z.string().max(40), updated: z.string().max(40),
+  running: z.boolean(), round: count, active: cid.nullable(), turnAt: z.number().optional(), ms: z.number().min(0), dmMs: z.number().min(0), combatants: z.array(combatant).max(300),
+  checks: z.array(z.object({ id: cid, who: cid, dc: count, spell: small })).max(300), log: z.array(z.object({ at: z.string().max(40), text: z.string().max(1000) })).max(300), stats: stats.optional(),
+});
+const hpShown = z.enum(['words', 'taken', 'exact', 'none']);
+export const settingsSchema = z.object({
+  monsterHp: hpShown, playerHp: hpShown, early: z.boolean(), suggest: z.boolean(), round: z.boolean(), timer: z.boolean(), reactions: z.boolean(), colors: z.boolean(), pictures: z.boolean(), activeFirst: z.boolean(),
+  hpFrom: z.enum(['average', 'rolled']), negative: z.boolean(), concentration: z.boolean(), skipDown: z.boolean(), group: z.enum(['none', 'name', 'sides']), reroll: z.boolean(), stats: z.enum(['none', 'dm', 'all']),
+});
+const plain = <T extends string>(...l: T[]) => l.map((x) => z.object({ do: z.literal(x) }));
+const several = <T extends string>(...l: T[]) => l.map((x) => z.object({ do: z.literal(x), ids }));
+const opSchema = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('add-monsters'), block: monster, qty: z.number().int().min(1).max(50), hp: z.enum(['average', 'rolled', 'max', 'minion']).optional(), hidden: z.boolean().optional(), side: side.optional() }),
+  z.object({ do: z.literal('add-quick'), name: name.min(1), hp: count, ac: count, init: whole, side, qty: z.number().int().min(1).max(50).optional() }),
+  z.object({ do: z.literal('add-from'), combatants: z.array(combatant).max(300) }),
+  ...several('add-characters', 'remove', 'duplicate', 'link', 'unlink'), ...plain('clean', 'clear', 'reset', 'end', 'next', 'previous', 'restore-party'),
+  z.object({ do: z.literal('start'), rolls: z.record(cid, whole).optional() }), z.object({ do: z.literal('turn'), id: cid }),
+  z.object({ do: z.literal('initiative'), set: z.record(cid, whole.nullable()) }), z.object({ do: z.literal('roll-initiative'), ids: ids.optional() }), z.object({ do: z.literal('move'), id: cid, by: z.union([z.literal(1), z.literal(-1)]) }),
+  z.object({ do: z.literal('hp'), ids, kind: z.enum(['damage', 'heal', 'temp']), amount: count, half: ids.optional(), from: small.optional() }), z.object({ do: z.literal('set-hp'), id: cid, hp: whole.optional(), max: count.optional() }),
+  z.object({ do: z.literal('tag'), ids, text: small, hidden: z.boolean().optional(), of: cid.optional(), until: until.optional(), left: z.number().int().min(0).max(1000).optional() }), z.object({ do: z.literal('untag'), id: cid, tag: cid }), z.object({ do: z.literal('uncondition'), id: cid, text: small }),
+  z.object({ do: z.literal('concentrate'), id: cid, on: small }), z.object({ do: z.literal('check'), id: cid, kept: z.boolean() }), z.object({ do: z.literal('use'), id: cid, key: z.string().max(600), by: z.number().int().min(-100).max(100) }), z.object({ do: z.literal('exhaustion'), id: cid, by: z.number().int().min(-6).max(6) }),
+  z.object({ do: z.literal('set'), ids, put: z.object({ alias: small.optional(), side: side.optional(), hidden: z.boolean().optional(), showAc: z.boolean().optional(), reaction: z.boolean().optional(), color: z.union([color, z.literal('')]).optional(), notes: text.optional(), image: z.union([picture, z.literal('')]).optional() }) }),
+  z.object({ do: z.literal('block'), id: cid, block: monster }), z.object({ do: z.literal('about'), name: small.optional(), folder: small.optional(), notes: text.optional() }), z.object({ do: z.literal('say'), text: z.string().max(500) }),
+]);
 export class Invalid extends Error {}
+export function checkEncounter(data: unknown): Encounter { const r = encounterSchema.safeParse(data); if (!r.success) throw new Invalid(`That encounter isn’t valid. ${explain(r.error, data)}`); return r.data as Encounter; }
+export function checkOp(data: unknown): Op { const r = opSchema.safeParse(data); if (!r.success) throw new Invalid(`That can’t be done. ${explain(r.error, data)}`); return r.data as Op; }
 export function checkPack(data: unknown): Pack { const r = packSchema.safeParse(data); if (!r.success) throw new Invalid(`That content isn’t valid. ${explain(r.error, data)}`); return r.data as Pack; }
 export function checkCharacter(data: unknown): Character { const r = characterSchema.safeParse(data); if (!r.success) throw new Invalid(`That character isn’t valid. ${explain(r.error, data)}`); return r.data as Character; }

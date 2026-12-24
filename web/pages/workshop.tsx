@@ -8,12 +8,13 @@ import { api, contentChanged, loadContent } from '../api.ts';
 import { blank, EntryForm, ONE, unfinished } from '../editor.tsx';
 import { ReportView, TestDrive, useReport } from '../report.tsx';
 import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
+import { Books } from './books.tsx';
 import { ImportPage } from './import.tsx';
 import { LISTS } from './library.tsx';
 
 type Any = Record<string, any>;
 export const KIND_OF = Object.fromEntries(Object.entries(KIND_LIST).map(([k, l]) => [l, k])) as Partial<Record<PackList, Kind>>;
-const ABOUT: Record<PackList, string> = { classes: 'Hit die, features by level, spellcasting', subclasses: 'Features added to a class', species: 'Traits, speed, ability increases', subspecies: 'Traits added to a species', backgrounds: 'Skills, tools, equipment', feats: 'Anything a feat can do', spells: 'Lists, dice, saves', items: 'Weapons, armor, magic items, gear', optionSets: 'Fighting styles, invocations, maneuvers', buffs: 'Switches that change numbers in play' };
+const ABOUT: Record<PackList, string> = { classes: 'Hit die, features by level, spellcasting', subclasses: 'Features added to a class', species: 'Traits, speed, ability increases', subspecies: 'Traits added to a species', backgrounds: 'Skills, tools, equipment', feats: 'Anything a feat can do', spells: 'Lists, dice, saves', items: 'Weapons, armor, magic items, gear', optionSets: 'Fighting styles, invocations, maneuvers', buffs: 'Switches that change numbers in play', monsters: 'Stat blocks for the DM screen' };
 
 export function Workshop({ path }: { path: string[] }) {
   const { me } = useApp();
@@ -21,10 +22,10 @@ export function Workshop({ path }: { path: string[] }) {
   useTitle('DM workshop');
   if (me.role !== 'dm') return <div class="stack"><h1>DM workshop</h1><Note>Only a DM can create, import or change content. A DM can change your role under their name, at the top right.</Note><div><a class="btn" href="#/library">Open the library</a></div></div>;
   if (tab === 'edit' && EDITIONS.includes(a as Edition) && PACK_LISTS.includes(b as PackList)) return <EditPage key={path.join('/')} edition={a as Edition} list={b as PackList} id={decodeURIComponent(c ?? 'new')} />;
-  const now = tab === 'import' || tab === 'packs' ? tab : 'create';
+  const now = tab === 'import' || tab === 'books' || tab === 'packs' ? tab : 'create';
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM workshop</h1></div>
-    <nav class="tabs plain" aria-label="Workshop">{([['create', 'Create and edit', ''], ['import', 'Import', 'import'], ['packs', 'Packs', 'packs']] as const).map(([k, n, h]) => <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
-    {now === 'create' ? <Create /> : now === 'import' ? <ImportPage /> : <Packs />}</div>;
+    <nav class="tabs plain" aria-label="Workshop">{([['create', 'Create and edit', ''], ['books', 'Books', 'books'], ['import', 'Import', 'import'], ['packs', 'Packs', 'packs']] as const).map(([k, n, h]) => <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
+    {now === 'create' ? <Create /> : now === 'books' ? <Books /> : now === 'import' ? <ImportPage /> : <Packs />}</div>;
 }
 const usePacks = (edition: Edition) => {
   const { say } = useApp();
@@ -40,7 +41,7 @@ function Create() {
   const [edition, setEdition] = useState<Edition>(savedEdition);
   const { packs } = usePacks(edition);
   const [q, setQ] = useState('');
-  const own = (packs ?? []).filter((p) => !p.id.startsWith('srd')).flatMap((p) => PACK_LISTS.flatMap((l) => ((p[l] ?? []) as Any[]).map((x) => ({ p, l, x }))));
+  const own = (packs ?? []).filter((p) => !p.id.startsWith('srd') && !p.synced).flatMap((p) => PACK_LISTS.flatMap((l) => ((p[l] ?? []) as Any[]).map((x) => ({ p, l, x }))));
   const found = own.filter(({ x }) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
   return <div class="stack"><div><EditionPick v={edition} set={setEdition} /></div>
     <section class="panel stack tight"><h2>Create something new</h2><div class="makegrid">{PACK_LISTS.map((l) => <a key={l} class="make" href={`#/workshop/edit/${edition}/${l}/new`}><Icon n="plus" /><span><b>{ONE[l]}</b><small>{ABOUT[l]}</small></span></a>)}</div></section>
@@ -68,7 +69,7 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
   const holding = (lib?.packs ?? []).filter((p) => ((p[list] ?? []) as Any[]).some((x) => x.id === id));
   // changes by hand always go in the DM's own pack, so what was built in or imported is never lost
   const target = holding.find((p) => p.id === home);
-  const only = holding.length === 1 && !holding[0].id.startsWith('srd') ? holding[0] : undefined;
+  const only = holding.length === 1 && !holding[0].id.startsWith('srd') && !holding[0].synced ? holding[0] : undefined;
   const original = target ? holding.filter((p) => p !== target).at(-1) : undefined;
   const start = (l: { packs: Pack[]; content: Content }): Any | null => {
     const from = id.startsWith('copy:') ? id.slice(5) : id;
@@ -107,8 +108,8 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><div><p><a href={isNew ? '#/workshop' : back}>{isNew ? 'DM workshop' : 'Back to the library'}</a></p><h1>{e.name || `New ${ONE[list].toLowerCase()}`}</h1><p>{ONE[list]} <Edition_ e={edition} /></p></div></div>
     {!isNew && !target && <Note>This is {list === 'optionSets' && holding.length > 1 ? 'put together from several packs' : `from “${holding.at(-1)?.name ?? 'the library'}”`}. Saving keeps your version in the “Homebrew {edition}” pack, which is used instead. You can go back to the original at any time.</Note>}
     {original && <Note>You’re editing your own version of this. <button class="quiet" onClick={() => setAsk('revert')}>Go back to the original</button></Note>}
-    {!isNew && <Note>Characters that already use this change with it.</Note>}
-    <div><Segmented label="View" value={tab} onSet={setTab} options={[{ id: 'edit', name: 'Edit' }, ...(kind && !['spells', 'backgrounds'].includes(list) ? [{ id: 'check' as const, name: 'What works' }] : []), ...(cls && content.classes[cls] ? [{ id: 'try' as const, name: 'Try it' }] : [])]} /></div>
+    {!isNew && <Note>{list === 'monsters' ? 'Encounters that already have this monster keep their own copy.' : 'Characters that already use this change with it.'}</Note>}
+    <div><Segmented label="View" value={tab} onSet={setTab} options={[{ id: 'edit', name: 'Edit' }, ...(kind && !['spells', 'backgrounds', 'monsters'].includes(list) ? [{ id: 'check' as const, name: 'What works' }] : []), ...(cls && content.classes[cls] ? [{ id: 'try' as const, name: 'Try it' }] : [])]} /></div>
     <section class="panel">{tab === 'edit' ? <EntryForm list={list} e={e} onChange={change} content={content} lockId={!isNew} /> : tab === 'check' ? <ReportView r={report} onFix={() => setTab('edit')} /> : <TestDrive content={content} classId={cls} subclass={list === 'subclasses' ? e.id : undefined} />}</section>
     {error && <Note bad>{error}</Note>}
     <div class="savebar"><span class="grow">{trouble ? <>To save, {trouble}.</> : dirty ? 'Not saved yet' : 'No changes'}</span>{!isNew && only && <button class="danger" onClick={() => setAsk('delete')}>Delete</button>}{dirty && <button onClick={() => setAsk('discard')}>Discard</button>}<button class="primary" disabled={busy || !!trouble || (!dirty && !isNew)} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></div>
@@ -126,6 +127,6 @@ function Packs() {
   const save = (p: Pack) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' })); a.download = `${p.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   return <div class="stack"><div><EditionPick v={edition} set={setEdition} /></div>
     <p class="soft">A pack is one JSON file of content. Where two packs have the same entry, the lower one is used.</p>
-    <section class="panel">{packs?.map((p) => <div class="line" key={p.id}><span class="grow"><b>{p.name}</b>{p.id.startsWith('srd') && <small> built in</small>}<br /><small>{PACK_LISTS.filter((l) => p[l]?.length).map((l) => `${p[l]!.length} ${(p[l]!.length === 1 ? ONE[l].replace(/ or .*/, '') : LISTS[l]).toLowerCase()}`).join(', ')}{p.addedBy && `. Added by ${profiles.find((x) => x.id === p.addedBy)?.name ?? 'someone'}`}</small></span><button onClick={() => save(p)} aria-label={`Export ${p.name}`}>Export</button>{!p.id.startsWith('srd') && <button class="danger" onClick={() => setGone(p)} aria-label={`Delete ${p.name}`}>Delete</button>}</div>) ?? <p>Loading…</p>}</section>
+    <section class="panel">{packs?.map((p) => <div class="line" key={p.id}><span class="grow"><b>{p.name}</b>{p.id.startsWith('srd') && <small> built in</small>}{p.synced && <small> synced from Open5e</small>}<br /><small>{PACK_LISTS.filter((l) => p[l]?.length).map((l) => `${p[l]!.length} ${(p[l]!.length === 1 ? ONE[l].replace(/ or .*/, '') : LISTS[l]).toLowerCase()}`).join(', ')}{p.addedBy && `. Added by ${profiles.find((x) => x.id === p.addedBy)?.name ?? 'someone'}`}</small></span><button onClick={() => save(p)} aria-label={`Export ${p.name}`}>Export</button>{!p.id.startsWith('srd') && <button class="danger" onClick={() => setGone(p)} aria-label={`Delete ${p.name}`}>Delete</button>}</div>) ?? <p>Loading…</p>}</section>
     {gone && <Confirm title={`Delete ${gone.name}?`} yes="Delete" onClose={() => setGone(null)} onYes={async () => { try { await api('DELETE', `packs/${gone.id}`); contentChanged(); await load(); say('Deleted.'); } catch (e) { say(errorText(e), true); } }}><p>Characters that use it lose what it gave them. The file moves to the server’s trash folder.</p></Confirm>}</div>;
 }

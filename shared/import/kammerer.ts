@@ -231,7 +231,12 @@ export function convertKammerer(data: J, meta: { id: string; name: string; editi
     const shortName = (l: string) => {
       if (/ proficienc(y|ies)\.?$/i.test(l) && l.length < 120) return /armor|shield/i.test(l) ? 'Armor proficiency' : /tools?|suppl|\bkit\b/i.test(l) ? 'Tool proficiency' : /sword|axe|bow|hammer|spear|weapon|trident|rapier|dagger|net\b/i.test(l) ? 'Weapon proficiency' : 'Proficiency'; const w = l.split(/[.,;:(]/)[0].split(' '); return w.length <= 7 ? w.join(' ') : `${w.slice(0, 7).join(' ')}…`; };
     const all = b.effects.every((e) => e.type === 'spell') && b.effects.length && !lines.length;
-    const made: Feature[] = lines.map((l, i) => ({ id: `${id}-${level}-${i + 1}`, name: named[i]?.[1] ?? shortName(l), level, text: named[i]?.[2] ?? l }));
+    // "(5th level) 1/day you can fly": from then on, not from the start
+    const later = lines.map((l) => /^\(?(\d+)(?:st|nd|rd|th) (?:lvl|level)\)?:?\s+(?=\S)/i.exec(l));
+    const made: Feature[] = lines.map((l, i) => {
+      const text = later[i] ? l.slice(later[i]![0].length) : named[i]?.[2] ?? l;
+      return { id: `${id}-${level}-${i + 1}`, name: (later[i] ? undefined : named[i]?.[1]) ?? (shortName(text).trim() || b.choices[0]?.label || 'Benefits'), level: Math.max(level, Number(later[i]?.[1]) || 0), text };
+    });
     if (!made.length) made.push({ id: `${id}-${level}`, name: all ? 'Bonus spells' : b.choices[0]?.label ?? 'Benefits', level, text: '' });
     Object.assign(made[0], tidy(b));
     for (const fl of b.flags) made.push({ id: slug(fl), name: fl, level, text: '' });

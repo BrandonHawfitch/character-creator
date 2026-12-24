@@ -1,5 +1,6 @@
 /** Just enough routing for this app on top of node:http. */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
 export class HttpError extends Error {
@@ -19,6 +20,23 @@ export async function readJson(req: IncomingMessage): Promise<any> {
   if (!/^application\/json/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON.');
   const raw = await readBody(req);
   try { return JSON.parse(raw.toString('utf8') || '{}'); } catch { throw new HttpError(400, 'That isn’t valid JSON.'); }
+}
+const zip = promisify(zlib.gzip);
+const zipped = new Map<string, Promise<Buffer>>();
+/** For the big answer everyone gets, which only changes with the library: packed once, and without holding up others. */
+export async function sendKept(req: IncomingMessage, res: ServerResponse, tag: string, body: string, headers: Record<string, string>) {
+  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return send(req, res, 200, body, headers);
+  let made = zipped.get(tag);
+  if (!made) {
+    made = zip(body, { level: 6 });
+    zipped.set(tag, made);
+    made.catch(() => zipped.delete(tag));
+    // two editions, for DMs and for players
+    if (zipped.size > 4) zipped.delete(zipped.keys().next().value!);
+  }
+  const data = await made;
+  res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Content-Length': String(data.length) });
+  res.end(data);
 }
 export function send(req: IncomingMessage, res: ServerResponse, status: number, body: string | Buffer, headers: Record<string, string>) {
   let data = Buffer.isBuffer(body) ? body : Buffer.from(body);
