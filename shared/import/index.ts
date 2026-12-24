@@ -20,6 +20,14 @@ export const libraryOf = (c: Content): Library => ({
   known: new Map([...Object.values(c.optionSets).filter((x) => /fighting-style/.test(x.id)).flatMap((x) => x.options), ...Object.values(c.feats).filter((f) => f.category === 'fighting-style')].filter((x) => x.effects).map((x) => [x.id, x])),
   classes: Object.values(c.classes).map((def) => ({ id: def.id, name: def.name, def })), species: Object.values(c.species).map(({ id, name }) => ({ id, name })), spells: new Set(Object.keys(c.spells)),
 });
+/** "The Fathomless", "Fathomless" and "fathomless" are one subclass, as are "College of Valor" and "Valor". */
+const core = (s: string) => slug(s).replace(/^(?:(?:path|college|circle|way|oath|school|order)-of-)?(?:the-)?/, '').replace(/-(?:domain|magic|sorcery|patron)$/, '').replace(/^banneret$/, 'purple-dragon-knight');
+export function knownSubclass(c: Content, classId: string | undefined, name: string) {
+  const exact = c.subclasses[slug(name)];
+  // two classes have a Wild Magic
+  if (exact && (!classId || exact.classId === classId)) return exact;
+  return Object.values(c.subclasses).find((s) => s.classId === classId && (core(s.name) === core(name) || core(s.id) === core(name)));
+}
 const LISTS = Object.fromEntries(Object.entries(KIND_LIST).map(([k, l]) => [l, k])) as Record<string, Kind>;
 
 /** Which edition the text seems to be from, to warn about mix-ups. */
@@ -61,6 +69,8 @@ export function importText(text: string, content: Content, o: ImportOptions): Im
   const names = new Map<string, Map<string, string>>();
   for (const d of r.drafts) {
     const list = KIND_LIST[d.kind];
+    // take the place of the version that's here, instead of standing next to it
+    if (d.kind === 'subclass') { const e = d.entry as { id: string; name?: string; classId?: string }; const was = e.name ? knownSubclass(content, e.classId, e.name) : undefined; if (was && was.id !== e.id && was.classId === e.classId) { e.id = was.id; e.name = was.name; } }
     if (!names.has(list)) names.set(list, new Map(Object.values(content[list as 'classes']).flatMap((e) => [[e.id, e.source ?? 'library'], [slug(e.name), e.source ?? 'library']])));
     const have = names.get(list)!.get(d.entry.id) ?? names.get(list)!.get(slug(d.entry.name ?? ''));
     if (have) d.have = have;
@@ -132,9 +142,10 @@ function linksOf(html: string, from: string, content: Content, wanted: Set<strin
     if (u.hostname !== here.hostname || !id || out.has(u.pathname)) continue;
     const label = m[2].trim();
     const list = setId(label);
-    const have = content.subclasses[id] ? id : content.optionSets[list] ? list : undefined;
+    const have = knownSubclass(content, content.classes[page] ? page : undefined, id)?.id ?? (content.optionSets[list] ? list : undefined);
     out.set(u.pathname, { url: `https://${u.hostname}${u.pathname}`, label, ...(wanted.has(list) || content.optionSets[list] ? { kind: 'options' as Kind } : {}), ...(have ? { have } : {}), ...(wanted.has(list) && !content.optionSets[list] ? { needed: true } : {}) });
   }
-  return [...out.values()].slice(0, 30);
+  // the ones that are here already first, so a long page doesn't push them off the end
+  return [...out.values()].sort((a, b) => Number(!!b.have) - Number(!!a.have)).slice(0, 40);
 }
 export { mergePacks };

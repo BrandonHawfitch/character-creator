@@ -11,6 +11,7 @@ import path from 'node:path';
 import { checkPack } from '../shared/schema.ts';
 import { unfinished } from '../shared/unfinished.ts';
 import { mergePacks } from '../shared/engine.ts';
+import { worked } from './worked.ts';
 import { PACK_LISTS, type Edition, type Feature, type OptionSet, type Pack } from '../shared/types.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -23,6 +24,19 @@ type Entry = { id: string; name: string };
 export function refused(pack: Pack, builtin: Pack): string[] {
   const content = mergePacks(pack.edition, [builtin, pack]);
   return PACK_LISTS.flatMap((l) => ((pack[l] ?? []) as Entry[]).flatMap((e) => { const why = unfinished(l, e, content); return why ? [`${l}/${e.id}: ${why}`] : []; }));
+}
+/** Names for lines that say the same kind of thing in many places, where the source has none. */
+const USUAL: [RegExp, string][] = [[/are added to the \w+ spell list for you|expanded spell list/i, 'Expanded Spells'], [/^You can lift, drag, push, and carry weight as if/i, 'Powerful Build'], [/^You resist your breath weapon/i, 'Draconic Resistance'], [/History checks concerning stonework/i, 'Stonecunning'], [/^Within 120 feet of you/i, 'Superior Darkvision'], [/^While in direct sunlight/i, 'Sunlight Sensitivity'], [/^Can cast the [\w ]+ cantrip/i, 'Innate Spells'], [/^(?:[\w -]+, )+.*(?:sword|axe|bow|trident|warhammer|hammer|armor).* proficiency$/i, 'Weapon and Armor Training']];
+/** The source has one line per benefit; lines with the same title at the same level are one feature. */
+function joined(all: Feature[]): Feature[] {
+  const out: Feature[] = [];
+  for (const f of all) {
+    const to = out.find((x) => x.name === f.name && x.level === f.level && x.text && f.text);
+    if (!to) { out.push(f); continue; }
+    to.text = `${to.text.replace(/(?<![.!?:])$/, '.')}\n\n${f.text}`;
+    for (const k of ['effects', 'choices', 'resources', 'buffs', 'actions', 'values'] as const) if (f[k]?.length) (to as unknown as Record<string, unknown>)[k] = [...(to[k] ?? []), ...f[k]!];
+  }
+  return out;
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,19 +61,23 @@ export function gather(edition: Edition, packs: Pack[], builtin: Pack, fills: Fi
   }
   let filled = 0;
   const used = new Set<string>();
+  const have = new Set([...((out.spells ?? []) as Entry[]), ...(builtin.spells ?? [])].map((s) => s.id));
+  const has = (id: string) => have.has(id);
   for (const fill of fills.filter((f) => f.edition === edition)) {
     for (const e of ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds'].flatMap((l) => (out[l] ?? []) as { features: Feature[] }[])) {
       e.features = e.features.filter((f) => !fill.remove?.includes(f.id)).map((f) => {
-        const x = fill.features[f.id];
+        const usual = USUAL.find(([re]) => re.test(f.text))?.[1];
+        const x = fill.features[f.id] ?? (usual && { name: usual });
         if (!x) return f;
         used.add(f.id);
         filled++;
         const { effects, ...rest } = x;
         const joined = [...(f.effects ?? []), ...(effects ?? []).filter((n) => !f.effects?.some((h) => same(h, n)))];
         const next = { ...f, ...rest, ...(joined.length ? { effects: joined } : {}) };
-        if (!next.resources?.length) delete next.resources;
         return next;
       });
+      e.features = joined(e.features.map((f) => worked(f, has)));
+      for (const f of e.features) if (!f.resources?.length) delete f.resources;
     }
   }
   const rename = Object.assign({}, ...fills.filter((f) => f.edition === edition).map((f) => f.spells ?? {})) as Record<string, string>;

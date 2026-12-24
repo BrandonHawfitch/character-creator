@@ -87,7 +87,7 @@ Only DM profiles can do this. Everything is in the **DM workshop**:
 
 **Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
 
-For a class, use its main page. Subclasses and option lists on other pages are offered next. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
+For a class, use its main page. Subclasses and option lists on other pages are offered next, and one button reads all the ticked ones. A subclass you already have from a whole-library file is ticked, and the page's version replaces it. The built-in class itself stays unless you tick it. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
 
 The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
 

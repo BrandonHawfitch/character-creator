@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gather, refused } from '../scripts/export-content.ts';
+import { usesOf, worked } from '../scripts/worked.ts';
 import { createApp } from '../server/index.ts';
 import { convertKammerer } from '../shared/import/kammerer.ts';
-import { importText } from '../shared/import/index.ts';
+import { importText, knownSubclass } from '../shared/import/index.ts';
 import type { Pack } from '../shared/types.ts';
 import { c14 } from './helpers.ts';
 
@@ -42,6 +43,24 @@ describe('one file with everything', () => {
     const all = pack.species![0].features;
     expect(all.every((x) => x.name.trim())).toBe(true);
     expect(all.find((x) => /fly/.test(x.text))).toMatchObject({ level: 5, text: '1/day you can fly for 1 minute' });
+  });
+  it('turns set phrases into rules', () => {
+    const has = (id: string) => !!c14.spells[id];
+    const read = (text: string, level = 1) => worked({ id: 'x', name: 'X', level, text }, has);
+    expect(read('Proficiency/day you can summon a tentacle').resources).toEqual([{ id: 'x', name: 'X', max: 'prof', reset: 'long' }]);
+    expect(read('Fly for a turn (1/rest)').resources).toMatchObject([{ max: '1', reset: 'short' }]);
+    expect(usesOf('Once per turn you can hit harder')).toBeUndefined();
+    const elf = read('Can cast the light cantrip. At 3rd level, sleep (1/day) (use Wis for DCs)');
+    expect(elf.effects).toEqual([{ type: 'spell', spell: 'light', ability: 'wis' }, { type: 'spell', spell: 'sleep', ability: 'wis', when: 'level >= 3' }]);
+    expect(elf.resources).toMatchObject([{ name: 'Sleep', max: 'step(level, 1,0, 3,1)', reset: 'long' }]);
+    expect(read('You can communicate under water and you resist cold').effects).toEqual([{ type: 'defense', kind: 'resistance', value: 'cold' }]);
+    expect(read('While raging you resist cold').effects).toBeUndefined();
+  });
+  it('a subclass page takes the place of the version here', () => {
+    const lib = { ...c14, subclasses: { ...c14.subclasses, 'the-deep': { id: 'the-deep', name: 'The Deep', classId: 'warlock', text: '', features: [] } } };
+    expect(knownSubclass(lib, 'warlock', 'deep')?.id).toBe('the-deep');
+    expect(knownSubclass(lib, 'fighter', 'deep')).toBeUndefined();
+    expect(knownSubclass(lib, 'fighter', 'the-deep')).toBeUndefined();
   });
   it('is recognised as a complete pack', () => {
     expect(importText(JSON.stringify(made.pack), c14, { edition: '2014' }).whole).toMatchObject({ id: 'my-library-2014' });

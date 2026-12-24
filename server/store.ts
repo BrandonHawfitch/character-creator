@@ -25,6 +25,8 @@ export async function writeJson(file: string, value: unknown, pretty = true) {
 /** What players may have: everything but the monsters. */
 export const withoutMonsters = ({ monsters, ...p }: Pack): Pack => p;
 
+/** Later wins: single files, a whole library moved here, what was read from a page since, and a DM's own edits last. */
+const rank = (p: Pack) => (p.id.startsWith('homebrew-') ? 3 : p.addedBy && /^Imported from http/.test(p.description ?? '') ? 2 : p.id.startsWith('my-library-') ? 1 : 0);
 export class Store {
   dir: string;
   characters = new Map<string, Character>();
@@ -108,7 +110,7 @@ export class Store {
       this.cache.clear();
     });
   }
-  packsFor(edition: Edition) { return [...this.builtin, ...this.packs.values()].filter((p) => p.edition === edition).sort((a, b) => Number(a.id.startsWith('homebrew-')) - Number(b.id.startsWith('homebrew-'))); }
+  packsFor(edition: Edition) { return [...this.builtin, ...this.packs.values()].filter((p) => p.edition === edition).sort((a, b) => rank(a) - rank(b)); }
   content(edition: Edition) {
     let hit = this.cache.get(edition);
     if (!hit) {

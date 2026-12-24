@@ -120,6 +120,7 @@ main { padding: clamp(1rem, 3vw, 2rem); max-width: 1240px; margin: 0 auto; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chip { border-radius: 22px; font-weight: 500; }
 .chip[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chip[aria-pressed=true] small { color: inherit; }
 .seg { display: inline-flex; justify-self: start; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; max-width: 100%; flex-wrap: wrap; }
 .seg label { min-height: 42px; display: flex; align-items: center; padding: 0 .9rem; cursor: pointer; font-weight: 700; background: var(--raise); }
 .seg label + label { border-left: 1px solid var(--edge); }

@@ -40,14 +40,16 @@ export function ImportPage() {
   useEffect(() => { if (edition) loadContent(edition).then(setLib, (e) => setError(errorText(e))); }, [edition]);
   const mine = lib?.packs.filter((p) => !p.id.startsWith('srd') && !p.synced) ?? [];
   const homeOf = (d: Draft) => mine.find((p) => (p[KIND_LIST[d.kind]] as { id: string }[] | undefined)?.some((e) => e.id === d.entry.id));
-  const toRows = (r: Got): Row[] => r.drafts.map((d) => ({ ...d, keep: !!d.entry.id && !(d.have && r.drafts.length > 3 && !homeOf(d)), n: ++count }));
+  /** a class page is mostly read for its subclasses: the tested class that came with the app stays unless asked */
+  const builtIn = (d: Draft) => !homeOf(d) && !!lib?.packs.some((p) => p.id.startsWith('srd') && (p[KIND_LIST[d.kind]] as { id: string }[] | undefined)?.some((e) => e.id === d.entry.id));
+  const toRows = (r: Got): Row[] => r.drafts.map((d) => ({ ...d, keep: !!d.entry.id && !(d.have && r.drafts.length > 3 && !homeOf(d)) && !(d.kind === 'class' && !!r.links?.length && builtIn(d)), n: ++count }));
   const take = (r: Got) => {
     setGot(r); setRows(toRows(r)); setPackName(r.title.slice(0, 80) || 'My content');
     // read before: the new version takes the old one's place
-    const old = r.drafts.map(homeOf).find((p) => p && !p.id.startsWith('homebrew-'));
+    const old = r.drafts.map(homeOf).find((p) => p && !/^(homebrew|my-library)-/.test(p.id));
     setPack(old?.id ?? '');
     // what the page can't do without, and what was read along with it last time, is ticked already
-    setLinks((r.links ?? []).map((l) => ({ ...l, on: !!l.needed || !!(l.have && old && [...(old.subclasses ?? []), ...(old.optionSets ?? [])].some((e) => e.id === l.have)) })));
+    setLinks((r.links ?? []).map((l) => ({ ...l, on: !!l.needed || !!(l.have && lib?.packs.some((p) => p.id.startsWith('my-library-') && p.subclasses?.some((s) => s.id === l.have))) || !!(l.have && old && [...(old.subclasses ?? []), ...(old.optionSets ?? [])].some((e) => e.id === l.have)) })));
     setTimeout(() => document.getElementById('review')?.focus(), 50);
   };
   const read = async () => {
@@ -103,8 +105,8 @@ export function ImportPage() {
     } catch (e) { setError(errorText(e)); }
     setBusy('');
   };
-  /** earlier uploads with nothing in them that this file doesn't have */
-  const covered = got?.whole ? mine.filter((p) => p.id !== got.whole!.id && !p.id.startsWith('homebrew-') && Object.values(KIND_LIST).every((l) => ((p[l] ?? []) as { id: string }[]).every((e) => l === 'optionSets' ? got.extras?.optionSets?.some((x) => x.id === e.id) : got.drafts.some((d) => KIND_LIST[d.kind] === l && d.entry.id === e.id)))) : [];
+  /** earlier uploads with nothing in them that this file or the built-in content doesn't have */
+  const covered = got?.whole ? mine.filter((p) => p.id !== got.whole!.id && !p.id.startsWith('homebrew-') && Object.values(KIND_LIST).every((l) => ((p[l] ?? []) as { id: string }[]).every((e) => l === 'optionSets' ? got.extras?.optionSets?.some((x) => x.id === e.id) : got.drafts.some((d) => KIND_LIST[d.kind] === l && d.entry.id === e.id) || lib!.packs.some((q) => q.id.startsWith('srd') && (q[l] as { id: string }[] | undefined)?.some((x) => x.id === e.id))))) : [];
   const addWhole = async () => {
     setBusy('Adding…'); setError('');
     try {
