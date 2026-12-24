@@ -1,10 +1,6 @@
 /**
  * Sends Loreforge to the Prototype Hub on the Raspberry Pi, over one SSH connection.
-<<<<<<< HEAD
  *   npm run deploy                 replace projects/loreforge on the Pi, when it isn't a git clone
-=======
- *   npm run deploy                 build, then replace projects/loreforge on the Pi
->>>>>>> 1bc31b4af7d0abc8d336995e272ce5d69563fc90
  *   npm run deploy:data            copy this PC's profiles, characters and packs into the running app
  * Options, after `node scripts/deploy-pi.ts`: --host pi-node-1   --dir /path/to/projects   --force (with --data: replace what the Pi has)
  */
@@ -13,11 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-<<<<<<< HEAD
 const APP = ['Dockerfile', '.dockerignore', 'hub.json', 'README.md', 'package.json', 'package-lock.json', 'server', 'shared', 'content', 'helper', 'web', 'vite.config.ts', 'tsconfig.json'];
-=======
-const APP = ['Dockerfile', '.dockerignore', 'hub.json', 'README.md', 'package.json', 'package-lock.json', 'server', 'shared', 'content', 'helper', 'dist'];
->>>>>>> 1bc31b4af7d0abc8d336995e272ce5d69563fc90
 const DATA = ['profiles.json', 'characters', 'packs']; // sign-ins and trash stay here
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
@@ -34,18 +26,11 @@ if [ -z "$P" ] || [ ! -d "$P" ]; then echo "Could not find the hub's projects fo
 if [ ! -w "$P" ]; then echo "$(id -un) can't write to $P (owner: $(stat -c %U "$P")). Nothing was changed." >&2; exit 1; fi
 D="$P/loreforge"
 if [ -e "$D" ] && ! grep -q '"name": "loreforge"' "$D/package.json" 2>/dev/null; then echo "$D exists but isn't Loreforge. Nothing was changed." >&2; exit 1; fi
-<<<<<<< HEAD
 if [ -e "$D/.git" ]; then echo "$D is a git clone. Update it with git pull there instead. Nothing was changed." >&2; exit 1; fi
 N=$(mktemp -d "$P/.loreforge-new-XXXXXX")
 trap 'rm -rf "$N"' EXIT
 tar -xzf - -C "$N"
 [ -f "$N/Dockerfile" ] && [ -f "$N/web/index.html" ] || { echo "The copy was incomplete. Nothing was changed." >&2; exit 1; }
-=======
-N=$(mktemp -d "$P/.loreforge-new-XXXXXX")
-trap 'rm -rf "$N"' EXIT
-tar -xzf - -C "$N"
-[ -f "$N/Dockerfile" ] && [ -f "$N/dist/index.html" ] || { echo "The copy was incomplete. Nothing was changed." >&2; exit 1; }
->>>>>>> 1bc31b4af7d0abc8d336995e272ce5d69563fc90
 chmod -R u=rwX,go=rX "$N"
 O="$N.old"
 if [ -e "$D" ]; then mv "$D" "$O"; fi

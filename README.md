@@ -34,7 +34,6 @@ It runs in the Prototype Hub on `pi-node-1`, in its own folder: `projects/lorefo
 
    ```
    npm run deploy:data
-   npm run deploy:data
    ```
 
    It copies profiles, characters and packs, and stops if the Pi already has any. From then on the PC and the Pi are separate copies.

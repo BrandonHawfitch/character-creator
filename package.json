@@ -12,6 +12,8 @@
     "dev": "vite",
     "dev:server": "node --watch-path=server --watch-path=shared server/index.ts",
     "build": "vite build",
+    "deploy": "node scripts/deploy-pi.ts",
+    "deploy:data": "node scripts/deploy-pi.ts --data",
     "content": "node scripts/build-content.ts",
     "check-import": "node scripts/check-import.ts",
     "import-kammerer": "node scripts/import-kammerer.ts",
