@@ -1,7 +1,7 @@
 /** The battle map as a player sees it: look around with one finger, move only with the D-pad. Also joining a game from a QR code. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DIRS, doorsBy, feetBetween, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenToken, type WallKind } from '../../shared/map.ts';
+import { beside, DIRS, doorsBy, feetBetween, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenToken, type WallKind } from '../../shared/map.ts';
 import type { Character, Edition } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
 import { Board, Tiles, type BoardApi, type Scene } from '../board.tsx';
@@ -121,7 +121,28 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   };
   useEffect(() => { const g = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', g); return () => removeEventListener('keydown', g); }, []);
 
-  const tap = (p: { x: number; y: number }) => { const hit = [...tokens].reverse().find((k) => p.x >= k.x && p.x < k.x + k.size && p.y >= k.y && p.y < k.y + k.size); setLook(hit && hit.id !== look ? hit.id : ''); };
+  /** A tap on a door beside you uses it. A wall is tried too: only the server knows whether it is a secret door. */
+  const touch = async (p: { x: number; y: number }, within: number) => {
+    let best: { edge: string; kind: string; off: number } | undefined;
+    for (const [k, kind] of v.walls) {
+      if (kind === 'window' || kind === 'far') continue;
+      const [a, b, d] = k.split(','); const x = Number(a); const y = Number(b);
+      const [off, along] = d === 'v' ? [Math.abs(p.x - x), p.y - y] : [Math.abs(p.y - y), p.x - x];
+      if (along >= 0 && along <= 1 && off <= within && off < (best?.off ?? 9)) best = { edge: k, kind, off };
+    }
+    if (!best) return false;
+    const wall = best.kind === 'wall';
+    const near = !!mine && !!walker && beside(walker, best.edge);
+    if (!near) { if (!wall && mine) setNote('That door is out of reach.'); return !wall; }
+    if (mine.why) { if (!wall) setNote(mine.why); return !wall; }
+    if (queue.current.length) return true;
+    try {
+      set(await api<MapAnswer>('POST', 'table', { do: 'map', map: { m: 'door', edge: best.edge, to: best.kind === 'open' ? 'door' : 'open', id: mine.id } }));
+      setNote(wall ? 'You found a secret door!' : ''); buzz(wall ? [30, 40, 30] : 12);
+    } catch (e) { setNote(errorText(e)); if (!wall) again(); }
+    return true;
+  };
+  const tap = async (p: { x: number; y: number }) => { const hit = [...tokens].reverse().find((k) => p.x >= k.x && p.x < k.x + k.size && p.y >= k.y && p.y < k.y + k.size); if (await touch(p, !hit ? 0.4 : hit.mine ? 0.3 : 0.2)) return; setLook(hit && hit.id !== look ? hit.id : ''); };
   const seen = tokens.find((k) => k.id === look);
   const away = (k: SeenToken) => (token && k.id !== token.id ? `${feetBetween(token, k)} feet away` : '');
   const standing = mine ? Math.floor(mine.speed / 10) * 5 : 0;
@@ -139,7 +160,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const waiting = r.next ? `${r.active ? `${r.active.name} is acting. ` : ''}You’re next.` : r.active ? `${r.active.name} is acting.` : 'Something you can’t see is acting.';
 
   return <div class={`mapview${left ? ' lefty' : ''}`}><h1 class="sr">Map</h1>
-    <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={tap} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
+    <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={(p) => void tap(p)} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
       <MapButtons board={board} me={token && (() => find())} />
       <button class="maplist" data-tip="Everyone your character can see, with distances. Also the left-hand setting." onClick={() => setList(true)}><Icon n="eye" />{tokens.length} in view</button>
       {seen && <Card k={seen} away={away(seen)} suggest={r.suggest && !seen.mine} tell={async (n) => { if (await tell({ do: 'suggest', targets: [seen.id], kind: 'damage', amount: n })) { say('Sent to the DM.'); setLook(''); } }} onClose={() => setLook('')} />}
@@ -154,7 +175,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
             <div class="mapacts">
               <button disabled={!mine.back || plan.length > 0} data-tip="Go back one square and get the feet back. Not possible once a step has shown you something new." onClick={() => void send({ m: 'back', id: mine.id })}><Icon n="undo" />Undo step</button>
               {mine.prone && <button data-tip="Costs half your speed. Crawling costs 5 extra feet for every square." onClick={() => void send({ m: 'stand', id: mine.id })}>Stand up{!free && ` (${standing} ft)`}</button>}
-              {doors.map((d) => <button key={d.edge} data-tip="A door beside you. Some are locked." onClick={() => void send({ m: 'door', edge: d.edge, to: d.kind === 'open' ? 'door' : 'open', id: mine.id })}>{d.kind === 'open' ? 'Close' : 'Open'} door{doors.length > 1 && ` (${d.side})`}</button>)}
+              {doors.map((d) => <button key={d.edge} data-tip="A door beside you. You can also tap it on the map. Some are locked." onClick={() => void send({ m: 'door', edge: d.edge, to: d.kind === 'open' ? 'door' : 'open', id: mine.id })}>{d.kind === 'open' ? 'Close' : 'Open'} door{doors.length > 1 && ` (${d.side})`}</button>)}
               {!free && mine.dash < 3 && <button data-tip={mine.dash ? 'Only if something lets you dash again, such as a rogue’s Cunning Action.' : 'Uses your action. You can move that much farther this turn.'} onClick={() => void send({ m: 'dash', id: mine.id })}>{mine.dash ? 'Dash again' : `Dash (+${mine.speed} ft)`}</button>}
               {mine.turn && <button class="primary" data-tip="Asks for a second tap, so you can’t end it by accident." onClick={() => { if (ending) { setEnding(false); void tell({ do: 'end-turn', id: mine.id }); } else setEnding(true); }}>{ending ? 'Tap again to end' : 'End my turn'}</button>}
             </div></>}
@@ -162,7 +183,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
     {mine && <p class="mapsays" role="status" aria-live="polite">{says && <span class="says_">{says}</span>}<span class="sr">{can && !says && spoken}</span></p>}
     {list && <Dialog title="In view" onClose={() => setList(false)}><ul class="inview">{tokens.map((k) => <li key={k.id}><button onClick={() => { setList(false); setLook(k.id); board.current?.show(k.x + k.size / 2, k.y + k.size / 2, true); }}><span class="grow"><b>{k.name}</b>{k.mine ? ' (you)' : k.mate ? ' (ally)' : ''}{k.active && <span class="st here">Now</span>}<small class="block">{[k.hp ? `${k.hp} HP` : k.health && HEALTH[k.health], ...k.tags].filter(Boolean).join(', ')}</small></span><span>{away(k)}</span></button></li>)}{!tokens.length && <li>Nobody.</li>}</ul>
       <div class="row between"><span>Controls for</span><Segmented label="Controls for" value={left ? 'left' : 'right'} onSet={(h) => { setLeft(h === 'left'); localStorage.setItem('mapHand', h); }} options={[{ id: 'left', name: 'Left hand' }, { id: 'right', name: 'Right hand' }]} /></div>
-      <p class="soft">Drag to look around and pinch to zoom. Touching the map never moves you. On a keyboard, use the arrow keys, and Q, E, Z and C for diagonals.</p></Dialog>}
+      <p class="soft">Drag to look around and pinch to zoom. Touching the map never moves you, but tapping a door beside you opens or closes it. On a keyboard, use the arrow keys, and Q, E, Z and C for diagonals.</p></Dialog>}
   </div>;
 }
 

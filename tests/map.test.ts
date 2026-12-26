@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as K from '../shared/combat.ts';
 import { compute } from '../shared/engine.ts';
 import { act, newEncounter, NoMove, personOf, playerView, SETTINGS, stuck, type Encounter, type Op, type Person, type World } from '../shared/encounter.ts';
-import { at, canSee, feetLeft, newMap, pack, reach, sights, spots, stepTo, unpack, type BattleMap, type MapOp, type Walker } from '../shared/map.ts';
+import { at, beside, canSee, feetLeft, newMap, pack, reach, sights, spots, stepTo, unpack, type BattleMap, type MapOp, type Walker } from '../shared/map.ts';
 import { checkEncounter } from '../shared/schema.ts';
 import type { Character } from '../shared/types.ts';
 import { c14, make } from './helpers.ts';
@@ -146,13 +146,27 @@ describe('fog and alliances', () => {
     t.map({ m: 'brush', who: 'all', at: [at(t.e.map!, 4, 5)], to: '-' });
     expect(why('Aria', 4)).toBe('Hidden, because you painted it for everyone.');
   });
-  it('only the DM can open a secret door, and it is an ordinary door from then on', () => {
+  it('a player opens a secret door only from beside it, and it is an ordinary door from then on', () => {
     const t = split().map({ m: 'walls', set: { '10,5,v': 'secret' } });
+    const try_ = (edge: string) => () => t.map({ m: 'door', edge, to: 'open', id: t.id('Aria') });
+    t.map({ m: 'place', at: { [t.id('Aria')]: [7, 5] } });
+    // from afar a secret door and a plain wall give the same answer
+    expect(try_('10,5,v')).toThrow('There is no door there.');
+    expect(try_('10,4,v')).toThrow('There is no door there.');
     t.map({ m: 'place', at: { [t.id('Aria')]: [9, 5] } });
-    expect(() => t.map({ m: 'door', edge: '10,5,v', to: 'open', id: t.id('Aria') })).toThrow('There is no door there.');
-    t.map({ m: 'door', edge: '10,5,v', to: 'open' });
+    expect(try_('10,4,v')).toThrow('There is no door there.');
+    try_('10,5,v')();
     expect(t.e.map!.walls['10,5,v']).toBe('open');
-    t.map({ m: 'door', edge: '10,5,v', to: 'door' }).do({ do: 'reset' });
+    t.map({ m: 'door', edge: '10,5,v', to: 'door', id: t.id('Aria') });
+    expect(t.e.map!.walls['10,5,v']).toBe('door');
+    // the DM can open one from anywhere
+    t.map({ m: 'walls', set: { '10,5,v': 'secret' } }).map({ m: 'door', edge: '10,5,v', to: 'open' });
+    expect(t.e.map!.walls['10,5,v']).toBe('open');
+  });
+  it('someone large reaches the lines around their space, not the ones inside it', () => {
+    const w = { x: 4, y: 4, size: 2 };
+    expect(['4,4,v', '6,5,v', '5,4,h', '5,6,h'].every((k) => beside(w, k))).toBe(true);
+    expect(['5,4,v', '4,5,h', '7,4,v', '4,3,h'].some((k) => beside(w, k))).toBe(false);
   });
   it('forgetting, and nothing remembered while the map is being prepared', () => {
     const t = table().map({ m: 'place', at: {} });

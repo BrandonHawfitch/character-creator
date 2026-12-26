@@ -343,6 +343,8 @@ export const edge = (x: number, y: number, dx: number, dy: number) => (dx ? `${x
 /** The squares an edge lies between. */
 export function besides(k: string): [number, number][] { const [a, b, d] = k.split(','); const x = Number(a); const y = Number(b); return d === 'v' ? [[x - 1, y], [x, y]] : [[x, y - 1], [x, y]]; }
 export const onEdge = (g: { cols: number; rows: number }, k: string) => { const m = /^(\d{1,2}),(\d{1,2}),([hv])$/.exec(k); return !!m && (m[3] === 'v' ? Number(m[1]) <= g.cols && Number(m[2]) < g.rows : Number(m[1]) < g.cols && Number(m[2]) <= g.rows); };
+/** Whether a grid line is on the edge of someone's space, so that they can touch it. */
+export const beside = (w: { x: number; y: number; size: number }, k: string) => squaresOf(w, w.size).some(([x, y]) => DIRS.some(([dx, dy]) => (!dx || !dy) && edge(x, y, dx, dy) === k)) && !besides(k).every(([x, y]) => x >= w.x && x < w.x + w.size && y >= w.y && y < w.y + w.size);
 /** Doors someone could reach from where they stand. */
 export function doorsBy(g: Grid, w: { x: number; y: number; size: number }): { edge: string; kind: WallKind; side: string }[] {
   const out: { edge: string; kind: WallKind; side: string }[] = [];
@@ -535,12 +537,12 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
     }
     case 'door': {
       const kind = m.walls[op.edge];
-      // only the DM can open a secret door; to a player it is a wall like any other
-      if (!kind || !['door', 'open', 'locked', ...(op.id ? [] : ['secret'])].includes(kind)) throw new NoMove('There is no door there.');
+      if (!kind || !['door', 'open', 'locked', 'secret'].includes(kind)) throw new NoMove('There is no door there.');
       const next = { ...m, walls: { ...m.walls, [op.edge]: op.to } };
       if (!op.id) return { map: next };
       const { t, size } = walker(op.id);
-      if (!doorsBy(m, { x: t.x, y: t.y, size }).some((d) => d.edge === op.edge)) throw new NoMove('You can’t reach that door.');
+      // a secret door out of reach gets the same answer as a plain wall, so nobody can find one from afar
+      if (!beside({ x: t.x, y: t.y, size }, op.edge)) throw new NoMove(kind === 'secret' ? 'There is no door there.' : 'You can’t reach that door.');
       if (kind === 'locked') throw new NoMove('It’s locked.');
       return { map: settle(next, op.id) };
     }
