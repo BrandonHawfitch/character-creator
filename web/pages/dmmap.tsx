@@ -2,12 +2,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isDown, nameOf, tagsOf, type Combatant, type Encounter, type Op, type Person } from '../../shared/encounter.ts';
-import { allowance, at, feetLeft, GROUND, inside, MAX_SIDE, sights, sizeOf, speedOf, spots, spread, TEAMS, teamName, teamOf, type BattleMap, type Ground, type MapOp, type Picture, type WallKind } from '../../shared/map.ts';
+import { allowance, at, eyesOf, feetLeft, GROUND, inside, MAX_SIDE, shareOf, sights, sizeOf, speedOf, spread, TEAMS, teamName, teamOf, type BattleMap, type Ground, type MapOp, viewMap, type Share, type Picture, type WallKind } from '../../shared/map.ts';
 import { qr } from '../../shared/qr.ts';
 import { api } from '../api.ts';
 import { Board, Tiles, type BoardApi, type Held, type Marks, type Piece, type Point, type Scene } from '../board.tsx';
 import { Confirm, Dialog, errorText, Field, Icon, Note, NumberInput, Segmented, typing, useApp } from '../ui.tsx';
-import { MapButtons } from './map.tsx';
+import { MapButtons, sceneOf } from './map.tsx';
 
 type Do = (op: Op) => Promise<boolean>;
 type Tab = 'move' | 'build' | 'fog' | 'groups' | 'setup';
@@ -50,8 +50,13 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
   const [lamp, setLamp] = useState('20,40');
   const [size, setSize] = useState('1');
   const [paint, setPaint] = useState<'+' | '-' | '.'>('+');
-  /** whose eyes: '' everything, 'all', 't:<group>', 'c:<combatant>' */
+  /** whose eyes the DM looks through: '' everything, 'all' the shared screen, 't:<group>', 'c:<combatant>'. It changes nothing for anyone. */
   const [as, setAs] = useState('');
+  /** whose fog the brush changes */
+  const [layer, setLayer] = useState('all');
+  /** while looking through someone's eyes, the rest can stay faintly visible */
+  const [faint, setFaint] = useState(localStorage.getItem('mapFaint') === 'on');
+  const [over, setOver] = useState<Point | null>(null);
   const [placing, setPlacing] = useState<string[]>([]);
   const [ask, setAsk] = useState<'picture' | 'drop' | null>(null);
   const op = (map: MapOp) => act({ do: 'map', map });
@@ -73,13 +78,22 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
   const place = (to: Record<string, [number, number]>) => { setAhead((a) => ({ ...a, ...to })); waiting.current++; line.current = line.current.then(async () => { await op({ m: 'place', at: to }); if (!--waiting.current) setAhead({}); }); };
   const spot = (id: string): [number, number] | undefined => ahead[id] ?? (m.tokens[id] && [m.tokens[id].x, m.tokens[id].y]);
 
-  const who = tab === 'fog' && !as ? 'all' : as;
-  const sight = useMemo(() => {
-    if (!who) return undefined;
-    const s = sights({ combatants: e.combatants, map: m }, people);
-    return who === 'all' ? s.all() : who.startsWith('t:') ? s.any(e.combatants.filter((c) => teamOf(m, c) === who.slice(2)).map((c) => c.id)) : s.of(who.slice(2));
-  }, [who, m, e.combatants, people]);
-  const scene: Scene = useMemo(() => ({
+  // someone who has left the fight, or a group nobody is in any more
+  const exists = (k: string) => k === '' || k === 'all' || (k.startsWith('t:') ? e.combatants.some((c) => teamOf(m, c) === k.slice(2)) : e.combatants.some((c) => c.id === k.slice(2)));
+  const eye = exists(as) ? as : '';
+  const who = exists(layer) ? layer : 'all';
+  const members = (k: string) => (k.startsWith('t:') ? e.combatants.filter((c) => teamOf(m, c) === k.slice(2)) : k.startsWith('c:') ? e.combatants.filter((c) => c.id === k.slice(2)) : []);
+  const see = useMemo(() => sights({ combatants: e.combatants, map: m }, people), [m, e.combatants, people]);
+  const eyeIds = eye === 'all' ? 'all' as const : members(eye).map((c) => c.id);
+  const sight = useMemo(() => (eye ? (eyeIds === 'all' ? see.all() : see.any(eyeIds)) : undefined), [eye, see]);
+  /** The very view a player's own device would get. */
+  const theirs = useMemo((): Scene | undefined => {
+    if (!sight || faint) return undefined;
+    const v = viewMap({ ...e, map: m }, people, sight, (c) => see.sees(eyeIds, c), (c) => ({ id: c.id, name: name(c), foe: c.side === 'foe', tags: tagsOf(c, person(c)).map((x) => x.text), hp: `${Math.max(0, (person(c) ?? c).hp)}/${(person(c) ?? c).max}`, down: isDown(c, person(c)), ...(c.id === e.active ? { active: true } : {}), ...(c.color ? { color: c.color } : {}) }), []);
+    const pieces = v.tokens.map((t): Piece => { const c = e.combatants.find((x) => x.id === t.id)!; const to = draft.move?.[t.id] ?? spot(t.id); return { ...t, ...(to ? { x: to[0], y: to[1] } : {}), ...(c.image ? { image: c.image } : {}), ...(eye === `c:${t.id}` ? { mine: true } : {}) }; });
+    return { ...sceneOf(v), pieces };
+  }, [sight, faint, see, e, m, people, draft.move, ahead]);
+  const whole: Scene = useMemo(() => ({
     cols: m.cols, rows: m.rows, ground: m.ground, walls: Object.entries(m.walls), lamps: m.lamps.map((l) => [l.x, l.y]), veil: true,
     ...(sight ? { squares: sight.level.reduce((t, v) => t + v, '') } : {}),
     pieces: e.combatants.flatMap((c): Piece[] => {
@@ -87,24 +101,26 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
       const to = draft.move?.[c.id] ?? spot(c.id);
       if (!t || !to) return [];
       const v = person(c) ?? c;
-      return [{ id: c.id, x: to[0], y: to[1], size: sizeOf(c, t), name: name(c), foe: c.side === 'foe', tags: tagsOf(c, person(c)).map((x) => x.text), hp: `${Math.max(0, v.hp)}/${v.max}`, down: isDown(c, person(c)), ...(c.id === e.active ? { active: true } : {}), ...(c.color ? { color: c.color } : {}), ...(c.image ? { image: c.image } : {}), ghost: !!c.hidden || (!!sight && who !== `c:${c.id}` && !spots({ combatants: e.combatants, map: m }, people, sight, c)) }];
+      return [{ id: c.id, x: to[0], y: to[1], size: sizeOf(c, t), name: name(c), foe: c.side === 'foe', tags: tagsOf(c, person(c)).map((x) => x.text), hp: `${Math.max(0, v.hp)}/${v.max}`, down: isDown(c, person(c)), ...(c.id === e.active ? { active: true } : {}), ...(c.color ? { color: c.color } : {}), ...(c.image ? { image: c.image } : {}), ghost: sight ? !see.sees(eyeIds, c) : !!c.hidden }];
     }),
   }), [m, e, people, sight, draft.move, ahead]);
+  const scene = theirs ?? whole;
   const marks: Marks = {
     picked, measure: draft.measure, strokes: tab === 'fog' ? m.brush[who] : undefined,
     cells: draft.cells ? [{ at: draft.cells, color: tab === 'fog' ? (paint === '+' ? '#55e08a77' : paint === '-' ? '#ff5b4477' : '#ffffff66') : '#ffd35c77' }] : [],
     edges: draft.edges ? [{ list: draft.edges, color: tool === 'erase' ? '#ff5b44' : '#ffb52e' }] : [],
   };
-  const tokenAt = (q: Point) => e.combatants.filter((c) => m.tokens[c.id]).reverse().find((c) => { const [x, y] = spot(c.id)!; const s = sizeOf(c, m.tokens[c.id]); return q.x >= x && q.y >= y && q.x < x + s && q.y < y + s; });
+  /** A door, secret ones too, close to where the mouse is. */
+  const doorAt = (q: Point, within = 0.28) => { const k = nearest(m, q); const kind = k && k.off < within ? m.walls[k.edge] : undefined; return k && (kind === 'door' || kind === 'open' || kind === 'locked' || kind === 'secret') ? { edge: k.edge, kind } : undefined; };
+  const tokenAt = (q: Point) => e.combatants.filter((c) => m.tokens[c.id] && scene.pieces.some((x) => x.id === c.id)).reverse().find((c) => { const [x, y] = spot(c.id)!; const s = sizeOf(c, m.tokens[c.id]); return q.x >= x && q.y >= y && q.x < x + s && q.y < y + s; });
 
   const onTap = (q: Point) => {
     const x = Math.floor(q.x); const y = Math.floor(q.y);
     if (!inside(m, x, y)) return;
     if (tab === 'move' || tab === 'groups' || tab === 'setup') {
       if (placing.length) { void op({ m: 'place', at: spread({ combatants: e.combatants, map: m }, people, placing, x, y) }); setPlacing([]); return; }
-      const near = nearest(m, q);
-      const kind = near && near.off < 0.28 ? m.walls[near.edge] : undefined;
-      if (near && (kind === 'door' || kind === 'open' || kind === 'locked')) { void op({ m: 'door', edge: near.edge, to: kind === 'open' ? 'door' : 'open' }); return; }
+      const door_ = doorAt(q);
+      if (door_) { void op({ m: 'door', edge: door_.edge, to: door_.kind === 'open' ? 'door' : 'open' }); if (door_.kind === 'secret') say('Secret door opened. Players can see it now, and it closes like any other door.'); return; }
     }
   };
   const onDrag = (what: 'start' | 'move' | 'end' | 'cancel', q: Point, held: Held): boolean | void => {
@@ -118,7 +134,8 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
         onDrag('move', q, held);
         return true;
       }
-      if (placing.length) return false;
+      // right on a door, even with someone standing beside it, the click is for the door
+      if (placing.length || doorAt(q, 0.13)) return false;
       const c = tokenAt(q);
       if (c) { if (held.shift || held.ctrl) setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]); else if (!picked.includes(c.id)) setPicked([c.id]); start('token', c.id); return true; }
       if (held.shift) { start('measure'); return true; }
@@ -186,49 +203,72 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
   const one = sel[0]; const tok = one && m.tokens[one.id];
   const people_ = e.combatants.filter((c) => c.character); const rest = e.combatants.filter((c) => !c.character);
   const teams = TEAMS.filter((t) => e.combatants.some((c) => teamOf(m, c) === t.id));
-  const eyes = <select value={who} onChange={(x) => setAs(x.currentTarget.value)} aria-label={tab === 'fog' ? 'Fog for' : 'See as'}>{tab !== 'fog' && <option value="">Everything (you)</option>}<option value="all">{tab === 'fog' ? 'Everyone' : 'Shared screen'}</option>{teams.length > 0 && <optgroup label="Groups">{teams.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.name}</option>)}</optgroup>}{people_.length > 0 && <optgroup label="Characters">{people_.map((c) => <option key={c.id} value={`c:${c.id}`}>{name(c)}</option>)}</optgroup>}{rest.length > 0 && <optgroup label="Others">{rest.map((c) => <option key={c.id} value={`c:${c.id}`}>{name(c)}</option>)}</optgroup>}</select>;
-  const sizes = <Segmented label="Brush" value={size} onSet={setSize} options={[{ id: '1', name: '1' }, { id: '3', name: '3' }, { id: '5', name: '5' }, { id: 'box', name: 'Box' }]} />;
-  const inName = who === 'all' ? 'everyone' : who.startsWith('t:') ? teamName(who.slice(2)) : name(e.combatants.find((c) => c.id === who.slice(2)) ?? e.combatants[0] ?? ({ name: '' } as Combatant));
-  const hint = placing.length ? `Click the map to place ${placing.length === 1 ? name(e.combatants.find((c) => c.id === placing[0])!) : `${placing.length} combatants`}. Escape cancels.` : tab === 'build' ? { wall: 'Drag along the grid lines.', room: 'Drag from corner to corner.', door: 'Click a line. Click it again to make it wall.', erase: 'Drag over walls and doors.', ground: 'Drag over squares.', lamp: 'Click a square. Click a light to remove it.' }[tool] : tab === 'fog' ? `Painting for ${inName}. + is always shown, − always hidden.` : 'Drag anyone to move them. Click a door to open or close it. Shift and drag measures.';
+  const nameOfKey = (k: string) => (k === 'all' ? 'everyone' : k.startsWith('t:') ? teamName(k.slice(2)) : members(k)[0] ? name(members(k)[0]) : '');
+  const someone = <>{teams.length > 0 && <optgroup label="Groups">{teams.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.name}</option>)}</optgroup>}{people_.length > 0 && <optgroup label="Characters">{people_.map((c) => <option key={c.id} value={`c:${c.id}`}>{name(c)}</option>)}</optgroup>}{rest.length > 0 && <optgroup label="Monsters and others">{rest.map((c) => <option key={c.id} value={`c:${c.id}`}>{name(c)}</option>)}</optgroup>}</>;
+  /** In a sentence, what limits this person's sight. */
+  const limits = (c: Combatant) => {
+    const t = m.tokens[c.id]; const x = eyesOf(c, person(c));
+    if (!t) return `${name(c)} isn’t on the map yet, so there is little to see.`;
+    if (x.blind && !x.sharp) return `${name(c)} can’t see right now: blinded or unconscious.`;
+    const has = [x.dark && `darkvision ${x.dark} ft`, x.sharp && `blindsight or truesight ${x.sharp} ft`, t.lamp && `a light reaching ${t.lamp[1]} ft`].filter(Boolean).join(', ');
+    return m.light === 'dark' ? (has ? `The map is dark. ${name(c)} has ${has}.` : `The map is dark, and ${name(c)} has no darkvision or light: only their own square and lit places show.`) : m.light === 'dim' ? `The map is dimly lit${has ? `. ${name(c)} has ${has}` : ''}.` : 'The map is brightly lit, so only walls limit sight.';
+  };
+  const watcher = eye.startsWith('c:') ? members(eye)[0] : undefined;
+  const square = over && inside(m, Math.floor(over.x), Math.floor(over.y)) ? [Math.floor(over.x), Math.floor(over.y)] as const : undefined;
+  /** What the square under the mouse is to whoever is being looked through, or who can see it. */
+  const told = useMemo(() => {
+    if (!square || (tab !== 'fog' && !eye)) return '';
+    const [x, y] = square;
+    if (watcher) return `This square: ${see.why(watcher.id, x, y, name)}`;
+    const l = (eye.startsWith('t:') ? members(eye) : e.combatants.filter((c) => c.character)).filter((c) => see.of(c.id).level[at(m, x, y)] >= 2).map(name);
+    return `This square is seen by ${l.length ? l.join(', ') : 'nobody'}.`;
+  }, [square?.[0], square?.[1], tab, eye, see]);
+  const overDoor = over && (tab === 'move' || tab === 'groups' || tab === 'setup') && !placing.length ? doorAt(over) : undefined;
+  const sizes = <Segmented label="Brush" value={size} onSet={setSize} options={[{ id: '1', name: '1', tip: 'One square at a time' }, { id: '3', name: '3', tip: 'A brush three squares wide' }, { id: '5', name: '5', tip: 'A brush five squares wide' }, { id: 'box', name: 'Box', tip: 'Drag from corner to corner to fill a rectangle' }]} />;
+  const hint = placing.length ? `Click the map to place ${placing.length === 1 ? name(e.combatants.find((c) => c.id === placing[0])!) : `${placing.length} combatants`}. Escape cancels.` : tab === 'build' ? { wall: 'Drag along the grid lines.', room: 'Drag from corner to corner.', door: 'Click a line. Click it again to make it wall.', erase: 'Drag over walls and doors.', ground: 'Drag over squares.', lamp: 'Click a square. Click a light to remove it.' }[tool] : tab === 'fog' ? `Painting fog for ${nameOfKey(who)}. Green + is always shown, red − always hidden.` : overDoor ? { secret: 'Secret door. Click to open it.', locked: 'Locked door. Click to open it.', door: 'Closed door. Click to open it.', open: 'Open door. Click to close it.' }[overDoor.kind] : 'Drag to move anyone. Click a door to open or close it. Shift-drag measures.';
 
   return <div class="dmmap">
     <div class="mapside">
-      <nav class="maptabs" aria-label="Map tools">{([['move', 'Move'], ['build', 'Build'], ['fog', 'Fog'], ['groups', 'Alliances'], ['setup', 'Setup']] as [Tab, string][]).map(([k, n]) => <button key={k} aria-pressed={tab === k} onClick={() => { if (tab === 'fog' && k !== 'fog') setAs(''); setTab(k); setPlacing([]); setDraft({}); drag.current = null; }}>{n}</button>)}</nav>
+      <nav class="maptabs" aria-label="Map tools">{([['move', 'Move', 'Place and move anyone, open doors, and control when players may move'], ['build', 'Build', 'Draw walls, doors, terrain and lights'], ['fog', 'Fog', 'Show or hide squares by hand, for everyone, a group or one person'], ['groups', 'Alliances', 'Choose who shares with whom'], ['setup', 'Setup', 'Picture, size, light, what allies share, and other rules for this map']] as [Tab, string, string][]).map(([k, n, tip]) => <button key={k} data-tip={tip} aria-pressed={tab === k} onClick={() => { if (k === 'build') setAs(''); setTab(k); setPlacing([]); setDraft({}); drag.current = null; }}>{n}</button>)}</nav>
       <div class="mapsidein stack tight">
         {tab === 'move' && <>
-          <div><b>Players may move</b><Segmented label="Players may move" value={m.moves} onSet={(moves) => void op({ m: 'set', put: { moves } })} options={[{ id: 'turns', name: 'On their turn' }, { id: 'free', name: 'Freely' }, { id: 'locked', name: 'Not now' }]} /></div>
-          {off.length > 1 && <div class="row"><button aria-pressed={placing.length === off.length} onClick={() => setPlacing(placing.length ? [] : off.map((c) => c.id))}>Place all {off.length}</button>{off.some((c) => c.character) && off.some((c) => !c.character) && <button onClick={() => setPlacing(off.filter((c) => c.character).map((c) => c.id))}>Place the characters</button>}</div>}
+          <div><b>Players may move</b><Segmented label="Players may move" value={m.moves} onSet={(moves) => void op({ m: 'set', put: { moves } })} options={[{ id: 'turns', name: 'On their turn', tip: 'Each player moves on their own turn, up to their speed' }, { id: 'free', name: 'Freely', tip: 'Everyone can move at any time, as far as they like. Walls still stop them.' }, { id: 'locked', name: 'Not now', tip: 'Nobody can move until you change this. You still can.' }]} /></div>
+          {off.length > 1 && <div class="row"><button data-tip="Then click the map. They are put down close together around that spot." aria-pressed={placing.length === off.length} onClick={() => setPlacing(placing.length ? [] : off.map((c) => c.id))}>Place all {off.length}</button>{off.some((c) => c.character) && off.some((c) => !c.character) && <button onClick={() => setPlacing(off.filter((c) => c.character).map((c) => c.id))}>Place the characters</button>}</div>}
           <ol class="slim">{e.combatants.map((c) => { const v = person(c) ?? c; const t = m.tokens[c.id]; return <li key={c.id} class={`${c.id === e.active ? 'now' : ''}${picked.includes(c.id) ? ' on' : ''}${isDown(c, person(c)) ? ' down' : ''}`}><button aria-pressed={picked.includes(c.id)} onClick={(x) => { if (x.ctrlKey || x.shiftKey || x.metaKey) setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]); else setPicked([c.id]); show(c.id); }}><span class="ini_">{c.initiative ?? '–'}</span><b class="grow">{name(c)}</b>{c.hidden && <Icon n="hide" />}<span>{v.hp}/{v.max}</span></button>{!t && <button class={placing.includes(c.id) ? 'primary' : ''} onClick={() => setPlacing(placing.includes(c.id) ? placing.filter((i) => i !== c.id) : [...placing, c.id])}>Place</button>}</li>; })}</ol>
-          {one && tok && <div class="panel stack tight tokset"><div class="row between"><b>{sel.length > 1 ? `${sel.length} selected` : name(one)}</b><button class="quiet" onClick={() => void op({ m: 'lift', ids: sel.map((c) => c.id) })}>Take off the map</button></div>
-            {sel.length === 1 && <p>{feetLeft(tok, speedOf(one, person(one)))} of {allowance(tok, speedOf(one, person(one)))} ft left{tok.dash ? ', dashed' : ''}. {teamOf(m, one) ? `Shares sight with ${teamName(teamOf(m, one))}.` : 'Sees alone.'}</p>}
-            <div class="row"><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id) })}>Full movement back</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: 10 })}>+10 ft</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: -10 })}>−10 ft</button></div>
-            <div class="row two_"><Field label="Carried light"><select value={tok.lamp?.join() ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { lamp: LIGHTS.find((l) => l[0] === x.currentTarget.value)?.[2] ?? null } })}>{LIGHTS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
-              <Field label="Size"><select value={tok.size ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { size: Number(x.currentTarget.value) || null } })}><option value="">Automatic ({sizeOf(one)}×{sizeOf(one)})</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}×{n}</option>)}</select></Field></div></div>}
+          {one && tok && <div class="panel stack tight tokset"><div class="row between"><b>{sel.length > 1 ? `${sel.length} selected` : name(one)}</b><button class="quiet" data-tip="They stay in the fight and can be placed again." onClick={() => void op({ m: 'lift', ids: sel.map((c) => c.id) })}>Take off the map</button></div>
+            {sel.length === 1 && <p>{feetLeft(tok, speedOf(one, person(one)))} of {allowance(tok, speedOf(one, person(one)))} ft left{tok.dash ? ', dashed' : ''}. {teamOf(m, one) ? `In ${teamName(teamOf(m, one))}.` : 'On their own.'} {limits(one)}</p>}
+            <div class="row"><button data-tip="Look at the map through their eyes. Nothing changes for the players." onClick={() => setAs(`c:${one.id}`)}><Icon n="eye" />See as {name(one)}</button></div>
+            <div class="row"><button data-tip="As if their turn had just begun. Dashes are cleared too." onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id) })}>Full movement back</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: 10 })} data-tip="More movement for this turn only">+10 ft</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: -10 })} data-tip="Less movement for this turn only">−10 ft</button></div>
+            <div class="row two_"><Field label="Carried light" tip="Moves with them, and matters when the map is dim or dark. Others see by it too."><select value={tok.lamp?.join() ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { lamp: LIGHTS.find((l) => l[0] === x.currentTarget.value)?.[2] ?? null } })}>{LIGHTS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
+              <Field label="Size" tip="How many squares they take up. Automatic follows the creature’s size."><select value={tok.size ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { size: Number(x.currentTarget.value) || null } })}><option value="">Automatic ({sizeOf(one)}×{sizeOf(one)})</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}×{n}</option>)}</select></Field></div></div>}
           {detail}</>}
         {tab === 'build' && <>
-          <div class="toolgrid" role="group" aria-label="What to draw">{([['wall', 'Wall'], ['room', 'Room'], ['door', 'Door'], ['erase', 'Erase'], ['ground', 'Terrain'], ['lamp', 'Light']] as [Tool, string][]).map(([k, n]) => <button key={k} aria-pressed={tool === k} onClick={() => setTool(k)}>{n}</button>)}</div>
-          {(tool === 'wall' || tool === 'room') && <><Segmented label="Kind of wall" value={wall} onSet={setWall} options={[{ id: 'wall', name: 'Wall' }, { id: 'window', name: 'Window' }, { id: 'secret', name: 'Secret door' }]} /><p class="soft">{{ wall: 'Stops sight and movement.', window: 'Stops movement but not sight. Good for railings and arrow slits too.', secret: 'Players see an ordinary wall until you make it a door.' }[wall]}</p></>}
+          <div class="toolgrid" role="group" aria-label="What to draw">{([['wall', 'Wall', 'Draw along the grid lines'], ['room', 'Room', 'Draw four walls at once'], ['door', 'Door', 'Put a door on a grid line'], ['erase', 'Erase', 'Remove walls and doors'], ['ground', 'Terrain', 'Paint difficult ground, water, hazards or solid rock'], ['lamp', 'Light', 'Put a torch or lamp on a square']] as [Tool, string, string][]).map(([k, n, tip]) => <button key={k} data-tip={tip} aria-pressed={tool === k} onClick={() => setTool(k)}>{n}</button>)}</div>
+          {(tool === 'wall' || tool === 'room') && <><Segmented label="Kind of wall" value={wall} onSet={setWall} options={[{ id: 'wall', name: 'Wall' }, { id: 'window', name: 'Window' }, { id: 'secret', name: 'Secret door' }]} /><p class="soft">{{ wall: 'Stops sight and movement.', window: 'Stops movement but not sight. Good for railings and arrow slits too.', secret: 'Players see an ordinary wall. To open it, click it on the Move tab; from then on it is a door everyone can see and use.' }[wall]}</p></>}
           {tool === 'door' && <><Segmented label="Kind of door" value={door} onSet={setDoor} options={[{ id: 'door', name: 'Closed' }, { id: 'locked', name: 'Locked' }, { id: 'open', name: 'Open' }]} /><p class="soft">Players next to a closed door can open it. A locked one looks closed to them, and only you can open it.</p></>}
           {tool === 'ground' && <><div class="toolgrid" role="group" aria-label="Terrain">{(Object.entries(GROUND) as [Ground, string][]).map(([k, n]) => <button key={k} aria-pressed={ground === k} onClick={() => setGround(k)}>{n}</button>)}</div>{sizes}<p class="soft">{{ '.': 'Ordinary floor.', g: 'Looks like grass; moves like floor.', d: 'Costs twice the movement.', w: 'Costs twice the movement.', x: 'Marked as dangerous. You decide what it does.', '#': 'Rock or pillars: stops sight and movement.' }[ground]}</p></>}
           {tool === 'lamp' && <><Field label="Kind of light"><select value={lamp} onChange={(x) => setLamp(x.currentTarget.value)}>{LIGHTS.filter((l) => l[0]).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>{m.light === 'bright' && <Note>The whole map is brightly lit now, so lights change nothing. Set it to dim or dark under Setup.</Note>}</>}
           <p class="soft">Right-drag, or drag with two fingers, to move the map while drawing.</p></>}
         {tab === 'fog' && <>
-          <Field label="Fog for" hint="You see the map as they do. Anything set for one person wins over their group, and that over everyone.">{eyes}</Field>
-          <Segmented label="Paint" value={paint} onSet={setPaint} options={[{ id: '+', name: 'Show' }, { id: '-', name: 'Hide' }, { id: '.', name: 'Automatic' }]} />
-          <p class="soft">{{ '+': 'They always see these squares, and whoever stands there.', '-': 'They never see these squares, even right beside them.', '.': 'Back to what their characters can really see.' }[paint]}</p>
+          <p>Sight is worked out by itself. Paint here only to change it.</p>
+          <Field label="Fog for" hint="Whose fog your brush changes. One person’s fog wins over their group’s, and that over everyone’s."><select value={who} onChange={(x) => setLayer(x.currentTarget.value)}><option value="all">Everyone</option>{someone}</select></Field>
+          <Segmented label="Paint" value={paint} onSet={setPaint} options={[{ id: '+', name: 'Show', tip: 'Always seen, through walls and in the dark' }, { id: '-', name: 'Hide', tip: 'Never seen, even from right beside it' }, { id: '.', name: 'Automatic', tip: 'Rub out what you painted, so sight decides again' }]} />
+          <p class="soft">{{ '+': `Always seen by ${nameOfKey(who)}, with whoever stands there.${shareOf(m) === 'sight' && who !== 'all' ? ' Allies who share sight see it too.' : ''}`, '-': `Never seen by ${nameOfKey(who)}, even right beside it.`, '.': 'Rubs out what you painted. Sight decides again.' }[paint]}</p>
           {sizes}
-          <div class="row"><button onClick={() => void op({ m: 'brush', who, at: 'all', to: '+' })}>Show everything</button><button onClick={() => void op({ m: 'brush', who, at: 'all', to: '-' })}>Hide everything</button><button disabled={!m.brush[who]} onClick={() => void op({ m: 'brush', who, at: 'all', to: '.' })}>All automatic</button></div>
-          <div class="row"><button onClick={() => void op({ m: 'forget', who, at: 'all' })}>Forget explored places</button></div>
-          <p class="legend_"><span><i style={{ background: '#d8d0bd' }} />Seen now</span><span><i style={{ background: '#5d5b55' }} />Remembered</span><span><i style={{ background: '#141a1c' }} />Unknown</span></p></>}
+          <div class="row"><button data-tip={`Every square, for ${nameOfKey(who)}`} onClick={() => void op({ m: 'brush', who, at: 'all', to: '+' })}>Show everything</button><button data-tip={`Every square, for ${nameOfKey(who)}. Nobody’s own sight counts while it is hidden.`} onClick={() => void op({ m: 'brush', who, at: 'all', to: '-' })}>Hide everything</button></div>
+          <div class="row"><button data-tip="Explored squares go dark again until someone sees them. What is in sight now stays." onClick={() => void op({ m: 'forget', who, at: 'all' })}>Forget explored places</button>{who !== 'all' && eye !== who && <button data-tip="Look at the map through their eyes. Nothing changes for the players." onClick={() => setAs(who)}><Icon n="eye" />See as {nameOfKey(who)}</button>}</div>
+          <section><h3>Painted now</h3>{Object.keys(m.brush).length ? <ul class="painted">{Object.entries(m.brush).map(([k, v]) => { const [a, b] = ['+', '-'].map((z) => v.split(z).length - 1); return <li key={k}><button class={`quiet grow${k === who ? ' on' : ''}`} data-tip="Work on this fog" onClick={() => setLayer(k)}><b>{k === 'all' ? 'Everyone' : nameOfKey(k)}</b><small class="block">{[a && `${a} shown`, b && `${b} hidden`].filter(Boolean).join(', ')}</small></button><button data-tip="Rub all of it out" onClick={() => void op({ m: 'brush', who: k, at: 'all', to: '.' })}>Clear</button></li>; })}</ul> : <p class="soft">Nothing. Everyone sees what their character can.</p>}</section>
+          {eye && <p class="legend_"><span><i style={{ background: '#d8d0bd' }} />Seen now</span><span><i style={{ background: '#5d5b55' }} />Remembered</span><span><i style={{ background: '#141a1c' }} />Unknown</span></p>}</>}
         {tab === 'groups' && <>
-          <p>People in the same group see everything each other’s characters see. On their own, they see only for themselves. Changes reach players at once.</p>
-          <div class="row"><button onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: 'party' })}>All in the party</button><button onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: '' })}>Everyone on their own</button></div>
+          <p>{{ sight: 'People in the same group see everything each other sees, and always know where the others are.', place: 'People in the same group always know where the others are, but not what they see.', none: 'Groups share nothing right now. They only matter for painting fog.' }[shareOf(m)]} Changes reach players at once.</p>
+          <div class="row"><button data-tip="What allies share is one setting for the whole map" onClick={() => setTab('setup')}>Change what allies share</button></div>
+          <div class="row"><button data-tip="Puts every character in one group" onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: 'party' })}>All in the party</button><button data-tip="Each character sees only for themselves" onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: '' })}>Everyone on their own</button></div>
           {[['Characters', people_], ['Monsters and others', rest]].map(([t, l]) => (l as Combatant[]).length > 0 && <section key={t as string}><h3>{t as string}</h3>{(l as Combatant[]).map((c) => <label class="line" key={c.id}><span class="grow"><b>{name(c)}</b></span><select value={teamOf(m, c)} onChange={(x) => void op({ m: 'team', ids: [c.id], to: x.currentTarget.value })}><option value="">On their own</option>{TEAMS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>)}</section>)}</>}
         {tab === 'setup' && <Setup {...{ m, op }} picture={() => setAsk('picture')} drop={() => setAsk('drop')} />}
       </div>
     </div>
-    <div class="mapmain"><Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} onTap={onTap} onDrag={onDrag} cursor={placing.length || tab === 'build' || tab === 'fog' ? 'crosshair' : undefined} label={`Battle map with ${scene.pieces.length} combatants. The list beside it selects them, and the arrow keys move the selected ones.`}><MapButtons board={board} />{m.off && <span class="mapflag">Hidden from players</span>}</Board>
-      <div class="mapfoot"><p role="status">{hint}</p>{tab !== 'fog' && <label>See as {eyes}</label>}</div></div>
+    <div class="mapmain"><Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} onTap={onTap} onDrag={onDrag} onHover={(q) => setOver((was) => (q && was && !draft.move && Math.floor(q.x * 6) === Math.floor(was.x * 6) && Math.floor(q.y * 6) === Math.floor(was.y * 6) ? was : q))} cursor={placing.length || tab === 'build' || tab === 'fog' ? 'crosshair' : overDoor ? 'pointer' : undefined} label={`Battle map with ${scene.pieces.length} combatants. The list beside it selects them, and the arrow keys move the selected ones.`}><MapButtons board={board} />{m.off && <span class="mapflag">Hidden from players</span>}{eye && <div class="seeing"><span><Icon n="eye" /> Seeing as <b>{eye === 'all' ? 'the shared screen' : nameOfKey(eye)}</b></span><button onClick={() => setAs('')}>Back to everything</button></div>}</Board>
+      <div class="mapfoot"><p role="status">{hint}{(told || watcher) && <span class="block soft">{told || limits(watcher!)}</span>}</p><div class="row"><label data-tip="Look at the map as a player would. This only changes your own screen, never the fog.">See as <select value={eye} onChange={(x) => { setAs(x.currentTarget.value); if (tab === 'build') setTab('move'); }} aria-label="See as"><option value="">Everything (you)</option><option value="all">Shared screen</option>{someone}</select></label>{eye && <label class="check" data-tip="Off: exactly what they see. On: what they can’t see stays faintly visible to you, which helps while painting."><input type="checkbox" checked={faint} onChange={() => { setFaint(!faint); localStorage.setItem('mapFaint', faint ? 'off' : 'on'); }} />Show the rest faintly</label>}</div></div></div>
     {ask === 'picture' && <Dialog wide title="The map’s picture" onClose={() => setAsk(null)}><Lay {...{ e, act }} onClose={() => setAsk(null)} /></Dialog>}
     {ask === 'drop' && <Confirm title="Remove the map?" yes="Remove the map" onClose={() => setAsk(null)} onYes={() => void op({ m: 'drop' })}><p>Walls, fog and positions go with it. The fight itself stays. You can undo this.</p></Confirm>}
   </div>;
@@ -236,14 +276,15 @@ function Editor({ e, m, people, act, picked, setPicked, detail }: Props & { m: B
 
 function Setup({ m, op, picture, drop }: { m: BattleMap; op: (o: MapOp) => Promise<boolean>; picture: () => void; drop: () => void }) {
   const check = (on: boolean, text: string, hint: string, set: (v: boolean) => MapOp) => <label class="check set_"><input type="checkbox" checked={on} onChange={() => void op(set(!on))} /><span><b>{text}</b><small class="block">{hint}</small></span></label>;
-  return <><div class="row"><button onClick={picture}><Icon n="map" />{m.image ? 'Change or realign the picture' : 'Add a picture'}</button>{m.image && <button onClick={() => void op({ m: 'set', put: { image: null } })}>Remove the picture</button>}</div>
+  return <><div class="row"><button data-tip="Choose a picture and line it up with the grid" onClick={picture}><Icon n="map" />{m.image ? 'Change or realign the picture' : 'Add a picture'}</button>{m.image && <button onClick={() => void op({ m: 'set', put: { image: null } })}>Remove the picture</button>}</div>
     <div class="row"><Field label="Squares across"><NumberInput value={m.cols} min={3} max={MAX_SIDE} onSet={(cols) => void op({ m: 'size', cols, rows: m.rows })} /></Field><Field label="Squares down"><NumberInput value={m.rows} min={3} max={MAX_SIDE} onSet={(rows) => void op({ m: 'size', cols: m.cols, rows })} /></Field></div>{m.image && <p class="soft">Changing the size removes the picture, because it no longer fits the squares.</p>}
-    <div><b>Light</b><Segmented label="Light" value={m.light} onSet={(light) => void op({ m: 'set', put: { light } })} options={[{ id: 'bright', name: 'Bright' }, { id: 'dim', name: 'Dim' }, { id: 'dark', name: 'Dark' }]} /><small>In the dark, characters see only by darkvision, carried light and lights you place.</small></div>
-    <div><b>Diagonals</b><Segmented label="Diagonals" value={m.diagonals} onSet={(diagonals) => void op({ m: 'set', put: { diagonals } })} options={[{ id: 'simple', name: 'Always 5 ft' }, { id: 'alternate', name: '5, then 10 ft' }]} /></div>
+    <div><b>Allies share</b><Segmented label="Allies share" value={shareOf(m)} onSet={(share: Share) => void op({ m: 'set', put: { share } })} options={[{ id: 'sight', name: 'Sight', tip: 'Everything any of them sees or has explored, and where they all are' }, { id: 'place', name: 'Position only', tip: 'Where they all are, but not what the others see' }, { id: 'none', name: 'Nothing', tip: 'Each sees only for themselves' }]} /><small>{{ sight: 'Everyone in a group sees what the others see, and where they are.', place: 'Everyone in a group sees where the others are, but not what they see.', none: 'Everyone sees only for themselves, even in a group.' }[shareOf(m)]} Set the groups under Alliances.</small></div>
+    <div><b>Light</b><Segmented label="Light" value={m.light} onSet={(light) => void op({ m: 'set', put: { light } })} options={[{ id: 'bright', name: 'Bright', tip: 'Daylight. Lamps and darkvision change nothing.' }, { id: 'dim', name: 'Dim', tip: 'Twilight or moonlight. Everything in line of sight shows, a little darker.' }, { id: 'dark', name: 'Dark', tip: 'Only darkvision and lights show anything' }]} /><small>In the dark, characters see only by darkvision, carried light and lights you place.</small></div>
+    <div><b>Diagonals</b><Segmented label="Diagonals" value={m.diagonals} onSet={(diagonals) => void op({ m: 'set', put: { diagonals } })} options={[{ id: 'simple', name: 'Always 5 ft', tip: 'The usual rule: a diagonal step costs the same as any other' }, { id: 'alternate', name: '5, then 10 ft', tip: 'The optional rule: every second diagonal step costs double' }]} /></div>
     {check(m.memory, 'Explored places stay on the map', 'Dimmed, and without anyone who is there now.', (memory) => ({ m: 'set', put: { memory } }))}
     {check(m.order, 'Turn order lists only who a player can see', 'Off: everyone in the fight is listed, except those you hide.', (order) => ({ m: 'set', put: { order } }))}
     {check(!!m.off, 'Hide the map from players', 'They get the plain turn order until you bring it back.', (off) => ({ m: 'set', put: { off } }))}
-    <button class="danger" onClick={drop}>Remove the map</button></>;
+    <button class="danger" data-tip="Asks first. You can undo it." onClick={drop}>Remove the map</button></>;
 }
 
 // ---------------------------------------------------------------- laying a picture under the grid

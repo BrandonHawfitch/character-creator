@@ -27,6 +27,8 @@ export interface Token {
   path?: Was[];
 }
 export type Moves = 'turns' | 'free' | 'locked';
+/** What people in one group share: all they see, only where they are, or nothing. */
+export type Share = 'sight' | 'place' | 'none';
 export interface Picture { id: string; source: string; across: number; dx: number; dy: number }
 export interface BattleMap extends Grid {
   image?: Picture;
@@ -35,6 +37,8 @@ export interface BattleMap extends Grid {
   tokens: Record<string, Token>;
   /** who shares sight with whom. Characters start in the party; '' is on their own */
   teams: Record<string, string>;
+  /** what a group shares; everything unless set */
+  share?: Share;
   /** painted by the DM, for "all", "t:<team>" or "c:<combatant>": + shown, - hidden, . automatic */
   brush: Record<string, string>;
   /** squares each combatant has seen, packed */
@@ -130,13 +134,15 @@ const far = (dx: number, dy: number) => Math.hypot(dx, dy) * 5 - 2;
 
 // ---------------------------------------------------------------- who sees what
 
+export const shareOf = (m: BattleMap): Share => m.share ?? 'sight';
 export interface Eyes { /** feet */ dark: number; /** blindsight, truesight and the like */ sharp: number; blind: boolean }
 type People = Record<string, Person>;
 type Scene = Pick<Encounter, 'combatants'> & { map: BattleMap };
 const hasTag = (c: Combatant, p: Person | undefined, t: string) => !!p?.conditions.includes(t) || c.tags.some((x) => x.over === undefined && x.text === t && !(p && !p.conditions.includes(t)));
-function eyesOf(c: Combatant, p?: Person): Eyes {
-  const range = (re: RegExp) => Math.max(0, ...[...(p ? p.senses : c.block?.senses ?? '').matchAll(re)].map((m) => Number(m[1])));
-  return { dark: range(/darkvision\D{0,12}(\d+)/gi), sharp: range(/(?:blindsight|truesight)\D{0,12}(\d+)/gi), blind: hasTag(c, p, 'Blinded') || hasTag(c, p, 'Unconscious') };
+export function eyesOf(c: Combatant, p?: Person): Eyes {
+  const senses = p ? p.senses : c.block?.senses ?? '';
+  const range = (re: RegExp) => Math.max(0, ...[...senses.matchAll(re)].map((m) => Number(m[1])));
+  return { dark: range(/darkvision\D{0,12}(\d+)/gi), sharp: range(/(?:blindsight|truesight)\D{0,12}(\d+)/gi), blind: hasTag(c, p, 'Blinded') || hasTag(c, p, 'Unconscious') || /blind beyond/i.test(senses) };
 }
 export const teamOf = (m: BattleMap, c: Combatant) => m.teams[c.id] ?? (c.character ? 'party' : '');
 
@@ -194,31 +200,87 @@ export function sights(s: Scene, people: People) {
     }
     return out;
   };
+  const layers = (c: Combatant) => { const team = teamOf(m, c); return [`c:${c.id}`, ...(team ? [`t:${team}`] : []), 'all']; };
+  const alone = new Map<string, Sight>();
+  /** What someone sees and knows by themselves: their eyes, what the DM painted for them, and what they remember. */
+  const solo = (c: Combatant): Sight => {
+    const hit = alone.get(c.id);
+    if (hit) return hit;
+    const e = eyes(c);
+    const out: Sight = { level: e.level.slice(), sharp: e.sharp };
+    paint(m, layers(c), out.level, m.memory ? unpack(m.seen[c.id], n) : undefined);
+    alone.set(c.id, out);
+    return out;
+  };
+  const mates = (c: Combatant) => { const team = teamOf(m, c); return team ? s.combatants.filter((x) => x.id !== c.id && teamOf(m, x) === team) : []; };
   const done = new Map<string, Sight>();
-  /** What one combatant sees: their own eyes, their allies', what the DM painted, and what they remember. */
+  /** What one combatant sees, with what their allies share. The DM's strokes for this one person still win. */
   const of = (id: string): Sight => {
     const hit = done.get(id);
     if (hit) return hit;
     const c = s.combatants.find((x) => x.id === id);
-    const out: Sight = { level: new Uint8Array(n), sharp: new Uint8Array(n) };
+    if (!c) return { level: new Uint8Array(n), sharp: new Uint8Array(n) };
+    const me = solo(c);
+    const with_ = shareOf(m) === 'sight' ? mates(c) : [];
+    let out = me;
+    if (with_.length) {
+      out = { level: me.level.slice(), sharp: me.sharp.slice() };
+      for (const mate of with_) { const e = solo(mate); for (let i = 0; i < n; i++) { if (e.level[i] > out.level[i]) out.level[i] = e.level[i]; if (e.sharp[i]) out.sharp[i] = 1; } }
+      const own = m.brush[`c:${id}`];
+      if (own) for (let i = 0; i < n; i++) if (own[i] !== '.') out.level[i] = own[i] === '+' ? 3 : 0;
+    }
     done.set(id, out);
-    if (!c) return out;
-    const team = teamOf(m, c);
-    for (const mate of team ? s.combatants.filter((x) => teamOf(m, x) === team) : [c]) { const e = eyes(mate); for (let i = 0; i < n; i++) { if (e.level[i] > out.level[i]) out.level[i] = e.level[i]; if (e.sharp[i]) out.sharp[i] = 1; } }
-    const seen = m.memory ? unpack(m.seen[id], n) : undefined;
-    paint(m, [`c:${id}`, ...(team ? [`t:${team}`] : []), 'all'], out.level, seen);
     return out;
+  };
+  /** Whether one combatant knows where another is: they see them, or they are allies who share it. */
+  const notices = (id: string, c: Combatant): boolean => {
+    const v = s.combatants.find((x) => x.id === id);
+    const t = m.tokens[c.id];
+    if (!v || !t) return false;
+    if (c.id === id) return true;
+    // hiding someone keeps them from the players; their own side knows they are there
+    if (c.hidden && (v.character || v.side !== c.side)) return false;
+    const team = teamOf(m, v);
+    if (team && shareOf(m) !== 'none' && teamOf(m, c) === team) { const keys = layers(v); return squaresOf(t, sizeOf(c, t)).some(([x, y]) => inside(m, x, y) && stroke(m, keys, at(m, x, y)) !== '-'); }
+    return spots(s, people, of(id), c.hidden ? { ...c, hidden: false } : c);
+  };
+  const placed = () => s.combatants.filter((c) => c.character && m.tokens[c.id]);
+  /** Whether any of these know where someone is; "all" is for the shared screen, which needs every character to. */
+  const sees = (ids: string[] | 'all', c: Combatant): boolean => { if (ids !== 'all') return ids.some((id) => notices(id, c)); const on = placed(); return on.length ? !c.hidden && on.every((x) => notices(x.id, c)) : spots(s, people, all(), c); };
+  /** Says why someone does or doesn't see a square, so the DM never has to guess. */
+  const why = (id: string, x: number, y: number, name: (c: Combatant) => string): string => {
+    const c = s.combatants.find((z) => z.id === id);
+    if (!c || !inside(m, x, y)) return '';
+    const i = at(m, x, y);
+    const key = layers(c).find((k) => m.brush[k] && m.brush[k][i] !== '.');
+    const own = m.brush[`c:${id}`]?.[i] ?? '.';
+    const said = (b: string, k: string) => `${b === '+' ? 'Shown' : 'Hidden'}, because you painted it for ${k === 'all' ? 'everyone' : k.startsWith('t:') ? teamName(k.slice(2)) : name(c)}.`;
+    if (own !== '.') return said(own, `c:${id}`);
+    const me = solo(c).level[i];
+    const best = shareOf(m) === 'sight' ? mates(c).filter((z) => solo(z).level[i] > me).sort((a, b) => solo(b).level[i] - solo(a).level[i])[0] : undefined;
+    const got = best ? solo(best).level[i] : me;
+    if (best && got >= 2) return `Seen through ${name(best)}, who shares sight.`;
+    if (key) return said(m.brush[key][i], key);
+    if (got === 3) return 'In clear view.';
+    if (got === 2) return 'Seen dimly.';
+    const t = m.tokens[id];
+    const e = eyesOf(c, c.character ? people[c.character] : undefined);
+    const lines = !!t && squaresOf(t, sizeOf(c, t)).some(([a, b]) => inside(m, a, b) && linesFrom(p, a, b)[i] === 1);
+    const no = !t ? `${name(c)} isn’t on the map.` : !lines ? 'Something is in the way.' : e.blind ? `${name(c)} can’t see.` : `Too dark${e.dark ? `, and beyond ${e.dark} ft of darkvision` : ', and no darkvision'}.`;
+    return got === 1 ? `Explored earlier, out of sight now. ${no}` : `Not seen. ${no}`;
   };
   /** Several characters of one player see what any of them sees. */
   const any = (ids: string[]): Sight => { const all = ids.map(of); return { level: Uint8Array.from({ length: n }, (_, i) => Math.max(0, ...all.map((a) => a.level[i]))), sharp: Uint8Array.from({ length: n }, (_, i) => Number(all.some((a) => a.sharp[i]))) }; };
   /** The shared screen shows only what every character may know, so it gives nothing away when the party splits. */
   const all = (): Sight => {
-    const on = s.combatants.filter((c) => c.character && m.tokens[c.id]).map((c) => of(c.id));
+    const on = placed().map((c) => of(c.id));
     if (!on.length) { const level = new Uint8Array(n); paint(m, ['all'], level); return { level, sharp: new Uint8Array(n) }; }
     return { level: Uint8Array.from({ length: n }, (_, i) => Math.min(...on.map((a) => a.level[i]))), sharp: Uint8Array.from({ length: n }, (_, i) => Number(on.every((a) => a.sharp[i]))) };
   };
-  return { of, any, all };
+  return { of, any, all, sees, why };
 }
+/** The stroke that counts on a square, the most personal first. */
+const stroke = (m: BattleMap, who: string[], i: number) => { for (const k of who) { const b = m.brush[k]?.[i]; if (b && b !== '.') return b; } return '.'; };
 /** The DM's brush always wins, and the most personal stroke wins over the others. */
 function paint(m: BattleMap, who: string[], level: Uint8Array, seen?: Uint8Array) {
   const strokes = who.map((k) => m.brush[k]).filter((x) => !!x);
@@ -317,7 +379,7 @@ export const bodies = (s: Scene, people: People): Body[] => s.combatants.flatMap
 
 export type MapOp =
   | { m: 'new'; cols: number; rows: number } | { m: 'size'; cols: number; rows: number } | { m: 'drop' }
-  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off'>> & { image?: Picture | null } }
+  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share'>> & { image?: Picture | null } }
   | { m: 'walls'; set: Record<string, WallKind | ''> } | { m: 'ground'; at: number[]; to: Ground } | { m: 'lamps'; lamps: Lamp[] }
   | { m: 'place'; at: Record<string, [number, number]> } | { m: 'lift'; ids: string[] } | { m: 'token'; ids: string[]; put: { size?: number | null; lamp?: [number, number] | null } }
   | { m: 'feet'; ids: string[]; extra?: number }
@@ -385,8 +447,9 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
   const settle = (next: BattleMap, id: string): BattleMap => {
     const c = e.combatants.find((x) => x.id === id)!;
     const now: Scene = { ...s, map: next };
-    const was = sights(s, people).of(id); const is = sights(now, people).of(id);
-    const news = is.level.some((v, i) => v >= 2 && was.level[i] === 0) || e.combatants.some((x) => x.id !== id && spots(now, people, is, x) && !spots(s, people, was, x));
+    const [a, b] = [sights(s, people), sights(now, people)];
+    const was = a.of(id); const is = b.of(id);
+    const news = is.level.some((v, i) => v >= 2 && was.level[i] === 0) || e.combatants.some((x) => x.id !== id && b.sees([id], x) && !a.sees([id], x));
     return news && c ? { ...next, tokens: { ...next.tokens, [id]: { ...next.tokens[id], path: undefined } } } : next;
   };
   switch (op.m) {
@@ -442,8 +505,8 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
       if (!DIRS.some(([dx, dy]) => dx === op.dx && dy === op.dy)) throw new NoMove('That isn’t a direction.');
       const r = stepTo(m, { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe', crawling: prone, diag: t.diag }, op.dx, op.dy, bodies(s, people), { edition: e.edition, diagonals: m.diagonals });
       if (!r.ok) {
-        const see = sights(s, people).of(op.id);
-        const met = (b: Body) => { const x = e.combatants.find((z) => z.id === b.id)!; return x.id === op.id || spots(s, people, see, x); };
+        const see = sights(s, people);
+        const met = (b: Body) => { const x = e.combatants.find((z) => z.id === b.id)!; return see.sees([op.id], x); };
         throw new NoMove(r.why === 'An enemy is in the way.' && stepTo(m, { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe' }, op.dx, op.dy, bodies(s, people).filter(met), { edition: e.edition, diagonals: m.diagonals }).ok ? 'Something you can’t see is in the way.' : r.why!);
       }
       if (m.moves !== 'free' && r.cost > feetLeft(t, speed)) throw new NoMove(speed ? `That takes ${r.cost} feet and you have ${feetLeft(t, speed)} left.` : `${p?.name ?? 'You'} can’t move right now.`);
@@ -472,7 +535,8 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
     }
     case 'door': {
       const kind = m.walls[op.edge];
-      if (!kind || !['door', 'open', 'locked'].includes(kind)) throw new NoMove('There is no door there.');
+      // only the DM can open a secret door; to a player it is a wall like any other
+      if (!kind || !['door', 'open', 'locked', ...(op.id ? [] : ['secret'])].includes(kind)) throw new NoMove('There is no door there.');
       const next = { ...m, walls: { ...m.walls, [op.edge]: op.to } };
       if (!op.id) return { map: next };
       const { t, size } = walker(op.id);
@@ -502,7 +566,7 @@ export interface MapView {
   mine: Mine[];
 }
 /** Built from nothing, square by square: only what this sight takes in is in it. */
-export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight: Sight, look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined, mine: string[]): MapView {
+export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight: Sight, sees: (c: Combatant) => boolean, look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined, mine: string[]): MapView {
   const m = e.map;
   const { level } = sight;
   const knows = (x: number, y: number, v: number) => inside(m, x, y) && level[at(m, x, y)] >= v;
@@ -519,7 +583,7 @@ export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight
     lamps: m.lamps.filter((l) => knows(l.x, l.y, 2)).map((l) => [l.x, l.y]),
     tokens: e.combatants.flatMap((c): SeenToken[] => {
       const t = m.tokens[c.id];
-      if (!t || !(mine.includes(c.id) || spots(e, people, sight, c))) return [];
+      if (!t || !(mine.includes(c.id) || sees(c))) return [];
       const l = look(c);
       return l ? [{ ...l, x: t.x, y: t.y, size: sizeOf(c, t), ...(t.lamp ? { lamp: true } : {}) }] : [];
     }),

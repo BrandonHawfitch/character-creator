@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as K from '../shared/combat.ts';
 import { act, checksOf, howHard, newEncounter, NoMove, personOf, playerView, SETTINGS, stuck, upNext, type CharChange, type Combatant, type Encounter, type Op, type Person, type Suggestion, type TableSettings, type World } from '../shared/encounter.ts';
 import { compute } from '../shared/engine.ts';
-import { PLAYER_OPS, sights, spots, viewMap, type MapView, type Sight } from '../shared/map.ts';
+import { PLAYER_OPS, sights, viewMap, type MapView, type Sight } from '../shared/map.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
@@ -87,13 +87,14 @@ export class Table {
   // ---- the map
   private mine(e: Encounter, people: Record<string, Person>, me?: Profile) { return me ? e.combatants.filter((c) => c.character && people[c.character]?.owner === me.id) : []; }
   /** What this person can make out on the map, and who. Without characters here, that is what the whole party knows. */
-  private sees(e: Encounter, people: Record<string, Person>, me?: Profile): { sight: Sight; sees?: (c: Combatant) => boolean } | undefined {
+  private sees(e: Encounter, people: Record<string, Person>, me?: Profile): { sight: Sight; spot: (c: Combatant) => boolean; sees?: (c: Combatant) => boolean } | undefined {
     if (!e.map || e.map.off || !e.running) return undefined;
     const s = { combatants: e.combatants, map: e.map };
     const mine = this.mine(e, people, me).map((c) => c.id);
     const on = sights(s, people);
     const sight = mine.length ? on.any(mine) : on.all();
-    return { sight, ...(e.map.order ? { sees: (c) => mine.includes(c.id) || (!!c.character && !e.map!.tokens[c.id]) || spots(s, people, sight, c) } : {}) };
+    const spot = (c: Combatant) => on.sees(mine.length ? mine : 'all', c);
+    return { sight, spot, ...(e.map.order ? { sees: (c) => mine.includes(c.id) || (!!c.character && !e.map!.tokens[c.id]) || spot(c) } : {}) };
   }
   /** The map as this person may see it; null while there is none to show. */
   map(me?: Profile): { map: MapView | null; running: boolean; here: string[]; edition?: string; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; suggest: boolean } {
@@ -108,7 +109,7 @@ export class Table {
     const seen = new Map(v.combatants.map((c) => [c.id, c]));
     const now = v.between ? undefined : v.combatants.find((c) => c.active);
     const team = mine.length ? new Set(mine.map((c) => e.map!.teams[c.id] ?? 'party').filter(Boolean)) : undefined;
-    const view = viewMap({ ...e, map: e.map }, people, s.sight, (c) => {
+    const view = viewMap({ ...e, map: e.map }, people, s.sight, s.spot, (c) => {
       const x = seen.get(c.id) ?? playerView({ ...e, combatants: [c] }, people, this.saved.settings, me?.id).combatants[0];
       if (!x) return undefined;
       const pic = x.image && picOf(x.image);
@@ -130,7 +131,7 @@ export class Table {
     const people = this.cast(e);
     const s = { combatants: e.combatants, map: e.map };
     const on = sights(s, people);
-    return e.combatants.filter((c) => c.character).map((c) => { const x = on.of(c.id); return e.combatants.filter((o) => spots(s, people, x, o)).map((o) => o.id).join(); }).join('|');
+    return e.combatants.filter((c) => c.character).map((c) => e.combatants.filter((o) => on.sees([c.id], o)).map((o) => o.id).join()).join('|');
   }
   private full(id: string, notes: string[] = []) {
     const e = this.fight(id);

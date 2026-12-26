@@ -36,7 +36,7 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D14 | Players in a fight | They see the turn order, set their own initiative, end their own turn, and suggest damage or conditions, which the DM accepts, halves or rejects |
 | D15 | What players see of monsters | Health in words by default. Hidden monsters, stat blocks and DM notes never leave the server for a player |
 | D16 | Fog of war | Automatic sight, plus the DM's brush, which always wins |
-| D17 | Alliances | Allies share all sight. After a break, each sees only through their own character |
+| D17 | Alliances | Allies share all sight, including squares painted for one of them. The DM can limit this to position, or to nothing. After a break, each sees only through their own character |
 | D18 | Moving on the map | In a fight, by turns, with an on-screen arrow pad. The DM can move anyone |
 
 Choices made without asking, easy to revisit:
@@ -130,8 +130,8 @@ Status: **P** = in this prototype, **L** = later.
 
 ### 3.13 Battle map
 - **F13.1 (P)** One map per encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. It is saved, copied, undone and reset with the encounter.
-- **F13.2 (P)** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share it. Explored squares stay visible but dimmed, without creatures.
-- **F13.3 (P)** The DM can show or hide any square for everyone, a group or one person, and can see the map as any of them.
+- **F13.2 (P)** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share sight and position, position only, or nothing, as the DM chooses. Explored squares stay visible but dimmed, without creatures.
+- **F13.3 (P)** The DM can show or hide any square for everyone, a group or one person. Separately from that, they can see the map exactly as any of them does, with the reason a square is seen or not.
 - **F13.4 (P)** The DM sets alliances during play, and sight changes at once.
 - **F13.5 (P)** Players move only with the arrow pad, never by touching the map: on their turn, within their speed, with the feet left always shown. A step can be undone until it reveals something. The DM can move anyone, and pause or free movement.
 - **F13.6 (P)** What a player may not see never leaves the server, including the map's picture, names and the turn order.

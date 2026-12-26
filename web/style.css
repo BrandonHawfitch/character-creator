@@ -610,3 +610,6 @@ nav.seg a { display: inline-flex; align-items: center; gap: .4rem; min-height: 4
 }
 @media (max-width: 999px) { .mapmain { order: -1; } }
 .mapsidein > div > b:first-child { display: block; margin-bottom: .2rem; } .mapsidein > div > small { display: block; margin-top: .2rem; }
+.seeing { top: .5rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .8rem; padding: .3rem .4rem .3rem .9rem; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; } .seeing button { min-height: 36px; padding: 0 .7rem; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.painted { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; } .painted li { display: flex; gap: .4rem; align-items: stretch; } .painted li > button:first-child { text-align: left; flex: 1; border: 1px solid var(--line); display: block; } .painted .on { background: var(--tint); border-color: var(--accent); }
+.mapfoot > p { flex: 1 1 18rem; min-height: 4.2em; margin: 0; display: grid; align-content: center; } .mapfoot > .row { flex-wrap: nowrap; } @media (max-width: 640px) { .mapfoot > .row { flex-wrap: wrap; } .seeing { white-space: normal; width: max-content; max-width: calc(100% - 1rem); } } .mapfoot .check { min-height: 40px; }

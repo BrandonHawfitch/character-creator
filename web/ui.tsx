@@ -51,7 +51,7 @@ const ICONS: Record<string, string> = {
 export const Icon = ({ n }: { n: string }) => <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[n]} /></svg>;
 export const Edition_ = ({ e }: { e: Edition }) => <span class={`edition e${e}`}>{e} rules</span>;
 export const Note = ({ children, bad }: { children: ComponentChildren; bad?: boolean }) => <p class={`note${bad ? ' bad' : ''}`} role={bad ? 'alert' : undefined}>{children}</p>;
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) { return <label class="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
+export function Field({ label, hint, tip, children }: { label: string; hint?: string; tip?: string; children: ComponentChildren }) { return <label class="field"><span data-tip={tip}>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
 /** A number box you can type in freely; the value is kept when you leave it or press Enter. */
 export function NumberInput({ value, min = 0, max = 9999, onSet, label, id }: { value: number; min?: number; max?: number; onSet: (n: number) => void; label?: string; id?: string }) {
   const [t, setT] = useState(String(value));
@@ -59,9 +59,9 @@ export function NumberInput({ value, min = 0, max = 9999, onSet, label, id }: { 
   const commit = () => { const n = Math.round(Number(t)); if (t.trim() === '' || !Number.isFinite(n)) return setT(String(value)); const v = Math.min(max, Math.max(min, n)); setT(String(v)); if (v !== value) onSet(v); };
   return <input id={id} class="num" type="text" inputMode={min < 0 ? 'text' : 'numeric'} value={t} aria-label={label} onInput={(e) => setT(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} onFocus={(e) => e.currentTarget.select()} />;
 }
-export function Segmented<T extends string>({ label, value, options, onSet }: { label: string; value: T; options: { id: T; name: ComponentChildren }[]; onSet: (v: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onSet }: { label: string; value: T; options: { id: T; name: ComponentChildren; tip?: string }[]; onSet: (v: T) => void }) {
   const name = useId();
-  return <fieldset class="seg"><legend class="sr">{label}</legend>{options.map((o) => <label key={o.id} class={value === o.id ? 'on' : ''}><input type="radio" name={name} checked={value === o.id} onChange={() => onSet(o.id)} />{o.name}</label>)}</fieldset>;
+  return <fieldset class="seg"><legend class="sr">{label}</legend>{options.map((o) => <label key={o.id} class={value === o.id ? 'on' : ''} data-tip={o.tip}><input type="radio" name={name} checked={value === o.id} onChange={() => onSet(o.id)} />{o.name}</label>)}</fieldset>;
 }
 
 export function Dialog({ title, onClose, children, wide }: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; wide?: boolean }) {

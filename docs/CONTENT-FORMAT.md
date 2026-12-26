@@ -141,7 +141,7 @@ An encounter with a battle map has `map`:
 - `walls`: grid lines by name. `"4,2,v"` is the left side of square 4,2 and `"4,2,h"` its top, counted from 0 at the top left. Values: `wall`, `window`, `secret`, `door`, `open`, `locked`.
 - `light` (`bright`, `dim`, `dark`) and `lamps`, with `bright` and `dim` in feet.
 - `tokens`: where each combatant stands, by combatant id.
-- `teams`: which group each combatant shares sight with. Characters not listed are in `party`; an empty text means on their own.
+- `teams`: which group each combatant shares sight with. Characters not listed are in `party`; an empty text means on their own. `share` is what a group shares: `sight` (the usual), `place` or `none`.
 - `brush`: the DM's fog for `all`, `t:<group>` or `c:<combatant id>`, one sign per square: `+` shown, `-` hidden, `.` automatic.
 - `seen`: squares each combatant has explored, four to a character.
 - `image`: the picture's id in `data/maps/`, and how the grid lies on it.

@@ -21,6 +21,7 @@ function table(chars = [hero('Aria', 'ann'), hero('Bo', 'ben')]) {
     scene: () => ({ combatants: t.e.combatants, map: t.e.map! }),
     level: (who: string, x: number, y: number) => sights(t.scene(), t.people()).of(t.id(who)).level[at(t.e.map!, x, y)],
     sees: (who: string, whom: string) => spots(t.scene(), t.people(), sights(t.scene(), t.people()).of(t.id(who)), t.e.combatants.find((c) => c.id === t.id(whom))!),
+    knows: (who: string, whom: string) => sights(t.scene(), t.people()).sees([t.id(who)], t.e.combatants.find((c) => c.id === t.id(whom))!),
     tok: (who: string) => t.e.map!.tokens[t.id(who)],
   };
   t.do({ do: 'add-characters', ids: chars.map((c) => c.id) }).do({ do: 'add-monsters', block: c14.monsters.goblin, qty: 1 }).map({ m: 'new', cols: 20, rows: 10 });
@@ -92,12 +93,66 @@ describe('fog and alliances', () => {
     t.map({ m: 'brush', who: 'all', at: [i], to: '-' });
     expect([t.level('Aria', 18, 5), t.level('Bo', 18, 5), t.sees('Bo', 'Goblin')]).toEqual([0, 0, false]);
     t.map({ m: 'brush', who: a, at: [i], to: '+' });
+    // allies pass on what was painted for one of them, unless they share no sight
+    expect([t.level('Aria', 18, 5), t.level('Bo', 18, 5)]).toEqual([3, 3]);
+    t.map({ m: 'set', put: { share: 'place' } });
     expect([t.level('Aria', 18, 5), t.level('Bo', 18, 5)]).toEqual([3, 0]);
+    t.map({ m: 'set', put: { share: 'sight' } });
     t.map({ m: 'brush', who: 't:party', at: [i], to: '+' }).map({ m: 'brush', who: b, at: [i], to: '-' });
     expect([t.sees('Aria', 'Goblin'), t.sees('Bo', 'Goblin')]).toEqual([true, false]);
     for (const who of ['all', a, b, 't:party']) t.map({ m: 'brush', who, at: 'all', to: '.' });
     expect(t.e.map!.brush).toEqual({});
     expect(t.level('Bo', 18, 5)).toBe(3);
+  });
+  it('allies share sight and position, position only, or nothing', () => {
+    const t = split();
+    const both = () => [t.knows('Aria', 'Bo'), t.knows('Aria', 'Goblin'), t.level('Aria', 18, 5) >= 2];
+    expect(both()).toEqual([true, true, true]);
+    t.map({ m: 'set', put: { share: 'place' } });
+    expect(both()).toEqual([true, false, false]);
+    t.map({ m: 'set', put: { share: 'none' } });
+    expect(both()).toEqual([false, false, false]);
+    // where an ally is stays known when nobody can see them, unless the DM hides that square
+    t.map({ m: 'set', put: { share: 'place' } }).do({ do: 'tag', ids: [t.id('Bo')], text: 'Invisible' });
+    expect(t.knows('Aria', 'Bo')).toBe(true);
+    t.map({ m: 'brush', who: `c:${t.id('Aria')}`, at: [at(t.e.map!, 15, 5)], to: '-' });
+    expect(t.knows('Aria', 'Bo')).toBe(false);
+  });
+  it('a new ally shares what they explored, for as long as they are allies', () => {
+    const t = split();
+    t.map({ m: 'team', ids: [t.id('Bo')], to: 'two' }).map({ m: 'forget', who: 'all', at: 'all' }).map({ m: 'place', at: { [t.id('Bo')]: [16, 5] } }).map({ m: 'set', put: { light: 'dark' } });
+    expect([t.level('Aria', 18, 5), t.level('Bo', 18, 5)]).toEqual([0, 1]);
+    t.map({ m: 'team', ids: [t.id('Bo')], to: 'party' });
+    expect(t.level('Aria', 18, 5)).toBe(1);
+    t.map({ m: 'team', ids: [t.id('Bo')], to: 'two' });
+    expect(t.level('Aria', 18, 5)).toBe(0);
+  });
+  it('monsters know about their own hidden side; players don’t', () => {
+    const t = split().do({ do: 'add-monsters', block: c14.monsters.goblin, qty: 1, hidden: true });
+    const [g, h] = [false, true].map((x) => t.e.combatants.find((c) => !c.character && !!c.hidden === x)!.id);
+    t.map({ m: 'place', at: { [h]: [17, 5] } });
+    const on = sights(t.scene(), t.people());
+    const hid = t.e.combatants.find((c) => c.id === h)!;
+    expect([hid.hidden, on.sees([g], hid), on.sees([h], hid), on.sees([t.id('Bo')], hid), on.sees('all', hid)]).toEqual([true, true, true, false, false]);
+  });
+  it('says why a square is seen or not', () => {
+    const t = split();
+    const why = (who: string, x: number) => sights(t.scene(), t.people()).why(t.id(who), x, 5, (c) => c.character ?? c.name);
+    expect([why('Aria', 4), why('Aria', 18)]).toEqual(['In clear view.', 'Seen through Bo, who shares sight.']);
+    t.map({ m: 'set', put: { share: 'none' } }).map({ m: 'forget', who: 'all', at: 'all' });
+    expect(why('Aria', 18)).toMatch(/Not seen. Something is in the way/);
+    t.map({ m: 'set', put: { light: 'dark' } }).map({ m: 'forget', who: 'all', at: 'all' });
+    expect(why('Aria', 4)).toMatch(/Too dark, and no darkvision/);
+    t.map({ m: 'brush', who: 'all', at: [at(t.e.map!, 4, 5)], to: '-' });
+    expect(why('Aria', 4)).toBe('Hidden, because you painted it for everyone.');
+  });
+  it('only the DM can open a secret door, and it is an ordinary door from then on', () => {
+    const t = split().map({ m: 'walls', set: { '10,5,v': 'secret' } });
+    t.map({ m: 'place', at: { [t.id('Aria')]: [9, 5] } });
+    expect(() => t.map({ m: 'door', edge: '10,5,v', to: 'open', id: t.id('Aria') })).toThrow('There is no door there.');
+    t.map({ m: 'door', edge: '10,5,v', to: 'open' });
+    expect(t.e.map!.walls['10,5,v']).toBe('open');
+    t.map({ m: 'door', edge: '10,5,v', to: 'door' }).do({ do: 'reset' });
   });
   it('forgetting, and nothing remembered while the map is being prepared', () => {
     const t = table().map({ m: 'place', at: {} });

@@ -25,7 +25,7 @@ export function useTiles(v: MapView | null | undefined, from: string) {
 }
 export const sceneOf = (v: MapView): Scene => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: v.walls, lamps: v.lamps, squares: v.squares, pieces: v.tokens });
 export function MapButtons({ board, me }: { board: { current: BoardApi | null }; me?: () => void }) {
-  return <div class="mapbtns" role="group" aria-label="View of the map">{me && <button onClick={me} aria-label="Find me"><Icon n="target" /></button>}<button onClick={() => board.current?.zoom(1.35)} aria-label="Zoom in"><Icon n="plus" /></button><button onClick={() => board.current?.zoom(1 / 1.35)} aria-label="Zoom out"><Icon n="minus" /></button><button onClick={() => board.current?.fit()} aria-label="Show the whole map"><Icon n="fit" /></button></div>;
+  return <div class="mapbtns" role="group" aria-label="View of the map">{me && <button onClick={me} aria-label="Find me" data-tip="Go to your character"><Icon n="target" /></button>}<button onClick={() => board.current?.zoom(1.35)} aria-label="Zoom in" data-tip="Zoom in. The mouse wheel and pinching work too."><Icon n="plus" /></button><button onClick={() => board.current?.zoom(1 / 1.35)} aria-label="Zoom out" data-tip="Zoom out"><Icon n="minus" /></button><button onClick={() => board.current?.fit()} aria-label="Show the whole map" data-tip="Show the whole map"><Icon n="fit" /></button></div>;
 }
 const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* not on this device */ } };
 interface Plan { from: [number, number]; dx: number; dy: number; x: number; y: number; moved: number; diag: number }
@@ -141,7 +141,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   return <div class={`mapview${left ? ' lefty' : ''}`}><h1 class="sr">Map</h1>
     <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={tap} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
       <MapButtons board={board} me={token && (() => find())} />
-      <button class="maplist" onClick={() => setList(true)}><Icon n="eye" />{tokens.length} in view</button>
+      <button class="maplist" data-tip="Everyone your character can see, with distances. Also the left-hand setting." onClick={() => setList(true)}><Icon n="eye" />{tokens.length} in view</button>
       {seen && <Card k={seen} away={away(seen)} suggest={r.suggest && !seen.mine} tell={async (n) => { if (await tell({ do: 'suggest', targets: [seen.id], kind: 'damage', amount: n })) { say('Sent to the DM.'); setLook(''); } }} onClose={() => setLook('')} />}
     </Board>
     <section class={`mapctl${can ? ' live' : ''}`} aria-label="Moving">
@@ -149,14 +149,14 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
       {v.mine.length > 1 && <Segmented label="Your characters" value={mine!.id} onSet={(id) => { if (!queue.current.length) setChosen(id); }} options={v.mine.map((m) => ({ id: m.id, name: m.name }))} />}
       {!mine ? <p class="mapwait"><b>{r.here.length ? 'You aren’t on the map yet.' : 'You’re watching.'}</b> {r.here.length ? 'The DM puts you there.' : 'This is what the whole party can see.'}</p>
         : !can ? <div class="mapwait"><b>{mine.why === 'It isn’t your turn.' ? waiting : mine.why}</b>{mine.turn ? <button class="primary" onClick={() => void tell({ do: 'end-turn', id: mine.id })}>End my turn</button> : <span class="soft">The controls appear on your turn.</span>}</div>
-          : <><div class="feet"><p><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
+          : <><div class="feet"><p data-tip="What’s left of your speed this turn. Blue squares are as far as you can get. A small number on an arrow is what that step costs, when it isn’t 5 feet."><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
             <div class="pad" role="group" aria-label="Move one square">{[0, 1, 2, 3, null, 4, 5, 6, 7].map((i) => { if (i === null) return <button key="me" class="padme" onClick={() => find()} aria-label="Find me on the map"><Icon n="target" /></button>; const [dx, dy, name] = DIRS[i]; const s = steps[i]; const ok = s.ok && (free || s.cost <= feet); return <button key={name} class={`d${i}`} aria-disabled={!ok} aria-label={`Move ${name}${ok ? `, ${s.cost} feet` : ', not possible'}`} onClick={() => step(dx, dy)}><Icon n="up" />{ok && s.cost !== 5 && <small>{s.cost}</small>}</button>; })}</div>
             <div class="mapacts">
-              <button disabled={!mine.back || plan.length > 0} onClick={() => void send({ m: 'back', id: mine.id })}><Icon n="undo" />Undo step</button>
-              {mine.prone && <button onClick={() => void send({ m: 'stand', id: mine.id })}>Stand up{!free && ` (${standing} ft)`}</button>}
-              {doors.map((d) => <button key={d.edge} onClick={() => void send({ m: 'door', edge: d.edge, to: d.kind === 'open' ? 'door' : 'open', id: mine.id })}>{d.kind === 'open' ? 'Close' : 'Open'} door{doors.length > 1 && ` (${d.side})`}</button>)}
+              <button disabled={!mine.back || plan.length > 0} data-tip="Go back one square and get the feet back. Not possible once a step has shown you something new." onClick={() => void send({ m: 'back', id: mine.id })}><Icon n="undo" />Undo step</button>
+              {mine.prone && <button data-tip="Costs half your speed. Crawling costs 5 extra feet for every square." onClick={() => void send({ m: 'stand', id: mine.id })}>Stand up{!free && ` (${standing} ft)`}</button>}
+              {doors.map((d) => <button key={d.edge} data-tip="A door beside you. Some are locked." onClick={() => void send({ m: 'door', edge: d.edge, to: d.kind === 'open' ? 'door' : 'open', id: mine.id })}>{d.kind === 'open' ? 'Close' : 'Open'} door{doors.length > 1 && ` (${d.side})`}</button>)}
               {!free && mine.dash < 3 && <button data-tip={mine.dash ? 'Only if something lets you dash again, such as a rogue’s Cunning Action.' : 'Uses your action. You can move that much farther this turn.'} onClick={() => void send({ m: 'dash', id: mine.id })}>{mine.dash ? 'Dash again' : `Dash (+${mine.speed} ft)`}</button>}
-              {mine.turn && <button class="primary" onClick={() => { if (ending) { setEnding(false); void tell({ do: 'end-turn', id: mine.id }); } else setEnding(true); }}>{ending ? 'Tap again to end' : 'End my turn'}</button>}
+              {mine.turn && <button class="primary" data-tip="Asks for a second tap, so you can’t end it by accident." onClick={() => { if (ending) { setEnding(false); void tell({ do: 'end-turn', id: mine.id }); } else setEnding(true); }}>{ending ? 'Tap again to end' : 'End my turn'}</button>}
             </div></>}
     </section>
     {mine && <p class="mapsays" role="status" aria-live="polite">{says && <span class="says_">{says}</span>}<span class="sr">{can && !says && spoken}</span></p>}

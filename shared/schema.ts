@@ -154,9 +154,10 @@ const lightKind = z.enum(['bright', 'dim', 'dark']);
 const moves = z.enum(['turns', 'free', 'locked']);
 const diagonals = z.enum(['simple', 'alternate']);
 const LONG = MAX_SIDE * MAX_SIDE;
+const share = z.enum(['sight', 'place', 'none']);
 const battleMap = z.object({
   cols: side80, rows: side80, ground: z.string().max(LONG).regex(/^[.gdwx#]*$/), walls, image: mapImage.optional(), light: lightKind, lamps: z.array(lamp).max(200), tokens, teams: z.record(cid, small), brush: z.record(z.string().max(100), z.string().max(LONG).regex(/^[.+-]*$/)),
-  seen: z.record(cid, z.string().max(LONG / 4).regex(/^[0-9a-f]*$/)), moves, diagonals, memory: z.boolean(), order: z.boolean(), off: z.boolean().optional(), home: z.object({ tokens, walls }).optional(),
+  seen: z.record(cid, z.string().max(LONG / 4).regex(/^[0-9a-f]*$/)), moves, diagonals, memory: z.boolean(), order: z.boolean(), share: share.optional(), off: z.boolean().optional(), home: z.object({ tokens, walls }).optional(),
 }).superRefine((m, c) => {
   const no = (message: string) => c.addIssue({ code: 'custom', message });
   if (m.ground.length !== m.cols * m.rows || Object.values(m.brush).some((b) => b.length !== m.ground.length)) no('the map’s squares don’t match its size');
@@ -168,7 +169,7 @@ const who = z.string().regex(/^(all|[tc]:[A-Za-z0-9_-]{1,80})$/);
 const by1 = z.number().int().min(-1).max(1);
 const mapOp = z.discriminatedUnion('m', [
   z.object({ m: z.literal('new'), cols: side80, rows: side80 }), z.object({ m: z.literal('size'), cols: side80, rows: side80 }), z.object({ m: z.literal('drop') }),
-  z.object({ m: z.literal('set'), put: z.object({ light: lightKind.optional(), moves: moves.optional(), diagonals: diagonals.optional(), memory: z.boolean().optional(), order: z.boolean().optional(), off: z.boolean().optional(), image: mapImage.nullable().optional() }) }),
+  z.object({ m: z.literal('set'), put: z.object({ light: lightKind.optional(), moves: moves.optional(), diagonals: diagonals.optional(), memory: z.boolean().optional(), order: z.boolean().optional(), share: share.optional(), off: z.boolean().optional(), image: mapImage.nullable().optional() }) }),
   z.object({ m: z.literal('walls'), set: z.record(z.string().max(12), z.union([wallKind, z.literal('')])) }), z.object({ m: z.literal('ground'), at: z.array(z.number().int().min(0).max(LONG)).max(LONG), to: z.enum(['.', 'g', 'd', 'w', 'x', '#']) }), z.object({ m: z.literal('lamps'), lamps: z.array(lamp).max(200) }),
   z.object({ m: z.literal('place'), at: z.record(cid, z.tuple([square, square])) }), z.object({ m: z.literal('lift'), ids }), z.object({ m: z.literal('token'), ids, put: z.object({ size: z.number().int().min(1).max(6).nullable().optional(), lamp: lampFeet.nullable().optional() }) }),
   z.object({ m: z.literal('feet'), ids, extra: z.number().int().min(-1000).max(1000).optional() }), z.object({ m: z.literal('team'), ids, to: z.enum(['', 'party', 'two', 'three', 'four']) }),

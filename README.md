@@ -80,10 +80,11 @@ Players' suggestions and the undo history are lost when the server restarts. Fig
 
 Open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares.
 
-- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, and Shift-drag to measure. You also set when players may move, give movement back, and give someone a torch.
+- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. You also set when players may move, give movement back, and give someone a torch.
 - **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
-- **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. You see the map through their eyes while you paint.
-- **Alliances:** people in the same group see everything each other sees. On their own, they see only for themselves. What they saw before stays on their map, dimmed.
+- **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. **Fog for** chooses whose fog you change, and **Painted now** lists all of it. Point at a square to read who sees it, or why not.
+- **Alliances:** who is in a group with whom. **Setup > Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
+- **See as**, under the map, shows you exactly what one person, a group or the shared screen sees. It changes nothing for the players.
 
 Players open the **Map** tab once the fight starts. Dragging and pinching only moves the view; the arrow pad moves the character, on their own turn and within their speed. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the shared screen shows only what every character can see.
 
