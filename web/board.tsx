@@ -23,7 +23,7 @@ export interface Marks {
 }
 export interface Point { x: number; y: number }
 export interface BoardApi { show: (x: number, y: number, always?: boolean) => void; zoom: (by: number) => void; fit: () => void }
-export interface Held { shift: boolean; ctrl: boolean }
+export interface Held { shift: boolean; ctrl: boolean; /** pixels to a square, and whether this is a finger rather than a mouse */ px: number; finger: boolean }
 
 // ---------------------------------------------------------------- pictures
 
@@ -233,14 +233,17 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
 
   // ---- touch and mouse
   const down = useRef(new Map<number, { x: number; y: number }>());
+  /** Where a finger came down, and where the map was, until it's clear that this isn't a tap. */
+  const tapped = useRef<{ x: number; y: number; cx: number; cy: number; t: number } | null>(null);
   const act = useRef<{ mode: 'none' | 'maybe' | 'pan' | 'drag' | 'pinch'; x: number; y: number; gap: number }>({ mode: 'none', x: 0, y: 0, gap: 0 });
   const spot = (e: { clientX: number; clientY: number }): Point => { const b = canvas.current!.getBoundingClientRect(); const c = cam.current; return { x: (e.clientX - b.left - b.width / 2) / c.z + c.x, y: (e.clientY - b.top - b.height / 2) / c.z + c.y }; };
-  const held = (e: PointerEvent): Held => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+  const held = (e: PointerEvent): Held => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, px: cam.current.z, finger: e.pointerType !== 'mouse' });
   const onDown = (e: PointerEvent) => {
     canvas.current!.setPointerCapture(e.pointerId);
     down.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     goal.current = null;
     const a = act.current;
+    tapped.current = down.current.size === 1 && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y, t: performance.now() } : null;
     if (down.current.size === 2) { if (a.mode === 'drag') now.current.onDrag?.('cancel', spot(e), held(e)); const [p, q] = [...down.current.values()]; act.current = { mode: 'pinch', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, gap: Math.hypot(p.x - q.x, p.y - q.y) }; return; }
     if (down.current.size > 2) return;
     const own = e.button === 0 && now.current.onDrag?.('start', spot(e), held(e)) === true;
@@ -260,14 +263,17 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
       c.x += before.x - after.x; c.y += before.y - after.y;
       act.current = { mode: 'pinch', x, y, gap }; again.current(); return;
     }
+    // fingers roll a little: a short touch that hardly moved is still a tap
+    if (tapped.current && Math.hypot(e.clientX - tapped.current.x, e.clientY - tapped.current.y) > 22) tapped.current = null;
     if (a.mode === 'maybe' && Math.hypot(e.clientX - a.x, e.clientY - a.y) > (e.pointerType === 'mouse' ? 4 : 9)) a.mode = 'pan';
     if (a.mode === 'pan') { c.x -= (e.clientX - a.x) / c.z; c.y -= (e.clientY - a.y) / c.z; a.x = e.clientX; a.y = e.clientY; again.current(); }
     if (a.mode === 'drag') now.current.onDrag?.('move', spot(e), held(e));
   };
   const onUp = (e: PointerEvent, lost = false) => {
     if (!down.current.delete(e.pointerId)) return;
-    const a = act.current;
-    if (a.mode === 'drag') now.current.onDrag?.(lost ? 'cancel' : 'end', spot(e), held(e)); else if (a.mode === 'maybe' && !lost) now.current.onTap?.(spot(e), held(e));
+    const a = act.current; const f = tapped.current; tapped.current = null;
+    if (a.mode === 'pan' && f && !lost && performance.now() - f.t < 400) { cam.current.x = f.cx; cam.current.y = f.cy; again.current(); now.current.onTap?.(spot({ clientX: f.x, clientY: f.y }), held(e)); }
+    else if (a.mode === 'drag') now.current.onDrag?.(lost ? 'cancel' : 'end', spot(e), held(e)); else if (a.mode === 'maybe' && !lost) now.current.onTap?.(spot(e), held(e));
     // one finger of two lifted: the other goes on moving the map, and never counts as a touch
     const rest = [...down.current.values()][0];
     act.current = rest ? { mode: 'pan', ...rest, gap: 0 } : { mode: 'none', x: 0, y: 0, gap: 0 };

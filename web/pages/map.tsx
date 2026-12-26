@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { beside, DIRS, doorsBy, feetBetween, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenToken, type WallKind } from '../../shared/map.ts';
 import type { Character, Edition } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
-import { Board, Tiles, type BoardApi, type Scene } from '../board.tsx';
+import { Board, Tiles, type BoardApi, type Held, type Point, type Scene } from '../board.tsx';
 import { useFresh, useTable } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import { Dialog, errorText, Field, go, hue, Icon, Note, Segmented, typing, useApp, useTitle } from '../ui.tsx';
@@ -121,28 +121,38 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   };
   useEffect(() => { const g = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', g); return () => removeEventListener('keydown', g); }, []);
 
-  /** A tap on a door beside you uses it. A wall is tried too: only the server knows whether it is a secret door. */
-  const touch = async (p: { x: number; y: number }, within: number) => {
-    let best: { edge: string; kind: string; off: number } | undefined;
-    for (const [k, kind] of v.walls) {
-      if (kind === 'window' || kind === 'far') continue;
-      const [a, b, d] = k.split(','); const x = Number(a); const y = Number(b);
-      const [off, along] = d === 'v' ? [Math.abs(p.x - x), p.y - y] : [Math.abs(p.y - y), p.x - x];
-      if (along >= 0 && along <= 1 && off <= within && off < (best?.off ?? 9)) best = { edge: k, kind, off };
+  /** A tap on or near a door beside you uses it. Walls are tried too: only the server knows whether one is a secret door. */
+  const touch = async (p: Point, h: Held, hit?: SeenToken) => {
+    // a finger covers far more than a grid line, whatever the zoom, and on top of someone it may be meant for them
+    const room = h.finger ? (hit ? Math.max(0.3, 14 / h.px) : Math.max(0.4, 24 / h.px)) : hit ? (hit.mine ? 0.3 : 0.2) : 0.4;
+    const lines = v.walls.flatMap(([edge, kind]) => {
+      if (kind === 'window' || kind === 'far') return [];
+      const [a, b, d] = edge.split(','); const x = Number(a); const y = Number(b);
+      const past = (n: number) => Math.max(0, -n, n - 1);
+      const off = d === 'v' ? Math.hypot(p.x - x, past(p.y - y)) : Math.hypot(p.y - y, past(p.x - x));
+      return off <= room ? [{ edge, kind, off, near: !!walker && beside(walker, edge) }] : [];
+    }).sort((a, b) => a.off - b.off);
+    if (!lines.length || !mine) return false;
+    const near = lines.filter((l) => l.near);
+    if (!near.length) {
+      if (hit || lines[0].off > Math.max(0.25, h.finger ? 12 / h.px : 0)) return false;
+      // the same words for every wall, secret door or not
+      setNote(lines[0].kind === 'wall' ? 'That wall is out of reach. Stand right beside it.' : 'That door is out of reach. Stand right beside it.'); return true;
     }
-    if (!best) return false;
-    const wall = best.kind === 'wall';
-    const near = !!mine && !!walker && beside(walker, best.edge);
-    if (!near) { if (!wall && mine) setNote('That door is out of reach.'); return !wall; }
-    if (mine.why) { if (!wall) setNote(mine.why); return !wall; }
+    if (mine.why) { setNote(mine.why); return true; }
     if (queue.current.length) return true;
-    try {
-      set(await api<MapAnswer>('POST', 'table', { do: 'map', map: { m: 'door', edge: best.edge, to: best.kind === 'open' ? 'door' : 'open', id: mine.id } }));
-      setNote(wall ? 'You found a secret door!' : ''); buzz(wall ? [30, 40, 30] : 12);
-    } catch (e) { setNote(errorText(e)); if (!wall) again(); }
+    // where several lines meet under one finger, each is tried, the nearest first
+    const tries = near.filter((l) => l.off <= near[0].off + (h.finger ? 8 / h.px : 0));
+    for (const l of tries) {
+      try {
+        set(await api<MapAnswer>('POST', 'table', { do: 'map', map: { m: 'door', edge: l.edge, to: l.kind === 'open' ? 'door' : 'open', id: mine.id } }));
+        setNote(l.kind === 'wall' ? 'You found a secret door!' : ''); buzz(l.kind === 'wall' ? [30, 40, 30] : 12);
+        return true;
+      } catch (e) { setNote(errorText(e)); if (l.kind !== 'wall') { again(); return true; } if (!(e instanceof ApiError) || e.status !== 409) return true; }
+    }
     return true;
   };
-  const tap = async (p: { x: number; y: number }) => { const hit = [...tokens].reverse().find((k) => p.x >= k.x && p.x < k.x + k.size && p.y >= k.y && p.y < k.y + k.size); if (await touch(p, !hit ? 0.4 : hit.mine ? 0.3 : 0.2)) return; setLook(hit && hit.id !== look ? hit.id : ''); };
+  const tap = async (p: Point, h: Held) => { const hit = [...tokens].reverse().find((k) => p.x >= k.x && p.x < k.x + k.size && p.y >= k.y && p.y < k.y + k.size); if (await touch(p, h, hit)) { setLook(''); return; } setLook(hit && hit.id !== look ? hit.id : ''); };
   const seen = tokens.find((k) => k.id === look);
   const away = (k: SeenToken) => (token && k.id !== token.id ? `${feetBetween(token, k)} feet away` : '');
   const standing = mine ? Math.floor(mine.speed / 10) * 5 : 0;
@@ -160,7 +170,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const waiting = r.next ? `${r.active ? `${r.active.name} is acting. ` : ''}You’re next.` : r.active ? `${r.active.name} is acting.` : 'Something you can’t see is acting.';
 
   return <div class={`mapview${left ? ' lefty' : ''}`}><h1 class="sr">Map</h1>
-    <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={(p) => void tap(p)} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
+    <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={(p, h) => void tap(p, h)} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
       <MapButtons board={board} me={token && (() => find())} />
       <button class="maplist" data-tip="Everyone your character can see, with distances. Also the left-hand setting." onClick={() => setList(true)}><Icon n="eye" />{tokens.length} in view</button>
       {seen && <Card k={seen} away={away(seen)} suggest={r.suggest && !seen.mine} tell={async (n) => { if (await tell({ do: 'suggest', targets: [seen.id], kind: 'damage', amount: n })) { say('Sent to the DM.'); setLook(''); } }} onClose={() => setLook('')} />}

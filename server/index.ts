@@ -33,6 +33,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const table = new Table(store, opts.data, pictures);
   const books = new Books(store, opts.fetcher);
   const dist = opts.dist ?? path.join(root, 'dist');
+  table.build = () => { try { return /assets\/(index-[\w-]+)\.js/.exec(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'))?.[1] ?? ''; } catch { return ''; } };
 
   /** Only names a home server goes by, so another site can't point its own name at us and use the browser as a go-between. */
   const hostOk = (h = '') => {

@@ -6,13 +6,18 @@ import { api } from './api.ts';
 export type News = 'hello' | 'table' | 'fight' | 'party' | 'character' | 'map';
 type Hear = (what: News, data: { id?: string; rev?: number }) => void;
 const ears = new Set<Hear>();
+/** A page left open since before an update fetches the new one: at once at the table, elsewhere on the way there, so nobody loses what they're typing. */
+const build = /assets\/(index-[\w-]+)\.js/.exec(import.meta.url)?.[1];
+let newer = '';
+const renew = () => { if (!newer || !/^#\/(map|table|join|screen)/.test(location.hash) || sessionStorage.getItem('renewed') === newer) return; sessionStorage.setItem('renewed', newer); location.reload(); };
+addEventListener('hashchange', () => setTimeout(renew, 1500));
 let source: EventSource | null = null;
 let from = '';
 let always = false;
 const open = () => {
   source?.close();
   source = new EventSource(from);
-  for (const n of ['hello', 'table', 'fight', 'party', 'character', 'map'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); ears.forEach((f) => f(n, d)); });
+  for (const n of ['hello', 'table', 'fight', 'party', 'character', 'map'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); if (n === 'hello' && build && d.build && d.build !== build) { newer = d.build; renew(); } ears.forEach((f) => f(n, d)); });
 };
 /** keep: stay connected while hidden, for a screen that nobody touches. */
 let turn = 0;

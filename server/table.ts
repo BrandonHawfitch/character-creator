@@ -37,6 +37,8 @@ export class Table {
   /** portraits by fingerprint, so a map can name one without carrying it along every time */
   private pics = new Map<string, string>();
 
+  /** Which version of the pages is being served, so that one left open from before an update can tell. */
+  build: () => string = () => '';
   constructor(store: Store, dir: string, pictures: Pictures) {
     this.pictures = pictures;
     this.store = store;
@@ -54,7 +56,7 @@ export class Table {
   listen(res: ServerResponse, me: Profile | null) {
     const l = { res, me };
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-    res.write('retry: 2000\nevent: hello\ndata: {}\n\n');
+    res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ build: this.build() })}\n\n`);
     const beat = setInterval(() => res.write(': still here\n\n'), 20_000);
     this.listeners.add(l);
     res.on('close', () => { clearInterval(beat); this.listeners.delete(l); });
