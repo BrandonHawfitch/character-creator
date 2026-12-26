@@ -7,6 +7,7 @@ import { api, contentChanged, flushAll, forget, heard, loadContent, openCharacte
 import { connect, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage, TablePage } from './pages/table.tsx';
+import { JoinPage, MapPage } from './pages/map.tsx';
 import type { Step } from './choices.tsx';
 import { AppContext, CharContext, Dialog, errorText, hue, Icon, modeFor, Note, rollD20, rollDice, type AppCtx, type Roll } from './ui.tsx';
 import { Builder } from './pages/build.tsx';
@@ -45,19 +46,19 @@ function App() {
   useNews((what, d) => { if (what === 'character') heard(d.id, d.rev); else if (what === 'hello') heard(undefined); });
   if (screen) return <ScreenPage token={route[1]} />;
   if (!state) return <main class="gate">{error ? <><Note bad>{error}</Note><button onClick={() => void reload()}>Try again</button></> : <p>Loading…</p>}</main>;
-  if (!state.me) return <Gate state={state} reload={reload} />;
+  if (!state.me) return <Gate state={state} reload={reload} joining={route[0] === 'join'} />;
   const ctx: AppCtx = {
     me: state.me, profiles: state.profiles, reload, mode, setMode, say: (text, bad) => toast({ text, bad }, bad ? 7000 : 4000),
     roll: (stat, label, crit) => { const r = rollD20(stat.value, label, modeFor(mode, stat), stat.dice, crit); setMode('normal'); toast({ roll: r }, 9000); return r; },
     dice: (expr, label, crit) => { const r = rollDice(expr, label, crit); toast({ roll: r }, 9000); return r; },
   };
   const [a, id, sub, step] = route;
-  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
+  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'map' ? <MapPage /> : a === 'join' && id ? <JoinPage code={id.toUpperCase()} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
   const nav = (h: string, t: string, on: boolean) => <a href={h} aria-current={on ? 'page' : undefined}>{t}</a>;
   return <AppContext.Provider value={ctx}>
-    <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : nav('#/table', 'Table', a === 'table')}</nav>
+    <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : <>{nav('#/table', 'Table', a === 'table')}{nav('#/map', 'Map', a === 'map' || a === 'join')}</>}</nav>
       <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
-    <main><Catch key={a === 'library' ? 'library' : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
+    <main><Catch key={a === 'library' ? 'library' : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
     <Toasts list={toasts} />
     <TipLayer />
   </AppContext.Provider>;

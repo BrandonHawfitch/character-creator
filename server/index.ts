@@ -14,7 +14,8 @@ import { AiLink } from './ai.ts';
 import { Auth } from './auth.ts';
 import { Books, type Fetcher } from './books.ts';
 import { fetchPage } from './fetch-page.ts';
-import { HttpError, readJson, send, sendKept, sendJson } from './http.ts';
+import { HttpError, readBody, readJson, send, sendKept, sendJson } from './http.ts';
+import { Pictures } from './pictures.ts';
 import { newId, Store, withoutMonsters } from './store.ts';
 import { Table } from './table.ts';
 
@@ -25,7 +26,11 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const store = new Store(opts.data, opts.content ?? path.join(root, 'content'));
   const auth = new Auth(opts.data);
   const ai = new AiLink();
-  const table = new Table(store, opts.data);
+  const pictures = new Pictures(opts.data);
+  // a deleted encounter can still be brought back from the trash, so its picture stays as long as it does
+  const trashed = fs.readdirSync(path.join(opts.data, 'trash')).filter((f) => f.startsWith('encounters-')).map((f) => fs.readFileSync(path.join(opts.data, 'trash', f), 'utf8'));
+  if (!store.problems.some((p) => p.startsWith('encounters/'))) pictures.tidy((id) => [...store.encounters.values()].some((e) => e.map?.image?.id === id || e.map?.image?.source === id) || trashed.some((t) => t.includes(`"${id}"`)));
+  const table = new Table(store, opts.data, pictures);
   const books = new Books(store, opts.fetcher);
   const dist = opts.dist ?? path.join(root, 'dist');
 
@@ -42,6 +47,10 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     const [a, id, sub, subId] = parts;
     const ok = (v: unknown = { ok: true }, h?: Record<string, string>) => sendJson(req, res, 200, v, h);
 
+    const bytes = (b: Buffer, type = 'application/octet-stream') => send(req, res, 200, b, { 'Content-Type': type, 'Cache-Control': 'private, no-store' });
+    /** A file from the browser. No plain web form can send this type, so other sites can't post here. */
+    const file = async (limit: number) => { if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Send the file itself.'); return readBody(req, limit); };
+
     // ---- the AI helper program (its own key, no cookie)
     if (a === 'helper') {
       const b = m === 'POST' ? await readJson(req) : {};
@@ -53,7 +62,12 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     }
 
     // ---- the shared screen: whoever has its link, no profile needed
-    if (a === 'screen' && m === 'GET') { table.checkToken(id); if (sub === 'live') return table.listen(res, null); return ok(table.view()); }
+    if (a === 'screen') {
+      table.checkToken(id);
+      if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : table.view());
+      if (m === 'POST' && sub === 'squares') return bytes(await table.squares(await readJson(req)));
+      throw new HttpError(404, 'Not found.');
+    }
 
     // ---- profiles
     const me = auth.me(req);
@@ -77,6 +91,15 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     const dmOnly = () => { if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can add or change library content.'); };
 
     if (a === 'live' && m === 'GET') return table.listen(res, me);
+    if (a === 'table' && id === 'squares' && m === 'POST') return bytes(await table.squares(await readJson(req), me));
+    if (a === 'maps') {
+      dmOnly();
+      if (!id && m === 'POST') { const b = await file(25_000_000); const made = newId(); await pictures.addSource(made, b); return ok({ id: made }); }
+      if (id === 'squares' && m === 'POST') { const b = await file(40_000_000); const made = newId(); await pictures.addSquares(made, b); return ok({ id: made }); }
+      if (sub === 'source' && m === 'GET') { const p = await pictures.source(id); return bytes(p.body, p.type); }
+      if (sub === 'squares' && m === 'GET') return bytes(await pictures.squares(id));
+      throw new HttpError(404, 'Not found.');
+    }
     if (a === 'table' || a === 'fights' || a === 'party') return ok(await table.handle(me, m, parts, m === 'POST' || m === 'PUT' ? await readJson(req) : undefined));
 
     // ---- characters
@@ -239,5 +262,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     if (process.env.PUBLIC_URL) console.log(`  ${process.env.PUBLIC_URL}`); // set by the Prototype Hub; the container's own address is no use to anyone
     else if (host === '0.0.0.0') for (const list of Object.values(os.networkInterfaces())) for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) console.log(`  http://${i.address}:${port}`);
   });
-  for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { app.server.closeAllConnections(); app.server.close(() => process.exit(0)); });
+  for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { app.server.closeAllConnections(); app.server.close(() => { void app.store.flush().finally(() => process.exit(0)); }); });
 }

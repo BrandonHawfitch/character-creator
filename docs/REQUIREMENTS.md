@@ -35,6 +35,9 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D13 | Characters in a fight | Live, both ways. A character has one set of hit points and conditions, whoever changes them |
 | D14 | Players in a fight | They see the turn order, set their own initiative, end their own turn, and suggest damage or conditions, which the DM accepts, halves or rejects |
 | D15 | What players see of monsters | Health in words by default. Hidden monsters, stat blocks and DM notes never leave the server for a player |
+| D16 | Fog of war | Automatic sight, plus the DM's brush, which always wins |
+| D17 | Alliances | Allies share all sight. After a break, each sees only through their own character |
+| D18 | Moving on the map | In a fight, by turns, with an on-screen arrow pad. The DM can move anyone |
 
 Choices made without asking, easy to revisit:
 
@@ -125,8 +128,17 @@ Status: **P** = in this prototype, **L** = later.
 - **F12.6 (P)** Player view: in the app, and as a link for a shared screen that needs no profile. The DM decides how much it shows.
 - **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
 
-### 3.13 Later
-- **L1** DM screen extras: maps, custom colours or CSS for the table screen, changeable keyboard shortcuts.
+### 3.13 Battle map
+- **F13.1 (P)** One map per encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. It is saved, copied, undone and reset with the encounter.
+- **F13.2 (P)** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share it. Explored squares stay visible but dimmed, without creatures.
+- **F13.3 (P)** The DM can show or hide any square for everyone, a group or one person, and can see the map as any of them.
+- **F13.4 (P)** The DM sets alliances during play, and sight changes at once.
+- **F13.5 (P)** Players move only with the arrow pad, never by touching the map: on their turn, within their speed, with the feet left always shown. A step can be undone until it reveals something. The DM can move anyone, and pause or free movement.
+- **F13.6 (P)** What a player may not see never leaves the server, including the map's picture, names and the turn order.
+- **F13.7 (P)** Players join with a QR code or a six-letter code, choosing a profile and character.
+
+### 3.14 Later
+- **L1** DM screen extras: spell areas on the map, walls off the grid lines, custom colours or CSS for the table screen, changeable keyboard shortcuts.
 - **L2** Downloadable app. The first step is an installable web app, which needs HTTPS on the Pi.
 - **L3** 2014 to 2024 character conversion.
 - **L4** Printable sheet.

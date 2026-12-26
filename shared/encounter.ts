@@ -1,6 +1,7 @@
 /** Running a fight. Every change is one action applied to the whole encounter, so the server can apply them in order whoever sends them. */
 import * as K from './combat.ts';
 import { initOf, usesOf, xpOf, difficulty, crText, type Difficulty } from './monsters.ts';
+import { actMap, again, begun, NoMove, remember, rested, sharing, sizeOf, bodies, teamOf, tidy, type BattleMap, type MapOp } from './map.ts';
 import type { Character, Edition, Monster, Sheet } from './types.ts';
 
 export type Until = 'start' | 'end';
@@ -48,6 +49,7 @@ export interface Encounter {
   checks: Check[];
   log: { at: string; text: string }[];
   stats?: Stats;
+  map?: BattleMap;
 }
 export type HpShown = 'words' | 'taken' | 'exact' | 'none';
 export interface TableSettings {
@@ -109,7 +111,7 @@ export type Op =
   | { do: 'set'; ids: string[]; put: Partial<Pick<Combatant, 'alias' | 'side' | 'hidden' | 'showAc' | 'reaction' | 'color' | 'notes' | 'image'>> }
   | { do: 'block'; id: string; block: Monster }
   | { do: 'about'; name?: string; folder?: string; notes?: string }
-  | { do: 'restore-party' } | { do: 'say'; text: string };
+  | { do: 'restore-party' } | { do: 'say'; text: string } | { do: 'map'; map: MapOp };
 
 export interface World { people: Record<string, Person>; settings: TableSettings; id: () => string; d: (sides: number) => number; now: () => number }
 export type CharChange = (c: Character, s: Sheet) => Character;
@@ -198,6 +200,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     if (c.block && counting && !isDown(c)) for (const u of usesOf(c.block)) if (u.per === 'recharge' && used[u.key]) { const r = w.d(6); const ok = r >= (u.on ?? 6); if (ok) delete used[u.key]; const t = `${nm(c)}: ${u.name} ${ok ? 'recharged' : 'didn’t recharge'} (rolled ${r}).`; say(t); notes.push(t); }
     put(id, (x) => ({ ...x, reaction: undefined, used }));
     const round = e.round;
+    if (e.map) e = { ...e, map: rested(e.map, id) };
     charDo(c, (ch) => { const n = ch.play.turn ? K.nextTurn(ch) : K.startTurns(ch); return { ...n, play: { ...n.play, turn: { round, action: false, bonus: false, reaction: false } } }; });
   };
   const skip = (c: Combatant) => w.settings.skipDown && !c.character && isDown(c);
@@ -258,13 +261,14 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'duplicate': for (const id of op.ids) { const c = by(id); if (!c?.block) continue; const n = numbered(e.combatants, c.name); if (!c.number) put(id, (x) => ({ ...x, number: 1 })); enter([{ ...c, id: w.id(), alias: undefined, number: n + 1, hp: c.max, temp: 0, tags: [], concentration: undefined, used: {}, rounds: 0, ms: 0 }]); } break;
     case 'clean': { const gone = e.combatants.filter((c) => !c.character && isDown(c)).map((c) => c.id); if (!gone.length) notes.push('Nobody is down.'); else { say(`Cleared away ${names(gone)}.`); leave(gone); } break; }
     case 'clear': stop(); leave(e.combatants.map((c) => c.id)); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined }; break;
-    case 'reset': stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })) }; break;
+    case 'reset': stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })), ...(e.map ? { map: again(e.map) } : {}) }; break;
     case 'start': {
       if (!e.combatants.length) { notes.push('Add someone first.'); break; }
       if (e.running) break;
       for (const [id, n] of Object.entries(op.rolls ?? {})) if (by(id)) setInit(id, n);
       rollFor(e.combatants.filter((c) => c.initiative === null));
       e = sort({ ...e, running: true, round: 1, ms: 0, dmMs: 0, turnAt: w.now(), stats: undefined, combatants: e.combatants.map((c) => ({ ...c, rounds: 0, ms: 0 })) }, w, true);
+      if (e.map) e = { ...e, map: begun(e.map) };
       say('The fight began.');
       begin((e.combatants.find((c) => !skip(c)) ?? e.combatants[0]).id);
       break;
@@ -378,9 +382,45 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'about': e = { ...e, ...(op.name !== undefined ? { name: op.name.trim().slice(0, 200) || e.name } : {}), ...(op.folder !== undefined ? { folder: op.folder.trim().slice(0, 200) || undefined } : {}), ...(op.notes !== undefined ? { notes: op.notes.slice(0, 50_000) || undefined } : {}) }; break;
     case 'restore-party': for (const c of e.combatants) charDo(c, (ch) => ({ ...ch, play: { ...ch.play, hp: null, death: { success: 0, fail: 0 } } })); say('The party is back to full hit points.'); break;
     case 'say': say(op.text.slice(0, 500)); break;
+    case 'map': {
+      const r = actMap(e, op.map, w.people);
+      const { map: _, ...rest } = e;
+      e = r.map ? { ...rest, map: r.map } : rest;
+      if (r.said) say(r.said);
+      const x = r.sheet;
+      if (x) chars.push({ id: x.id, f: (ch) => {
+        const next = x.stand && ch.play.conditions.includes('Prone') ? K.toggleCondition(ch, 'Prone') : ch;
+        const turn = next.play.turn;
+        return x.spend ? K.spendTurn(next, x.spend) : x.unspend && turn ? { ...next, play: { ...next.play, turn: { ...turn, [x.unspend]: false } } } : next;
+      } });
+      if (op.map.m === 'stand') put(op.map.id, (c) => ({ ...c, tags: c.tags.filter((t) => t.text !== 'Prone') }));
+      break;
+    }
+  }
+  if (e.map && e !== was) {
+    let map = tidy(e.map, e.combatants);
+    // while a map is being prepared, nobody is looking yet
+    if (e.running && !map.off) map = remember({ combatants: e.combatants, map }, w.people);
+    if (map !== e.map) e = { ...e, map };
   }
   return { e, chars, notes };
 }
+
+/** Whoever's turn it is can't end it in someone else's space. */
+export function stuck(e: Encounter, people: Record<string, Person>): string | undefined {
+  const c = e.combatants.find((x) => x.id === e.active);
+  const t = c && e.map && !e.map.off ? e.map.tokens[c.id] : undefined;
+  if (!c || !t || !t.path?.length) return undefined;
+  const other = sharing({ id: c.id, x: t.x, y: t.y, size: sizeOf(c, t), foe: false }, bodies({ combatants: e.combatants, map: e.map! }, people));
+  return other && 'You can’t stop in someone else’s space. Take a step or undo one.';
+}
+/** Who really goes after this turn, seen or not. */
+export function upNext(e: Encounter, people: Record<string, Person>, s: TableSettings): Combatant | undefined {
+  const at = e.combatants.findIndex((c) => c.id === e.active);
+  if (!e.running || at < 0) return undefined;
+  return [...e.combatants.slice(at + 1), ...e.combatants.slice(0, at)].find((c) => c.initiative !== null && !(s.skipDown && !c.character && isDown(c, people[c.character ?? ''])));
+}
+export { NoMove };
 
 export function howHard(e: Encounter, people: Record<string, Person>): Difficulty {
   const levels = e.combatants.filter((c) => c.character && people[c.character]).map((c) => people[c.character!].level);
@@ -403,8 +443,11 @@ export interface PlayerView {
   waiting: number;
 }
 /** Built from scratch, field by field: nothing the DM keeps secret can slip through. */
-export function playerView(e: Encounter, people: Record<string, Person>, s: TableSettings, me?: string, suggestions: Suggestion[] = []): PlayerView {
-  const show = (c: Combatant) => !c.hidden && (e.running || s.early || !!c.character);
+export function playerView(e: Encounter, people: Record<string, Person>, s: TableSettings, me?: string, suggestions: Suggestion[] = [], sees?: (c: Combatant) => boolean): PlayerView {
+  const own = (c: Combatant) => !!me && !!c.character && people[c.character]?.owner === me;
+  const show = (c: Combatant) => own(c) || (!c.hidden && (e.running || s.early || !!c.character) && (!sees || sees(c)));
+  // someone who has left the group no longer tells you exactly how they are
+  const allied = (c: Combatant) => !e.map || !e.running || !me || own(c) || e.combatants.some((x) => own(x) && !!teamOf(e.map!, x) && teamOf(e.map!, x) === teamOf(e.map!, c));
   const seen = e.combatants.filter(show);
   let active = e.active;
   let between = false;
@@ -422,7 +465,7 @@ export function playerView(e: Encounter, people: Record<string, Person>, s: Tabl
       const p = c.character ? people[c.character] : undefined;
       const [hp, max, temp] = p ? [p.hp, p.max, p.temp] : [c.hp, c.max, c.temp];
       const mine = !!p && p.owner === me;
-      const how = p ? (mine ? 'exact' : s.playerHp) : s.monsterHp;
+      const how = p ? (mine ? 'exact' : s.playerHp === 'exact' && !allied(c) ? 'words' : s.playerHp) : s.monsterHp;
       return {
         id: c.id, name: nameOf(c, people), initiative: c.initiative, foe: c.side === 'foe', active: c.id === active, ...(c.character ? { character: c.character } : {}), ...(mine ? { mine } : {}),
         ...(how === 'exact' ? { hp: `${hp}${temp ? `+${temp}` : ''}/${max}`, health: healthOf(hp, max) } : how === 'taken' ? { hp: hp >= max ? '0' : `−${max - hp}` } : how === 'words' ? { health: healthOf(hp, max) } : {}),

@@ -9,7 +9,7 @@ import { Confirm, Dialog, Edition_, errorText, Field, go, hue, Icon, Note, Segme
 
 const COLORS = ['#8c4a3b', '#3f6b57', '#4a5d8c', '#7a5a1f', '#6d4680', '#2f6d7c', '#8a3f5e', '#55612f'];
 
-export function Gate({ state, reload }: { state: AppState; reload: () => Promise<void> }) {
+export function Gate({ state, reload, joining }: { state: AppState; reload: () => Promise<void>; joining?: boolean }) {
   const first = !state.profiles.length;
   const [adding, setAdding] = useState(first);
   const [who, setWho] = useState<Profile | null>(null);
@@ -27,7 +27,7 @@ export function Gate({ state, reload }: { state: AppState; reload: () => Promise
       <Field label="PIN (optional)" hint="4 to 12 digits. Keeps other players out of your characters."><input type="password" inputMode="numeric" autoComplete="new-password" value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Field>
       {error && <Note bad>{error}</Note>}<div class="row"><button class="primary" disabled={busy}>Start</button>{!first && <button type="button" onClick={() => { setAdding(false); setError(''); }}>Back</button>}</div></form>
       : who ? <form class="stack" onSubmit={(e) => { e.preventDefault(); void run(() => api('POST', 'login', { id: who.id, pin })); }}><Field label={`${who.name}’s PIN`}><input type="password" inputMode="numeric" autoFocus autoComplete="current-password" value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Field>{error && <Note bad>{error}</Note>}<div class="row"><button class="primary" disabled={busy}>Open</button><button type="button" onClick={() => setWho(null)}>Back</button></div></form>
-        : <><p>Who’s playing?</p><div class="people">{state.profiles.map((p) => <button key={p.id} class="person" disabled={busy} onClick={() => enter(p)}><span class="sigil" style={{ '--c': p.color } as any} aria-hidden="true">{p.name[0].toUpperCase()}</span><b>{p.name}</b><small>{p.role === 'dm' ? 'DM' : 'Player'}{p.hasPin && ' · PIN'}</small></button>)}</div>{error && <Note bad>{error}</Note>}<button class="quiet" onClick={() => { setAdding(true); setPin(''); }}><Icon n="plus" />Add a profile</button></>}
+        : <><p>{joining ? 'You’re joining the game. Who are you?' : 'Who’s playing?'}</p><div class="people">{state.profiles.map((p) => <button key={p.id} class="person" disabled={busy} onClick={() => enter(p)}><span class="sigil" style={{ '--c': p.color } as any} aria-hidden="true">{p.name[0].toUpperCase()}</span><b>{p.name}</b><small>{p.role === 'dm' ? 'DM' : 'Player'}{p.hasPin && ' · PIN'}</small></button>)}</div>{error && <Note bad>{error}</Note>}<button class="quiet" onClick={() => { setAdding(true); setPin(''); }}><Icon n="plus" />{joining ? 'I’m new here' : 'Add a profile'}</button></>}
   </main>;
 }
 

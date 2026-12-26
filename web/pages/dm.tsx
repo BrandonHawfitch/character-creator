@@ -9,16 +9,17 @@ import { api } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, Note, rollD20, Segmented, useApp, useTitle } from '../ui.tsx';
+import { Invite } from './dmmap.tsx';
 import { FightPage, HpBar, More } from './fight.tsx';
 
 interface Row { id: string; name: string; folder?: string; edition: Edition; updated: string; running: boolean; round: number; shown: boolean; hard: string; who: string[] }
 
 export function DmPage({ path }: { path: string[] }) {
   const { me } = useApp();
-  const [tab, id] = path;
+  const [tab, id, view] = path;
   useTitle('DM screen');
   if (me.role !== 'dm') return <div class="stack"><h1>DM screen</h1><Note>Only a DM can run encounters. To follow the fight, open the <a href="#/table">table</a>.</Note></div>;
-  if (tab === 'fight' && id) return <FightPage key={id} id={id} />;
+  if (tab === 'fight' && id) return <FightPage key={id} id={id} view={view} />;
   const now = tab === 'party' || tab === 'settings' ? tab : 'encounters';
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM screen</h1><a class="btn" href="#/table"><Icon n="eye" />What players see</a></div>
     <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['party', 'Party', '/party'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
@@ -104,6 +105,7 @@ const HP_WAYS = [['words', 'In words: healthy, hurt, bloodied, down'], ['taken',
 function Settings_() {
   const { say } = useApp();
   const [v, set] = useState<{ settings: TableSettings; token: string } | null>(null);
+  const [invite, setInvite] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { api('GET', 'table/settings').then(set, (e) => setError(errorText(e))); }, []);
   if (!v) return error ? <Note bad>{error}</Note> : <p>Loading…</p>;
@@ -113,7 +115,8 @@ function Settings_() {
   const url = v.token ? `${location.origin}/#/screen/${v.token}` : '';
   const tick = (k: keyof TableSettings, label: string, hint?: string) => <label class="check set_" key={k}><input type="checkbox" checked={!!s[k]} onChange={() => void put({ [k]: !s[k] })} /><span>{label}{hint && <small class="block">{hint}</small>}</span></label>;
   const sel = <K extends keyof TableSettings>(k: K, label: string, options: readonly (readonly [string, string])[]) => <Field label={label}><select value={String(s[k])} onChange={(e) => void put({ [k]: e.currentTarget.value } as Partial<TableSettings>)}>{options.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Field>;
-  return <div class="setgrid"><section class="panel stack tight"><h2>A screen for the whole table</h2><p>Open this link on a TV or tablet that everyone can see. It shows only what players may know, and needs no profile. Anyone on your network who has the link can open it.</p>
+  return <div class="setgrid"><section class="panel stack tight"><h2>Invite players</h2><p>Players scan a QR code to join with their character and see the turn order and map.</p><div><button class="primary" onClick={() => setInvite(true)}><Icon n="qr" />Show the QR code</button></div>{invite && <Invite onClose={() => setInvite(false)} />}</section>
+    <section class="panel stack tight"><h2>A screen for the whole table</h2><p>Open this link on a TV or tablet that everyone can see. It shows only what players may know, and needs no profile. Anyone on your network who has the link can open it.</p>
     {url ? <><input readOnly class="mono" value={url} aria-label="Link to the table screen" onFocus={(e) => e.currentTarget.select()} /><div class="row"><a class="btn primary" href={url} target="_blank" rel="noreferrer">Open it here</a><button onClick={() => void link({ renew: true })}>Make a new link</button><button onClick={() => void link({ off: true })}>Turn off</button></div></> : <div><button class="primary" onClick={() => void link({})}>Make a link</button></div>}</section>
     <section class="panel stack tight"><h2>What players see</h2>{sel('monsterHp', 'Health of monsters', HP_WAYS)}{sel('playerHp', 'Health of each other’s characters', HP_WAYS)}{tick('early', 'Monsters before the fight starts')}{tick('round', 'The round')}{tick('timer', 'How long this turn has taken')}{tick('reactions', 'Whose reaction is used')}{tick('colors', 'Colors')}{tick('pictures', 'Pictures')}{tick('activeFirst', 'Start the list with whoever’s turn it is')}</section>
     <section class="panel stack tight"><h2>Players may</h2>{tick('suggest', 'Suggest damage, healing and conditions', 'You accept, halve or reject each one.')}<p class="soft">They can always set their own initiative and end their own turn.</p></section>

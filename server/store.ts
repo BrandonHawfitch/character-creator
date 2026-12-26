@@ -95,8 +95,20 @@ export class Store {
     });
   }
   /** Call inside lock(`f/${id}`). */
-  async putEncounter(e: Encounter): Promise<Encounter> { const next = checkEncounter({ ...e, rev: e.rev + 1, updated: new Date().toISOString() }); await writeJson(this.file('encounters', e.id), next, false); this.encounters.set(e.id, next); return next; }
-  async dropEncounter(id: string) { await this.trash('encounters', id); this.encounters.delete(id); }
+  async putEncounter(e: Encounter, soon = false): Promise<Encounter> {
+    const next = checkEncounter({ ...e, rev: e.rev + 1, updated: new Date().toISOString() });
+    if (!soon) { await this.writeEncounter(next); this.encounters.set(e.id, next); return next; }
+    // steps on the map come quickly, and a memory card is slow: these are written together a moment later
+    this.encounters.set(e.id, next);
+    if (!this.late.has(e.id)) this.late.set(e.id, setTimeout(() => { void this.writeLate(e.id).catch((x) => console.error(x)); }, 1000));
+    return next;
+  }
+  private late = new Map<string, ReturnType<typeof setTimeout>>();
+  private writeEncounter(e: Encounter) { clearTimeout(this.late.get(e.id)); this.late.delete(e.id); return this.lock(`w/${e.id}`, () => writeJson(this.file('encounters', e.id), e, false)); }
+  private async writeLate(id: string) { const e = this.encounters.get(id); if (e) await this.writeEncounter(e); else this.late.delete(id); }
+  /** Before stopping: whatever is still waiting to be written. */
+  async flush() { await Promise.all([...this.late.keys()].map((id) => this.writeLate(id))); }
+  async dropEncounter(id: string) { clearTimeout(this.late.get(id)); this.late.delete(id); await this.lock(`w/${id}`, async () => undefined); await this.trash('encounters', id); this.encounters.delete(id); }
   deleteCharacter(id: string) { return this.lock(`c/${id}`, async () => { if (!this.characters.has(id)) throw new HttpError(404, 'That character no longer exists.'); await this.trash('characters', id); this.characters.delete(id); }); }
 
   savePack(id: string, change: (have: Pack | undefined) => Pack | null) {

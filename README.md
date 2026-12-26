@@ -76,6 +76,21 @@ Monsters are library entries, so you can create, copy, edit and import them in t
 
 Players' suggestions and the undo history are lost when the server restarts. Fights aren't.
 
+### The battle map
+
+Open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares.
+
+- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, and Shift-drag to measure. You also set when players may move, give movement back, and give someone a torch.
+- **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
+- **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. You see the map through their eyes while you paint.
+- **Alliances:** people in the same group see everything each other sees. On their own, they see only for themselves. What they saw before stays on their map, dimmed.
+
+Players open the **Map** tab once the fight starts. Dragging and pinching only moves the view; the arrow pad moves the character, on their own turn and within their speed. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the shared screen shows only what every character can see.
+
+**Invite players** with the QR code under **Invite**. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
+
+Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
+
 ## Adding content
 
 Only DM profiles can do this. Everything is in the **DM workshop**:

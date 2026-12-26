@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlayerView } from '../shared/encounter.ts';
 import { api } from './api.ts';
 
-export type News = 'hello' | 'table' | 'fight' | 'party' | 'character';
+export type News = 'hello' | 'table' | 'fight' | 'party' | 'character' | 'map';
 type Hear = (what: News, data: { id?: string; rev?: number }) => void;
 const ears = new Set<Hear>();
 let source: EventSource | null = null;
@@ -12,7 +12,7 @@ let always = false;
 const open = () => {
   source?.close();
   source = new EventSource(from);
-  for (const n of ['hello', 'table', 'fight', 'party', 'character'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); ears.forEach((f) => f(n, d)); });
+  for (const n of ['hello', 'table', 'fight', 'party', 'character', 'map'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); ears.forEach((f) => f(n, d)); });
 };
 /** keep: stay connected while hidden, for a screen that nobody touches. */
 let turn = 0;
@@ -35,7 +35,7 @@ export function useFresh<T>(load: () => Promise<T>, concerns: (what: News, data:
   useNews((what, data) => { if (what === 'hello' || concerns(what, data)) { clearTimeout(timer.current); timer.current = setTimeout(again, 40); } });
   return { v, error, set: (x) => { n.current++; setV(x); }, again };
 }
-export type SeenTable = (PlayerView & { now: number }) | null;
+export type SeenTable = (PlayerView & { now: number; map: boolean; next: boolean }) | null;
 export const useTable = () => useFresh<SeenTable>(() => api('GET', 'table'), (w) => w === 'table');
 /** Seconds since a moment on the server's clock. */
 export function useSeconds(since: number | undefined, serverNow: number | undefined) {

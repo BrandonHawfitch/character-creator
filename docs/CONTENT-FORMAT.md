@@ -133,4 +133,15 @@ A character file stores decisions, manual overrides and what changed at the tabl
 
 ## Encounter
 
-One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It has `name`, `folder`, `edition`, `round`, `active` (whose turn it is) and `combatants`. A monster keeps its own copy of its stat block in `block`, with its `hp`, `max`, `temp`, `tags` and `used`. A character is only a reference (`character`), because its hit points and conditions live in the character's own file. `data/table.json` holds the table settings and the link for the shared screen.
+One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It has `name`, `folder`, `edition`, `round`, `active` (whose turn it is) and `combatants`. A monster keeps its own copy of its stat block in `block`, with its `hp`, `max`, `temp`, `tags` and `used`. A character is only a reference (`character`), because its hit points and conditions live in the character's own file. `data/table.json` holds the table settings, the link for the shared screen, and the code and address for joining.
+
+An encounter with a battle map has `map`:
+
+- `cols`, `rows`, and `ground`, one letter per square, row by row: `.` floor, `g` grass, `d` difficult, `w` water, `x` hazard, `#` solid.
+- `walls`: grid lines by name. `"4,2,v"` is the left side of square 4,2 and `"4,2,h"` its top, counted from 0 at the top left. Values: `wall`, `window`, `secret`, `door`, `open`, `locked`.
+- `light` (`bright`, `dim`, `dark`) and `lamps`, with `bright` and `dim` in feet.
+- `tokens`: where each combatant stands, by combatant id.
+- `teams`: which group each combatant shares sight with. Characters not listed are in `party`; an empty text means on their own.
+- `brush`: the DM's fog for `all`, `t:<group>` or `c:<combatant id>`, one sign per square: `+` shown, `-` hidden, `.` automatic.
+- `seen`: squares each combatant has explored, four to a character.
+- `image`: the picture's id in `data/maps/`, and how the grid lies on it.

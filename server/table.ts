@@ -1,23 +1,29 @@
 /** The DM's table: fights, the party, what players see, and telling every open screen when something changed. */
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import * as K from '../shared/combat.ts';
-import { act, checksOf, howHard, newEncounter, personOf, playerView, SETTINGS, type CharChange, type Encounter, type Op, type Person, type Suggestion, type TableSettings, type World } from '../shared/encounter.ts';
+import { act, checksOf, howHard, newEncounter, NoMove, personOf, playerView, SETTINGS, stuck, upNext, type CharChange, type Combatant, type Encounter, type Op, type Person, type Suggestion, type TableSettings, type World } from '../shared/encounter.ts';
 import { compute } from '../shared/engine.ts';
+import { PLAYER_OPS, sights, spots, viewMap, type MapView, type Sight } from '../shared/map.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
 import { HttpError } from './http.ts';
+import type { Pictures } from './pictures.ts';
 import { newId, writeJson, type Store } from './store.ts';
 
-interface Saved { settings: TableSettings; /** the fight players see */ shown: string | null; token: string; /** characters who aren't at the table */ away: string[] }
-interface Step { was: Encounter; chars: { before: Character; after: Character }[]; what: string }
+interface Saved { settings: TableSettings; /** the fight players see */ shown: string | null; token: string; /** characters who aren't at the table */ away: string[]; /** the code in the QR for joining, and the address players use */ join: string; address: string }
+interface Step { was: Encounter; chars: { before: Character; after: Character }[]; what: string; /** steps on the map by the same person in the same turn are taken back together */ walk?: string }
 interface Listener { res: ServerResponse; me: Profile | null }
 
 const d = (sides: number) => randomInt(1, sides + 1);
 const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', start: 'starting the fight', end: 'ending the fight', initiative: 'initiative', 'roll-initiative': 'initiative' };
+const MAP_NAMES: Record<string, string> = { new: 'new map', size: 'map size', drop: 'removing the map', set: 'map settings', walls: 'walls', ground: 'ground', lamps: 'lights', place: 'moving on the map', lift: 'taking off the map', team: 'alliances', brush: 'fog', forget: 'fog', step: 'movement', back: 'movement', dash: 'dash', door: 'door' };
+/** Short enough to type, without letters that look alike. */
+const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
+const picOf = (image: string) => createHash('sha256').update(image).digest('base64url').slice(0, 24);
 
 export class Table {
   private saved: Saved;
@@ -27,14 +33,18 @@ export class Table {
   private people = new Map<string, { rev: number; tag: string; p: Person }>();
   private store: Store;
   private file: string;
+  private pictures: Pictures;
+  /** portraits by fingerprint, so a map can name one without carrying it along every time */
+  private pics = new Map<string, string>();
 
-  constructor(store: Store, dir: string) {
+  constructor(store: Store, dir: string, pictures: Pictures) {
+    this.pictures = pictures;
     this.store = store;
     this.file = path.join(dir, 'table.json');
     let have: Partial<Saved> = {};
     try { have = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') store.problems.push('table.json couldn’t be read, so the table’s settings are back to normal.'); }
     const s = settingsSchema.safeParse({ ...SETTINGS, ...have.settings });
-    this.saved = { settings: s.success ? s.data : SETTINGS, shown: typeof have.shown === 'string' ? have.shown : null, token: typeof have.token === 'string' ? have.token : '', away: Array.isArray(have.away) ? have.away.filter((x) => typeof x === 'string') : [] };
+    this.saved = { settings: s.success ? s.data : SETTINGS, shown: typeof have.shown === 'string' ? have.shown : null, token: typeof have.token === 'string' ? have.token : '', away: Array.isArray(have.away) ? have.away.filter((x) => typeof x === 'string') : [], join: typeof have.join === 'string' ? have.join : '', address: typeof have.address === 'string' ? have.address : '' };
     store.onCharacter = (c) => { this.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' || l.me?.id === c.ownerId); if (this.shown()?.combatants.some((x) => x.character === c.id)) this.tell('table'); };
   }
   private save() { return this.store.lock('table', () => writeJson(this.file, this.saved)); }
@@ -70,7 +80,58 @@ export class Table {
   private cast(e: Encounter) { return this.world(e.combatants.flatMap((c) => c.character ?? [])).people; }
   private changePerson(id: string, f: CharChange) { return this.store.changeCharacter(id, (c) => f(c, compute(c, this.store.content(c.edition).content))); }
 
-  view(me?: Profile) { const e = this.shown(); return e ? { ...playerView(e, this.cast(e), this.saved.settings, me?.id, this.suggestions.get(e.id)), now: Date.now() } : null; }
+  view(me?: Profile) { const e = this.shown(); if (!e) return null; const people = this.cast(e); return { ...playerView(e, people, this.saved.settings, me?.id, this.suggestions.get(e.id), this.sees(e, people, me)?.sees), map: !!e.map && e.running && !e.map.off, next: this.next(e, people, me), now: Date.now() }; }
+  /** Told only to the one who is next, so a hidden enemy in between gives itself away to nobody else. */
+  private next(e: Encounter, people: Record<string, Person>, me?: Profile) { const c = upNext(e, people, this.saved.settings); return !!me && !!c?.character && people[c.character]?.owner === me.id && people[e.combatants.find((x) => x.id === e.active)?.character ?? '']?.owner !== me.id; }
+
+  // ---- the map
+  private mine(e: Encounter, people: Record<string, Person>, me?: Profile) { return me ? e.combatants.filter((c) => c.character && people[c.character]?.owner === me.id) : []; }
+  /** What this person can make out on the map, and who. Without characters here, that is what the whole party knows. */
+  private sees(e: Encounter, people: Record<string, Person>, me?: Profile): { sight: Sight; sees?: (c: Combatant) => boolean } | undefined {
+    if (!e.map || e.map.off || !e.running) return undefined;
+    const s = { combatants: e.combatants, map: e.map };
+    const mine = this.mine(e, people, me).map((c) => c.id);
+    const on = sights(s, people);
+    const sight = mine.length ? on.any(mine) : on.all();
+    return { sight, ...(e.map.order ? { sees: (c) => mine.includes(c.id) || (!!c.character && !e.map!.tokens[c.id]) || spots(s, people, sight, c) } : {}) };
+  }
+  /** The map as this person may see it; null while there is none to show. */
+  map(me?: Profile): { map: MapView | null; running: boolean; here: string[]; edition?: string; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; suggest: boolean } {
+    const e = this.shown();
+    if (!e) return { map: null, running: false, here: [], fight: false, has: false, suggest: false };
+    const people = this.cast(e);
+    const mine = this.mine(e, people, me);
+    const base = { running: e.running, fight: true, has: !!e.map && !e.map.off, edition: e.edition, here: mine.map((c) => c.character!) };
+    const s = this.sees(e, people, me);
+    if (!s || !e.map) return { ...base, map: null, suggest: false };
+    const v = playerView(e, people, this.saved.settings, me?.id, [], s.sees);
+    const seen = new Map(v.combatants.map((c) => [c.id, c]));
+    const now = v.between ? undefined : v.combatants.find((c) => c.active);
+    const team = mine.length ? new Set(mine.map((c) => e.map!.teams[c.id] ?? 'party').filter(Boolean)) : undefined;
+    const view = viewMap({ ...e, map: e.map }, people, s.sight, (c) => {
+      const x = seen.get(c.id) ?? playerView({ ...e, combatants: [c] }, people, this.saved.settings, me?.id).combatants[0];
+      if (!x) return undefined;
+      const pic = x.image && picOf(x.image);
+      if (pic) this.pics.set(pic, x.image!);
+      return { id: x.id, name: x.name, foe: x.foe, tags: x.tags.map((t) => t.text), ...(x.mine ? { mine: true } : {}), ...(!x.mine && team?.has(e.map!.teams[c.id] ?? (c.character ? 'party' : '')) ? { mate: true } : {}), ...(!v.between && e.active === c.id ? { active: true } : {}), ...(x.health ? { health: x.health } : {}), ...(x.health === 'down' ? { down: true } : {}), ...(x.hp ? { hp: x.hp } : {}), ...(x.ac !== undefined ? { ac: x.ac } : {}), ...(x.color ? { color: x.color } : {}), ...(pic ? { pic } : {}) };
+    }, mine.map((c) => c.id));
+    return { ...base, map: view, suggest: v.suggest, ...(v.round !== undefined ? { round: v.round } : {}), ...(now ? { active: { name: now.name, mine: !!now.mine } } : {}), next: this.next(e, people, me) };
+  }
+  picture(id: string): string { const p = this.pics.get(id); if (!p) throw new HttpError(404, 'That picture is no longer here.'); return p; }
+  /** Squares of the map's picture, but only those this person has seen. */
+  async squares(b: any, me?: Profile): Promise<Buffer> {
+    const v = this.map(me).map;
+    if (!v?.image || b.image !== v.image || !Array.isArray(b.want)) throw new HttpError(404, 'There is no picture to show.');
+    return this.pictures.squares(v.image, b.want.filter((i: unknown) => typeof i === 'number' && v.squares[i] > '0').slice(0, 6400));
+  }
+  /** Who can be seen by whom, to notice when a step changes someone's turn order. */
+  private inView(e: Encounter) {
+    if (!e.map || e.map.off || !e.running) return '';
+    const people = this.cast(e);
+    const s = { combatants: e.combatants, map: e.map };
+    const on = sights(s, people);
+    return e.combatants.filter((c) => c.character).map((c) => { const x = on.of(c.id); return e.combatants.filter((o) => spots(s, people, x, o)).map((o) => o.id).join(); }).join('|');
+  }
   private full(id: string, notes: string[] = []) {
     const e = this.fight(id);
     const people = this.cast(e);
@@ -84,15 +145,19 @@ export class Table {
       const was = this.fight(id);
       guard?.(was);
       const w = this.world([...was.combatants.flatMap((c) => c.character ?? []), ...(op.do === 'add-characters' ? op.ids : []), ...(op.do === 'add-from' ? op.combatants.flatMap((c) => c.character ?? []) : [])]);
-      const out = act({ ...was, checks: checksOf(was, w.people) }, op, w);
+      let out: ReturnType<typeof act>;
+      try { out = act({ ...was, checks: checksOf(was, w.people) }, op, w); } catch (x) { if (x instanceof NoMove) throw new HttpError(409, x.message); throw x; }
       if (out.e.combatants.length > 300) throw new HttpError(400, 'An encounter can hold 300 combatants.');
-      const next = await this.store.putEncounter(out.e);
+      const onMap = op.do === 'map';
+      const next = await this.store.putEncounter(out.e, onMap && (op.map.m === 'step' || op.map.m === 'back'));
       const chars: Step['chars'] = [];
       for (const x of out.chars) { const r = await this.changePerson(x.id, x.f); if (r) chars.push(r); }
-      if (op.do !== 'about' && op.do !== 'say') this.past.set(id, [...(this.past.get(id) ?? []), { was, chars, what: NAMES[op.do] ?? 'last change' }].slice(-40));
+      const walk = onMap && (op.map.m === 'step' || op.map.m === 'back') ? `${op.map.id} ${was.round} ${was.active}` : undefined;
+      const past = this.past.get(id) ?? [];
+      if (op.do !== 'about' && op.do !== 'say' && !(walk && past.at(-1)?.walk === walk)) this.past.set(id, [...past, { was, chars, what: (onMap ? MAP_NAMES[op.map.m] : NAMES[op.do]) ?? 'last change', ...(walk ? { walk } : {}) }].slice(-40));
       if (op.do === 'start' && next.running && this.saved.shown !== id) { this.saved.shown = id; await this.save(); }
       if (!next.running) this.suggestions.delete(id);
-      this.changed(next);
+      if (onMap) { this.tell('map', { id }, (l) => l.me?.role === 'dm' || this.saved.shown === id); if (this.saved.shown === id && this.inView(was) !== this.inView(next)) this.tell('table'); if (out.e.log !== was.log) this.tell('fight', { id }, (l) => l.me?.role === 'dm'); } else this.changed(next);
       return out.notes;
     });
   }
@@ -115,13 +180,26 @@ export class Table {
     const dm = me.role === 'dm';
     if (a === 'table' && !id && m === 'GET') return this.view(me);
     if (a === 'table' && !id && m === 'POST') return this.player(me, b);
+    if (a === 'table' && id === 'map' && m === 'GET') return this.map(me);
+    if (a === 'table' && id === 'pic' && m === 'GET') return { image: this.picture(sub ?? '') };
     if (!dm) throw new HttpError(403, 'Only a DM can do that.');
 
     if (a === 'table' && id === 'settings') {
-      if (m === 'GET') return { settings: this.saved.settings, token: this.saved.token, shown: this.saved.shown };
+      if (m === 'GET') return { settings: this.saved.settings, token: this.saved.token, shown: this.saved.shown, join: this.saved.join, address: this.saved.address, suggested: process.env.PUBLIC_URL ?? '' };
       if (m === 'PUT') { const r = settingsSchema.safeParse({ ...this.saved.settings, ...b }); if (!r.success) throw new HttpError(400, 'Unknown setting.'); this.saved.settings = r.data; await this.save(); this.tell('table'); return { settings: r.data }; }
     }
     if (a === 'table' && id === 'link' && m === 'POST') { if (b.off || b.renew || !this.saved.token) this.saved.token = b.off ? '' : newId() + newId(); await this.save(); if (b.off || b.renew) for (const l of this.listeners) if (!l.me) l.res.end(); return { token: this.saved.token }; }
+    if (a === 'table' && id === 'invite' && m === 'POST') {
+      if (b.address !== undefined) {
+        const t = String(b.address).trim();
+        let u: URL | undefined;
+        try { u = t ? new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`) : undefined; } catch { throw new HttpError(400, 'Write an address like http://192.168.0.10:4008.'); }
+        this.saved.address = u?.origin ?? '';
+      }
+      if (b.off) this.saved.join = ''; else if (b.renew || !this.saved.join) this.saved.join = newCode();
+      await this.save();
+      return { join: this.saved.join, address: this.saved.address };
+    }
     if (a === 'table' && id === 'show' && m === 'POST') { if (b.id) this.fight(String(b.id)); this.saved.shown = b.id ? String(b.id) : null; await this.save(); this.tell('table'); this.tell('fight', {}, (l) => l.me?.role === 'dm'); return { shown: this.saved.shown }; }
 
     if (a === 'party') {
@@ -139,6 +217,7 @@ export class Table {
         let e = from ? { ...from, id: nid, rev: 0, created: at, name: (b.copy ? `${from.name} (copy)` : from.name).slice(0, 200) } : newEncounter(nid, String(b.name ?? '').trim().slice(0, 200) || 'New encounter', b.edition);
         // a copy starts fresh. Resetting must not touch the characters, who may be in the middle of the original
         if (from) e = act({ ...e, running: false, active: null, turnAt: undefined, checks: [], combatants: b.encounter ? e.combatants.filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition) : e.combatants }, { do: 'reset' }, this.world([])).e;
+        if (e.map?.image && !this.pictures.has(e.map.image.id, 'squares')) e = { ...e, map: { ...e.map, image: undefined } };
         if (b.folder) e = { ...e, folder: String(b.folder).slice(0, 200) };
         await this.store.lock(`f/${nid}`, () => this.store.putEncounter(e));
         this.tell('fight', { id: nid }, (l) => l.me?.role === 'dm');
@@ -146,6 +225,7 @@ export class Table {
       }
       this.fight(id);
       if (!sub && m === 'GET') return this.full(id);
+      if (sub === 'map' && m === 'GET') { const e = this.fight(id); return { map: e.map ?? null, undo: this.past.get(id)?.at(-1)?.what ?? null }; }
       if (!sub && m === 'DELETE') {
         if (this.fight(id).running) await this.run(id, { do: 'end' });
         await this.store.lock(`f/${id}`, () => this.store.dropEncounter(id));
@@ -154,7 +234,7 @@ export class Table {
         this.tell('fight', { id }, (l) => l.me?.role === 'dm');
         return { ok: true };
       }
-      if (sub === 'do' && m === 'POST') return this.full(id, await this.run(id, checkOp(b)));
+      if (sub === 'do' && m === 'POST') { const op = checkOp(b); const notes = await this.run(id, op); return op.do === 'map' ? { map: this.fight(id).map ?? null, undo: this.past.get(id)?.at(-1)?.what ?? null, notes } : this.full(id, notes); }
       if (sub === 'undo' && m === 'POST') return this.full(id, await this.undo(id));
       if (sub === 'suggestions' && m === 'POST') {
         const s = this.suggestions.get(id)?.find((x) => x.id === subId);
@@ -173,12 +253,36 @@ export class Table {
   /** What a player may do from their own device. */
   private async player(me: Profile, b: any): Promise<unknown> {
     const e = this.shown();
+    if (b.do === 'join') {
+      if (!this.saved.join || String(b.code ?? '').toUpperCase() !== this.saved.join) throw new HttpError(403, 'This invitation no longer works. Scan the DM’s current QR code.');
+      if (!e) throw new HttpError(409, 'The DM hasn’t opened a game yet. This page will show it when they do.');
+      const c = this.store.characters.get(String(b.character));
+      if (!c || c.ownerId !== me.id) throw new HttpError(403, 'That isn’t your character.');
+      if (!c.build.done) throw new HttpError(400, `Finish making ${c.name || 'that character'} first.`);
+      if (c.edition !== e.edition) throw new HttpError(400, `This game uses the ${e.edition} rules, and ${c.name} is a ${c.edition} character.`);
+      if (!e.combatants.some((x) => x.character === c.id)) await this.run(e.id, { do: 'add-characters', ids: [c.id] });
+      return this.map(me);
+    }
     if (!e) throw new HttpError(400, 'There is no fight at the table right now.');
+    if (b.do === 'map') {
+      const op = checkOp({ do: 'map', map: b.map });
+      if (op.do !== 'map' || !(PLAYER_OPS as readonly string[]).includes(op.map.m) || !('id' in op.map) || !op.map.id) throw new HttpError(403, 'Only the DM can do that.');
+      const id = op.map.id;
+      if (op.map.m === 'door' && op.map.to === 'locked') throw new HttpError(403, 'Only the DM can lock a door.');
+      const c = e.combatants.find((x) => x.id === id);
+      if (!c?.character || this.store.characters.get(c.character)?.ownerId !== me.id) throw new HttpError(403, 'That isn’t your character.');
+      await this.run(e.id, op, (now) => {
+        if (!now.map || now.map.off || !now.running) throw new HttpError(409, 'The map isn’t open right now.');
+        if (now.map.moves === 'locked') throw new HttpError(409, 'The DM has paused movement.');
+        if (now.map.moves === 'turns' && now.active !== id) throw new HttpError(409, 'It isn’t your turn.');
+      });
+      return this.map(me);
+    }
     const target = e.combatants.find((c) => c.id === b.id);
     const own = (x = target) => { if (!x?.character || this.store.characters.get(x.character)?.ownerId !== me.id) throw new HttpError(403, 'That isn’t your character.'); return x; };
     if (b.do === 'initiative') { const c = own(); const n = Math.trunc(Number(b.value)); if (b.roll) await this.run(e.id, { do: 'roll-initiative', ids: [c.id] }); else { if (!Number.isFinite(n) || Math.abs(n) > 99) throw new HttpError(400, 'Enter a number.'); await this.run(e.id, { do: 'initiative', set: { [c.id]: n } }); } } else if (b.do === 'end-turn') {
       const c = own();
-      await this.run(e.id, { do: 'next' }, (now) => { if (!now.running || now.active !== c.id) throw new HttpError(409, 'It’s no longer your turn.'); });
+      await this.run(e.id, { do: 'next' }, (now) => { if (!now.running || now.active !== c.id) throw new HttpError(409, 'It’s no longer your turn.'); const no = stuck(now, this.cast(now)); if (no) throw new HttpError(409, no); });
     } else if (b.do === 'check') {
       const k = e.checks.find((x) => x.id === b.check);
       if (!k) throw new HttpError(409, 'That was already answered.');

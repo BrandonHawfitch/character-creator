@@ -1,12 +1,14 @@
 /** The fight as players may see it: on their own device, and on a screen for the whole table. */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CONDITIONS } from '../../shared/combat.ts';
 import type { Check, Health, Seen } from '../../shared/encounter.ts';
 import { api, ApiError } from '../api.ts';
 import { clock, connect, useFresh, useSeconds, useTable, type SeenTable } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import { errorText, Dialog, Field, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
+import { Board, type BoardApi } from '../board.tsx';
 import { StatsView } from './fight.tsx';
+import { MapButtons, sceneOf, useMap, useTiles, type MapAnswer } from './map.tsx';
 
 const HEALTH: Record<Health, string> = { healthy: 'Healthy', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' };
 type View = NonNullable<SeenTable>;
@@ -42,7 +44,7 @@ export function TablePage() {
   const turn = v.running && !v.between ? mine.find((c) => c.active) : undefined;
   const targets = v.combatants.filter((c) => on.includes(c.id));
   const suggest = async () => { if (await tell({ do: 'suggest', targets: targets.map((c) => c.id), kind, ...(kind === 'tag' ? { text: cond } : { amount: Number(n) }) })) { say('Sent to the DM.'); setOn([]); setN(''); setCond(''); } };
-  return <div class="stack tablepage"><div class="pagehead" style={{ marginBottom: 0 }}><h1>{v.running ? 'The fight' : v.name || 'Table'}</h1>{me.role === 'dm' && <a class="btn" href="#/dm">DM screen</a>}</div>
+  return <div class="stack tablepage"><div class="pagehead" style={{ marginBottom: 0 }}><h1>{v.running ? 'The fight' : v.name || 'Table'}</h1><div class="row">{v.map && <a class="btn" href="#/map"><Icon n="map" />Open the map</a>}{me.role === 'dm' && <a class="btn" href="#/dm">DM screen</a>}</div></div>
     <Checks list={v.checks} tell={tell} />
     {turn && <div class="panel yourturn"><h2>{mine.length > 1 ? `${turn.name}’s turn` : 'It’s your turn'}</h2><div class="row"><a class="btn" href={`#/c/${turn.character}/play`}>Open my sheet</a><button class="primary" onClick={() => tell({ do: 'end-turn', id: turn.id })}>End my turn</button></div></div>}
     {mine.filter((c) => c.initiative === null || !v.running).map((c) => <div class="panel row between" key={c.id}><b>{c.name}: {c.initiative === null ? 'no initiative yet' : `initiative ${c.initiative}`}</b><div class="row"><button onClick={() => tell({ do: 'initiative', id: c.id, roll: true })}><Icon n="d20" />Roll it for me</button><button onClick={() => setIni(c)}>Enter my roll</button></div></div>)}
@@ -69,10 +71,9 @@ export function AtTable({ id }: { id: string }) {
   const checks = v.checks.filter((k) => k.who === me.id);
   if (!v.running) return me.initiative === null ? <div class="panel row between attable"><b>The DM is setting up a fight</b><div class="row"><button class="primary" onClick={() => tell({ do: 'initiative', id: me.id, roll: true })}><Icon n="d20" />Roll initiative</button><a class="btn" href="#/table">Enter my roll</a></div></div> : null;
   const now = v.combatants.find((c) => c.active);
-  const i = v.combatants.findIndex((c) => c.active); const mine = v.combatants.indexOf(me);
-  const next = !me.active && i >= 0 && (mine - i + v.combatants.length) % v.combatants.length === 1;
+  const next = !me.active && v.next;
   const turn = me.active && !v.between;
-  return <><Checks list={checks} tell={tell} /><div class={`panel row between attable${turn ? ' yourturn' : ''}`} role="status"><b>{v.round !== undefined && `Round ${v.round}: `}{turn ? 'it’s your turn' : v.between || !now ? 'someone you can’t see is acting' : `${now.name} is acting${next ? ', and you’re next' : ''}`}</b><div class="row"><a class="btn" href="#/table">Turn order</a>{turn && <button class="primary" onClick={() => tell({ do: 'end-turn', id: me.id })}>End my turn</button>}</div></div></>;
+  return <><Checks list={checks} tell={tell} /><div class={`panel row between attable${turn ? ' yourturn' : ''}`} role="status"><b>{v.round !== undefined && `Round ${v.round}: `}{turn ? 'it’s your turn' : v.between || !now ? 'someone you can’t see is acting' : `${now.name} is acting${next ? ', and you’re next' : ''}`}</b><div class="row">{v.map ? <a class="btn" href="#/map"><Icon n="map" />Map</a> : <a class="btn" href="#/table">Turn order</a>}{turn && <button class="primary" onClick={() => tell({ do: 'end-turn', id: me.id })}>End my turn</button>}</div></div></>;
 }
 /** Whether the DM is running turns for this character, so the sheet doesn't offer its own. */
 export const useInFight = (id: string) => { const t = useTable(); return !!t.v?.running && t.v.combatants.some((c) => c.character === id); };
@@ -80,9 +81,20 @@ export const useInFight = (id: string) => { const t = useTable(); return !!t.v?.
 export function ScreenPage({ token }: { token: string }) {
   useEffect(() => connect(`/api/screen/${token}/live`, true), [token]);
   const t = useFresh<SeenTable>(() => api('GET', `screen/${token}`), (w) => w === 'table', token);
+  const m = useMap(`screen/${token}`);
   useTitle('Table');
   if (t.error instanceof ApiError && t.error.status === 404) return <main class="gate"><Note bad>{t.error.message}</Note></main>;
   if (!t.v) return <main class="gate"><h1>Loreforge</h1><p>{t.v === null ? 'Waiting for the next fight.' : t.error ? errorText(t.error) : 'Loading…'}</p></main>;
   const now = t.v.running && !t.v.between ? t.v.combatants.find((c) => c.active) : undefined;
+  if (t.v.map && m.v?.map) return <main class="screen withmap"><ScreenMap r={m.v} token={token} /><div><Order v={t.v} /></div></main>;
   return <main class="screen">{now?.image && <div class="portrait" key={now.id}><img src={now.image} alt="" /></div>}<div>{!t.v.running && <h1>{t.v.name}</h1>}<Order v={t.v} big />{t.v.stats && !t.v.running && <section class="panel stack tight"><StatsView s={t.v.stats} /></section>}</div></main>;
+}
+function ScreenMap({ r, token }: { r: MapAnswer; token: string }) {
+  const v = r.map!;
+  const board = useRef<BoardApi>(null);
+  const from = `screen/${token}`;
+  const { tiles, tick } = useTiles(v, from);
+  const scene = useMemo(() => sceneOf(v), [v]);
+  useEffect(() => { board.current?.fit(); }, [v.cols, v.rows]);
+  return <Board ref={board} scene={scene} tiles={tiles} tick={tick} faces={`${from}/pic`} label={`Battle map. In view: ${v.tokens.map((k) => k.name).join(', ') || 'nobody'}.`}><MapButtons board={board} /></Board>;
 }
