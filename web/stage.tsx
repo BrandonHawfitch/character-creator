@@ -106,7 +106,7 @@ function Confetti() {
 export function ShowingBar({ page }: { page?: string }) {
   const { me, say } = useApp();
   const v = useStage().v;
-  const on = me.role !== 'dm' && v && (v.scene || v.mode === 'party') ? v.scene?.id ?? 'party' : '';
+  const on = me.role !== 'dm' && v && (v.scene || v.mode === 'party' || v.mode === 'tourney') ? v.scene?.id ?? v.mode : '';
   const [shut, setShut] = useState('');
   const was = useRef<string>();
   useEffect(() => { if (!v) return; if (was.current !== undefined && was.current !== on && on && page === 'map') say('The DM put something on the table.'); was.current = on; if (!on) setShut(''); }, [on, !!v]);

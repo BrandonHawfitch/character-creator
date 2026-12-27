@@ -174,7 +174,7 @@ function Spend({ onNoSpells }: { onNoSpells: boolean }) {
   const p = c.play;
   const setSlot = (l: number, used: number) => update((x) => ({ ...x, play: { ...x.play, slotsUsed: { ...x.play.slotsUsed, [l]: used } } }));
   const res = sheet.resources.filter((r) => r.max < 99);
-  const back = (r: (typeof res)[number]) => (r.regain ? `Regains ${r.regain} at dawn` : r.reset === 'short' ? 'Short rest' : r.reset === 'long' ? `Long rest${r.shortRegain ? `, ${r.shortRegain} on a short rest` : ''}` : 'Doesn’t come back by itself');
+  const back = (r: (typeof res)[number]) => (r.regain ? `Regains ${r.regain} at dawn` : r.reset === 'short' ? 'Short rest' : r.reset === 'long' ? `Long rest${r.shortRegain ? `, ${r.shortRegain} on a short rest` : ''}` : r.reset === 'event' ? 'Once per event' : 'Doesn’t come back by itself');
   if (!res.length && !sheet.slots.some(Boolean) && !sheet.pact && !onNoSpells) return null;
   return <section class="panel"><h2>What you have left</h2>
     {(sheet.slots.some(Boolean) || sheet.pact) && <><h4 data-tip="spell slot">Spell slots</h4>{sheet.slots.map((max, i) => max ? <div class="res" key={i}><span class="grow">Level {i + 1}</span><Pips max={max} used={Math.min(max, p.slotsUsed[i + 1] ?? 0)} label={`level ${i + 1} slot`} onSet={(n) => setSlot(i + 1, n)} /></div> : null)}

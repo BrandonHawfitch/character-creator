@@ -20,6 +20,7 @@ import { newId, Store, withoutMonsters } from './store.ts';
 import { Posts } from './posts.ts';
 import { Stage } from './stage.ts';
 import { Table } from './table.ts';
+import { Tourney } from './tourney.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -36,6 +37,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const stage = new Stage(store, opts.data, { party: () => table.partyView(), tell: (what, data) => table.tell(what, data) });
   table.partyChanged = () => stage.partyChanged();
   const posts = new Posts(store, opts.data, { profiles: () => auth.list(), people: () => table.playing(), person: (x) => table.person(x), online: (x) => table.online(x), tell: (who) => table.tell('posts', {}, (l) => who(l.me)) });
+  const tourney = new Tourney(store, opts.data, { people: () => table.playing(), profiles: () => auth.list(), tell: () => table.tell('tourney') });
   const books = new Books(store, opts.fetcher);
   const dist = opts.dist ?? path.join(root, 'dist');
   table.build = () => { try { return /assets\/(index-[\w-]+)\.js/.exec(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'))?.[1] ?? ''; } catch { return ''; } };
@@ -71,7 +73,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     const shown = async (sub?: string, subId?: string): Promise<void> => {
       if (m === 'GET' && sub === 'handout') { const p = await posts.picture(subId ?? '', null); return bytes(p.body, p.type); }
       if (m === 'GET' && sub === 'scene') { const p = await stage.picture(subId ?? '', null); return bytes(p.body, p.type); }
-      if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : sub === 'posts' ? posts.view() : sub === 'stage' ? stage.view() : table.view());
+      if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : sub === 'posts' ? posts.view() : sub === 'stage' ? stage.view() : sub === 'tourney' ? tourney.view() : table.view());
       if (m === 'POST' && sub === 'squares') return bytes(await table.squares(await readJson(req)));
       throw new HttpError(404, 'Not found.');
     };
@@ -125,6 +127,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
       if (!id && m === 'POST') return ok(await stage.handle(me, await readJson(req)));
       throw new HttpError(404, 'Not found.');
     }
+    if (a === 'tourney' && !id) { if (m === 'GET') return ok(tourney.view(me)); if (m === 'POST') return ok(await tourney.handle(me, await readJson(req))); }
     if (a === 'maps') {
       dmOnly();
       if (!id && m === 'POST') { const b = await file(25_000_000); const made = newId(); await pictures.addSource(made, b); return ok({ id: made }); }

@@ -527,7 +527,7 @@ kbd { font: 700 .92rem var(--body); padding: .05rem .45rem; border: 1px solid va
 .seen.now { border-color: var(--accent); background: var(--tint); outline: 2px solid var(--accent); }
 .seen.down .nm b { text-decoration: line-through; color: var(--soft); }
 .seen.wrap { margin-top: 1rem; }
-.seenhp { display: grid; justify-items: end; text-align: right; } .h_healthy { color: var(--good); } .h_bloodied, .h_down { color: var(--bad); }
+.seenhp { display: grid; justify-items: end; text-align: right; } .h_healthy { color: var(--good); } .h_bloodied, .h_critical, .h_down { color: var(--bad); } .h_critical { text-decoration: underline; }
 .yourturn { border-color: var(--accent); background: var(--tint); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
 .screen { max-width: 1500px; min-height: 100dvh; display: flex; gap: 2rem; align-items: start; } .screen > div:last-child { flex: 1; min-width: 0; display: grid; gap: 1rem; }
 .order.big { font-size: clamp(1.1rem, .8rem + 1.2vw, 1.9rem); } .order.big .nm b, .order.big .seenhp b { font-size: 1.25em; } .order.big .ini { font-size: 1.7em; min-width: 3.4em; } .order.big small, .order.big .tag_, .order.big .st, .order.big .flag_ { font-size: .85em; } .order.big .orderhead h2 { font-size: 2em; }
@@ -683,7 +683,7 @@ body:has(.mapview) .postbar_ { right: .5rem; } body:has(.mapview) .postcard { ma
   .onmap .pagehead { align-items: center; gap: .4rem 1rem; } .turns_ { display: flex; align-items: center; gap: .4rem; } .turns_ .grow { display: grid; line-height: 1.1; padding: 0 .4rem; } .turns_ .grow b { font: 600 1.25rem/1.1 var(--display); }
   .onmap .dmmap.slim_ { grid-template-columns: minmax(0, 1fr); } .slim_ .mapside { display: none; } .onmap:has(.dmmap) { padding-bottom: .6rem; }
   /* lies over the map, so selecting someone never moves the map under the mouse */
-  .onmap:has(.dmmap) .actbar { position: fixed; bottom: 1.2rem; left: calc(23rem + 2.4rem); right: 1.8rem; margin: 0 auto; max-width: 56rem; border-radius: 12px; } .onmap:has(.slim_) .actbar { left: 1.8rem; }
+  .onmap:has(.dmmap) .actbar { position: fixed; bottom: 1.2rem; left: calc(23rem + 2.4rem); right: 1.8rem; margin: 0 auto; max-width: 64rem; border-radius: 12px; } .onmap:has(.slim_) .actbar { left: 1.8rem; }
 }
 @media (max-width: 999px) { .hidepanel { display: none; } .maptop { right: 9.6rem; } .maptop .pill_ { max-width: calc(100vw - 3rem); width: max-content; } .seeas select { max-width: 9rem; } }
 .board > .mapsay { left: .5rem; bottom: .5rem; margin: 0; pointer-events: none; }
@@ -702,3 +702,34 @@ body:has(.mapview) .postbar_ { right: .5rem; } body:has(.mapview) .postcard { ma
 }
 @media (max-width: 800px) { main > .screenposts { position: static; max-width: none; } main:has(> .screenposts) { display: block; height: auto; } main:has(> .screenposts) > .board { height: 60dvh; } }
 .tabs.plain a[aria-current] { border-bottom-color: var(--accent); }
+/* contests: time for a turn, and who is out */
+.timeleft { display: inline-flex; align-items: center; gap: .3rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding: .05rem .5rem; border-radius: 8px; border: 1px solid var(--line); } .timeleft.soon { border-color: var(--bad); color: var(--bad); } .timeleft.over { background: var(--bad); border-color: var(--bad); color: var(--bg); }
+.fallen { margin-top: .8rem; } .fallen ol, .ending { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; } .fallen .mine { font-weight: 700; } .ending { display: grid; margin-bottom: 1rem; }
+/* on the map the bar has no room for it: it is under More, and offered at 0 hit points */
+.onmap .kobtn { display: none; }
+/* areas, things and counters */
+.swatches { display: flex; flex-wrap: wrap; gap: .35rem; } .swatches button { width: 40px; min-height: 40px; padding: 0; border: 2px solid var(--edge); } .swatches [aria-pressed=true] { outline: 3px solid var(--ink); outline-offset: 1px; }
+.swatch { display: inline-block; flex: none; width: 1rem; height: 1rem; margin-right: .5rem; border: 1px solid var(--edge); border-radius: 3px; vertical-align: -.12rem; } .swatch.gem { rotate: 45deg; width: .85rem; height: .85rem; border-radius: 1px; }
+.nudge_ { display: grid; grid-template-columns: repeat(3, 42px); gap: .2rem; } .nudge_ button { min-height: 42px; padding: 0; } .nudge_ button .icon { rotate: var(--r); }
+.nudge_ > :nth-child(1) { --r: -45deg; } .nudge_ > :nth-child(3) { --r: 45deg; } .nudge_ > :nth-child(4) { --r: -90deg; } .nudge_ > :nth-child(6) { --r: 90deg; } .nudge_ > :nth-child(7) { --r: -135deg; } .nudge_ > :nth-child(8) { --r: 180deg; } .nudge_ > :nth-child(9) { --r: 135deg; }
+.areamove { align-items: start; flex-wrap: nowrap; } .areamove .grow { flex: 1; min-width: 0; }
+.tallybar { display: flex; flex-wrap: wrap; gap: .4rem; } .menu .countfor button { justify-content: center; width: 44px; } .tally { display: inline-flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; } .tally button { border: 0; background: none; box-shadow: none; padding: 0 .5rem; color: var(--ink); } .tally b { font-size: 1.25rem; }
+.countfor { display: grid; gap: .3rem; padding: .3rem .5rem; min-width: 15rem; } .count_ b { font-size: 1.05em; } .count_ { border-color: var(--accent); }
+.tallyset { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem .9rem; }
+.tallies { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; } .tallies li { padding: .25rem .8rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--tint); } .tallies b { font: 600 1.7em/1 var(--display); margin: 0 .2rem; }
+.mapcounts { position: absolute; left: .5rem; top: .5rem; z-index: 1; display: grid; gap: .3rem; justify-items: start; pointer-events: none; } .mapcounts span { padding: .1rem .6rem; border-radius: 8px; border: 1px solid var(--edge); background: var(--panel); } .mapcounts b { font-size: 1.2rem; }
+/* tournament */
+.pool, .ranks, .places, .history, .sides { list-style: none; display: grid; gap: .4rem; padding: 0; margin: 0; }
+.pool li { position: relative; display: flex; align-items: center; gap: .8rem; padding: .5rem .8rem .65rem; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .pool i { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--edge); }
+.pool .lit { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); } .pool .lit i { background: var(--accent-ink); } .pool .lit small { color: inherit; } .pool .lost { border-style: dashed; }
+.drawn { font-size: 1.15rem; min-height: 1.6em; } .drawn b { font: 600 1.35em/1.2 var(--display); }
+.ranks li, .ranks li > button { display: flex; align-items: center; gap: .8rem; } .ranks li { border-bottom: 1px solid var(--line); padding: .3rem .4rem; font-size: 1.1rem; } .ranks li > button { width: 100%; border: 0; background: none; box-shadow: none; text-align: left; font-weight: 400; color: var(--ink); padding: .2rem .3rem; font-size: 1.1rem; } .ranks .rank_ { min-width: 1.8rem; font: 600 1.3rem/1 var(--display); color: var(--accent); } .ranks .own { background: var(--tint); border-radius: 8px; } .ranks li > b:last-child, .ranks button > b:last-child { font-size: 1.3rem; }
+.places li { display: flex; gap: .8rem; } .places li > b { min-width: 3.4rem; } .history li { display: flex; gap: .8rem; justify-content: space-between; border-bottom: 1px solid var(--line); padding: .25rem 0; } .history li > b { white-space: nowrap; } .history .waits { font-style: italic; }
+.sides { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } .sides li { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; }
+.purse { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.6rem; } .purse > div { display: grid; } .purse > div b { font: 600 2.4rem/1 var(--display); }
+.nowon { border: 2px solid var(--accent); border-radius: 10px; padding: .8rem; } .tboard { display: grid; gap: 1.5rem; } .tboard.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); } .champ { font: 600 1.8rem/1.2 var(--display); color: var(--accent); }
+.tboard.big { gap: 3rem; font-size: clamp(1.1rem, 1.6vw, 1.7rem); } .tboard.big h2 { font-size: clamp(2rem, 4vw, 3.6rem); } .tboard.big .ranks li { font-size: inherit; padding: .5rem; } .tboard.big .ranks li b { font-size: 1.5em; } .tboard.big .champ { font-size: clamp(2.4rem, 5vw, 5rem); }
+.tdesk { display: grid; gap: 1rem; align-items: start; } @media (min-width: 900px) { .tdesk { grid-template-columns: minmax(0, 3fr) minmax(17rem, 2fr); } }
+.rulegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .8rem; align-items: end; } .painted .on small { color: inherit; }
+.choices [aria-pressed=true] small { color: inherit; } .toggles { display: flex; flex-wrap: wrap; gap: .4rem 2rem; } .toggles > * { flex: 1 1 17rem; } .tdesk.one { grid-template-columns: 1fr; }
+@media (max-width: 700px) { .tabs.plain { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tabs.plain a { flex: none; white-space: nowrap; } }

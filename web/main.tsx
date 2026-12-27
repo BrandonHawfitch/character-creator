@@ -9,6 +9,7 @@ import { connect, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage, TablePage } from './pages/table.tsx';
 import { ShowingBar } from './stage.tsx';
+import { useCall } from './pages/tourney.tsx';
 import { InboxButton, InboxPage, PostBar, PostsProvider } from './posts.tsx';
 import { JoinPage, MapPage } from './pages/map.tsx';
 import type { Step } from './choices.tsx';
@@ -27,6 +28,8 @@ document.documentElement.dataset.theme = theme;
 const useRoute = () => { const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean); const [r, set] = useState(read); useEffect(() => { const f = () => set(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []); return r; };
 type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll };
 
+/** Whatever slides in from the DM or the tournament. */
+function Calls({ page, view }: { page?: string; view?: string }) { return <PostBar page={page} other={useCall(page, view)} />; }
 function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState('');
@@ -61,7 +64,7 @@ function App() {
   return <AppContext.Provider value={ctx}><PostsProvider key={`${state.me.id} ${state.me.role}`}>
     <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : <>{nav('#/table', 'Table', a === 'table')}{nav('#/map', 'Map', a === 'map' || a === 'join')}</>}</nav>
       {!AS && <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button>}<InboxButton /><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a>{!AS && <button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button>}</header>
-    <PostBar page={a} />
+    <Calls page={a} view={id} />
     <ShowingBar page={a} />
     <main><Catch key={a === 'library' ? 'library' : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
     <Toasts list={toasts} />

@@ -12,6 +12,10 @@ export interface Scene {
   squares?: string;
   /** the DM still sees through what players can't */
   veil?: boolean;
+  areas?: { id: string; name: string; color: string; at: number[]; smoke?: boolean; hidden?: boolean }[];
+  /** per square: about to fall, or gone */
+  floor?: string;
+  things?: { id: string; name: string; color: string; x: number; y: number; by?: string; hidden?: boolean }[];
 }
 export interface Marks {
   reach?: Map<number, number>; picked?: string[];
@@ -19,6 +23,8 @@ export interface Marks {
   edges?: { list: string[]; color: string }[];
   /** the DM's own strokes, + and - */
   strokes?: string;
+  /** squares being pointed at, and since when */
+  pings?: { x: number; y: number; t: number }[];
   measure?: { from: [number, number]; to: [number, number]; text: string };
 }
 export interface Point { x: number; y: number }
@@ -75,7 +81,7 @@ function face(p: Piece, from: string | undefined, changed: () => void) {
 const FLOOR: Record<string, string> = { '.': '#d8d0bd', g: '#b3c295', d: '#c9b691', w: '#8fb6c6', x: '#d6a48e', '#': '#4d4a45' };
 export const initials = (n: string) => { const w = n.trim().split(/\s+/); const last = w.at(-1)!; return w.length > 1 ? (w[0][0] + (/^\d+$/.test(last) ? last : last[0])).toUpperCase().slice(0, 3) : n.slice(0, 2); };
 const fillOf = (p: Piece) => p.color ?? (p.foe ? '#9c3a2c' : p.mine ? '#1f6a8c' : '#3a7a56');
-const LEFT: Record<string, number> = { healthy: 1, hurt: 0.7, bloodied: 0.35, down: 0 };
+const LEFT: Record<string, number> = { healthy: 1, hurt: 0.7, bloodied: 0.35, critical: 0.15, down: 0 };
 const share = (p: Piece) => { const m = /^(-?\d+)(?:\+\d+)?\/(\d+)$/.exec(p.hp ?? ''); return m ? Math.max(0, Math.min(1, Number(m[1]) / Math.max(1, Number(m[2])))) : p.health ? LEFT[p.health] : 1; };
 
 interface Cam { x: number; y: number; z: number }
@@ -147,6 +153,27 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
     });
     g.strokeStyle = '#2a241a3d'; g.lineWidth = 1;
     if (z >= 9) { g.beginPath(); each((i, _x, _y, px, py, pw, ph) => { if (!drawn(i)) return; g.moveTo(px + pw - 0.5, py); g.lineTo(px + pw - 0.5, py + ph - 0.5); g.lineTo(px, py + ph - 0.5); }); g.stroke(); }
+    if (s.floor) each((i, x, y, px, py, pw, ph) => {
+      const f = s.floor![i];
+      if (!drawn(i) || (f !== 'o' && f !== '!')) return;
+      const same = (dx: number, dy: number) => x + dx >= 0 && y + dy >= 0 && x + dx < s.cols && y + dy < s.rows && s.floor![i + dx + dy * s.cols] === f;
+      const rim = (color: string, wide: number) => { g.strokeStyle = color; g.lineWidth = wide; g.lineCap = 'butt'; g.beginPath(); const o = wide / 2; if (!same(0, -1)) { g.moveTo(px, py + o); g.lineTo(px + pw, py + o); } if (!same(0, 1)) { g.moveTo(px, py + ph - o); g.lineTo(px + pw, py + ph - o); } if (!same(-1, 0)) { g.moveTo(px + o, py); g.lineTo(px + o, py + ph); } if (!same(1, 0)) { g.moveTo(px + pw - o, py); g.lineTo(px + pw - o, py + ph); } g.stroke(); };
+      if (f === 'o') { g.fillStyle = '#160a08'; g.fillRect(px, py, pw + 1, ph + 1); g.fillStyle = '#ff6a1f'; for (const [a, b, r] of [[0.3, 0.34, 0.05], [0.7, 0.62, 0.07], [0.42, 0.8, 0.04]]) { g.globalAlpha = 0.5; g.beginPath(); g.arc(px + a * pw, py + b * ph, r * pw, 0, 7); g.fill(); } g.globalAlpha = 1; rim('#5a4a40', Math.max(2, z / 10)); return; }
+      g.fillStyle = '#d8301f66'; g.fillRect(px, py, pw, ph);
+      g.save(); g.beginPath(); g.rect(px, py, pw, ph); g.clip(); g.strokeStyle = '#7d0f05'; g.lineWidth = Math.max(1.5, z / 14); g.beginPath(); for (const o of [0, 0.5, 1, 1.5]) { g.moveTo(px + o * pw, py); g.lineTo(px + (o - 1) * pw, py + ph); } g.stroke(); g.restore(); rim('#a51506', Math.max(2, z / 12));
+    });
+    const zones = (s.areas ?? []).map((a) => ({ ...a, set: new Set(a.at) }));
+    for (const a of zones) {
+      g.save(); if (a.hidden) g.globalAlpha = 0.55;
+      each((i, _x, _y, px, py, pw, ph) => { if (a.set.has(i) && drawn(i)) { g.fillStyle = a.smoke ? '#8b9194d9' : `${a.color}40`; g.fillRect(px, py, pw, ph); if (a.smoke && z > 13) { g.fillStyle = '#c9ced080'; for (const [u, v, r] of [[0.3, 0.35, 0.24], [0.68, 0.5, 0.28], [0.35, 0.76, 0.2]]) { g.beginPath(); g.arc(px + u * pw, py + v * ph, r * pw, 0, 7); g.fill(); } } } });
+      g.lineCap = 'butt'; g.setLineDash(a.hidden ? [z / 5, z / 6] : []);
+      for (const [color, wide] of [['#f7f2e6', Math.max(4, z / 7)], [a.smoke ? '#4b5154' : a.color, Math.max(2, z / 13)]] as const) {
+        g.strokeStyle = color; g.lineWidth = wide; g.beginPath();
+        each((i, x, y, px, py, pw, ph) => { if (!a.set.has(i) || !drawn(i)) return; const o = (dx: number, dy: number) => x + dx < 0 || y + dy < 0 || x + dx >= s.cols || y + dy >= s.rows || !a.set.has(i + dx + dy * s.cols); if (o(0, -1)) { g.moveTo(px, py + 1); g.lineTo(px + pw, py + 1); } if (o(0, 1)) { g.moveTo(px, py + ph - 1); g.lineTo(px + pw, py + ph - 1); } if (o(-1, 0)) { g.moveTo(px + 1, py); g.lineTo(px + 1, py + ph); } if (o(1, 0)) { g.moveTo(px + pw - 1, py); g.lineTo(px + pw - 1, py + ph); } });
+        g.stroke();
+      }
+      g.restore(); g.setLineDash([]);
+    }
     if (k.reach) { each((i, _x, _y, px, py, pw, ph) => { if (!k.reach!.has(i)) return; g.fillStyle = '#1f7fb033'; g.fillRect(px, py, pw, ph); g.strokeStyle = '#0f5f8a66'; g.strokeRect(px + 1.5, py + 1.5, pw - 3, ph - 3); }); }
     if (s.squares) each((i, _x, _y, px, py, pw, ph) => { const l = level(i); const shade = l === 3 ? '' : l === 2 ? '#0e1a2a4d' : l === 1 ? '#0c1218a6' : s.veil ? '#0a0f12d9' : ''; if (shade) { g.fillStyle = shade; g.fillRect(px, py, pw, ph); } });
     if (k.strokes) each((i, _x, _y, px, py, pw, ph) => { const b = k.strokes![i]; if (b === '.' || !b) return; g.fillStyle = b === '+' ? '#2fae6233' : '#d8402b3d'; g.fillRect(px, py, pw, ph); g.strokeStyle = b === '+' ? '#55e08a' : '#ff7b66'; g.lineWidth = Math.max(1.5, z / 22); g.beginPath(); const m = pw / 2; if (b === '+') { g.moveTo(px + m - pw / 7, py + ph / 2); g.lineTo(px + m + pw / 7, py + ph / 2); g.moveTo(px + m, py + ph / 2 - ph / 7); g.lineTo(px + m, py + ph / 2 + ph / 7); } else { g.moveTo(px + m - pw / 7, py + ph / 2); g.lineTo(px + m + pw / 7, py + ph / 2); } g.stroke(); });
@@ -173,6 +200,19 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
     for (const m of k.edges ?? []) line(m.list, m.color, thick + 1);
     for (const [x, y] of s.lamps) { const px = X(x + 0.5); const py = Y(y + 0.5); const glow = g.createRadialGradient(px, py, 0, px, py, z * 0.5); glow.addColorStop(0, '#fff3b8'); glow.addColorStop(0.35, '#ffc64d'); glow.addColorStop(1, '#ffb83300'); g.fillStyle = glow; g.fillRect(px - z / 2, py - z / 2, z, z); }
 
+    // names of areas, on their top row, under the people
+    for (const a of zones) {
+      const top = a.at.find(drawn);
+      if (top === undefined || z < 9) continue;
+      const row = a.at.filter((i) => drawn(i) && Math.floor(i / s.cols) === Math.floor(top / s.cols));
+      const lx = ((row[0] % s.cols) + (row.at(-1)! % s.cols) + 1) / 2; const fs = Math.max(11, Math.min(17, z / 2.6));
+      g.font = `800 ${fs}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#101517'; const ly = Y(Math.floor(top / s.cols)) + fs * 0.8; g.strokeText(a.name, X(lx), ly); g.fillStyle = '#fff'; g.fillText(a.name, X(lx), ly);
+    }
+    const gem = (px: number, py: number, r: number, color: string, n: number, faint?: boolean) => { g.save(); if (faint) g.globalAlpha = 0.5; g.beginPath(); g.moveTo(px, py - r); g.lineTo(px + r * 0.85, py); g.lineTo(px, py + r); g.lineTo(px - r * 0.85, py); g.closePath(); g.lineWidth = Math.max(3, r / 2.5); g.strokeStyle = '#101517'; g.stroke(); g.fillStyle = color; g.fill(); g.lineWidth = Math.max(1, r / 7); g.strokeStyle = '#fff'; g.stroke(); if (n > 1) { g.font = `800 ${Math.max(10, r * 1.15)}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#101517'; g.strokeText(String(n), px, py + 1); g.fillStyle = '#fff'; g.fillText(String(n), px, py + 1); } g.restore(); };
+    const piles = new Map<string, NonNullable<Scene['things']>>();
+    for (const t of s.things ?? []) { const key = t.by && s.pieces.some((p) => p.id === t.by) ? t.by : `${t.x},${t.y}`; piles.set(key, [...(piles.get(key) ?? []), t]); }
+    for (const [key, l] of piles) { if (!key.includes(',')) continue; const t = l[0]; const px = (t.x + 0.5 - c.x) * z + w / 2; const py = (t.y + 0.5 - c.y) * z + h / 2; gem(px, py, Math.max(5, z * 0.27), t.color, l.length, l.every((q) => q.hidden)); if (z >= 38) { g.font = `700 ${Math.min(14, z / 3.6)}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.lineWidth = 3.5; g.strokeStyle = '#101517'; g.strokeText(t.name, px, py + z * 0.3); g.fillStyle = '#fff'; g.fillText(t.name, px, py + z * 0.3); } }
+
     // people: the picked and whoever's turn it is last, so they are on top
     const order = [...s.pieces].sort((a, b) => Number(!!a.active) - Number(!!b.active) || Number(!!k.picked?.includes(a.id)) - Number(!!k.picked?.includes(b.id)) || b.size - a.size);
     for (const p of order) {
@@ -191,8 +231,20 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
       const life = share(p);
       if (p.down) { g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, z / 10); g.beginPath(); g.moveTo(px - R * 0.6, py - R * 0.6); g.lineTo(px + R * 0.6, py + R * 0.6); g.moveTo(px + R * 0.6, py - R * 0.6); g.lineTo(px - R * 0.6, py + R * 0.6); g.stroke(); } else if (life < 1 && z > 12) { const bw = R * 1.5; const bh = Math.max(3, z / 11); g.fillStyle = '#161616'; g.fillRect(px - bw / 2 - 1, py + R - bh - 1, bw + 2, bh + 2); g.fillStyle = life <= 0.5 ? '#ff6a4d' : '#7ad48c'; g.fillRect(px - bw / 2, py + R - bh, bw * life, bh); }
       if (p.tags.length && z > 18) { const d = Math.max(7, z / 6); g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(px + R * 0.72, py - R * 0.72, d, 0, 7); g.fill(); g.fillStyle = '#ffd35c'; g.font = `800 ${d * 1.35}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(p.tags.length), px + R * 0.72, py - R * 0.7); }
-      if (z >= 38) { g.font = `700 ${Math.min(15, z / 3.4)}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.lineWidth = 3.5; g.strokeStyle = '#10151799'; g.lineJoin = 'round'; const n = p.name.length > 16 ? `${p.name.slice(0, 15)}…` : p.name; const ty = py + (p.size * z) / 2 + 1; g.strokeStyle = '#101517'; g.strokeText(n, px, ty); g.fillStyle = '#fff'; g.fillText(n, px, ty); }
+      if (z >= 38) { g.font = `700 ${Math.min(15, z / 3.4)}px "Alegreya Sans", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.lineWidth = 3.5; g.strokeStyle = '#10151799'; g.lineJoin = 'round'; const n = p.name.length > 16 ? `${p.name.slice(0, 15)}…` : p.name; const ty = py + (p.size * z) / 2 + 1; g.strokeStyle = '#101517'; g.strokeText(n, px, ty); g.fillStyle = '#fff'; g.fillText(n, px, ty); if (p.counts?.length) { const t2 = p.counts.map((q) => q.slice(q.lastIndexOf(': ') + 2)).join(' · '); const y2 = ty + Math.min(15, z / 3.4) * 1.05; g.strokeText(t2, px, y2); g.fillStyle = '#ffd35c'; g.fillText(t2, px, y2); } }
+      const held = piles.get(p.id); if (held && z > 10) gem(px + R * 0.72, py + R * 0.6, Math.max(6, z / 5.5), held[0].color, held.length, held.every((q) => q.hidden));
+      if (p.height && z > 12) { const fs = Math.max(10, Math.min(14, z / 3.6)); g.font = `800 ${fs}px "Alegreya Sans", sans-serif`; const t = `↑${p.height}`; const tw = g.measureText(t).width + 6; const [hx, hy] = [px - R * 0.72, py - R * 0.8]; g.fillStyle = '#eaf6ff'; g.fillRect(hx - tw / 2, hy - fs * 0.62, tw, fs * 1.24); g.strokeStyle = '#1f4a66'; g.lineWidth = 1; g.strokeRect(hx - tw / 2, hy - fs * 0.62, tw, fs * 1.24); g.fillStyle = '#123246'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, hx, hy); }
       g.globalAlpha = 1;
+    }
+    for (const q of k.pings ?? []) {
+      const px = (q.x + 0.5 - c.x) * z + w / 2; const py = (q.y + 0.5 - c.y) * z + h / 2;
+      const ring = (x: number, y: number, r: number, a: number) => { g.globalAlpha = a; g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = 7; g.strokeStyle = '#101517'; g.stroke(); g.lineWidth = 3.5; g.strokeStyle = '#ffd35c'; g.stroke(); g.globalAlpha = 1; };
+      const still = calm(); const f = still ? 0.5 : ((time - q.t) % 1200) / 1200;
+      if (px > -4 && py > -4 && px < w + 4 && py < h + 4) { const R = Math.max(12, z * 0.55); ring(px, py, R, 1); if (!still) ring(px, py, R + f * 34, 1 - f); } else {
+        const ex = Math.max(20, Math.min(w - 20, px)); const ey = Math.max(20, Math.min(h - 20, py)); const a = Math.atan2(py - ey, px - ex);
+        g.save(); g.translate(ex, ey); g.rotate(a); g.beginPath(); g.moveTo(17, 0); g.lineTo(-10, -13); g.lineTo(-10, 13); g.closePath(); g.lineWidth = 5; g.strokeStyle = '#101517'; g.stroke(); g.fillStyle = '#ffd35c'; g.fill(); g.restore();
+      }
+      if (!still) moving = true;
     }
     // whoever is outside the window has a marker at its edge, pointing the way
     for (const p of s.pieces) {

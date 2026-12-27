@@ -4,8 +4,8 @@ import type { PlayerView } from '../shared/encounter.ts';
 import { api } from './api.ts';
 import { asThem } from './as.ts';
 
-export type News = 'hello' | 'table' | 'fight' | 'party' | 'character' | 'map' | 'posts' | 'stage' | 'fx';
-type Hear = (what: News, data: { id?: string; rev?: number }) => void;
+export type News = 'hello' | 'table' | 'fight' | 'party' | 'character' | 'map' | 'posts' | 'stage' | 'fx' | 'ping' | 'tourney';
+type Hear = (what: News, data: { id?: string; rev?: number; x?: number; y?: number }) => void;
 const ears = new Set<Hear>();
 /** A page left open since before an update fetches the new one: at once at the table, elsewhere on the way there, so nobody loses what they're typing. */
 const build = /assets\/(index-[\w-]+)\.js/.exec(import.meta.url)?.[1];
@@ -18,7 +18,7 @@ let always = false;
 const open = () => {
   source?.close();
   source = new EventSource(from);
-  for (const n of ['hello', 'table', 'fight', 'party', 'character', 'map', 'posts', 'stage', 'fx'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); if (n === 'hello' && build && d.build && d.build !== build) { newer = d.build; renew(); } ears.forEach((f) => f(n, d)); });
+  for (const n of ['hello', 'table', 'fight', 'party', 'character', 'map', 'posts', 'stage', 'fx', 'ping', 'tourney'] as News[]) source.addEventListener(n, (e) => { const d = JSON.parse((e as MessageEvent).data || '{}'); if (n === 'hello' && build && d.build && d.build !== build) { newer = d.build; renew(); } ears.forEach((f) => f(n, d)); });
 };
 /** keep: stay connected while hidden, for a screen that nobody touches. */
 let turn = 0;
@@ -51,4 +51,13 @@ export function useSeconds(since: number | undefined, serverNow: number | undefi
   useEffect(() => { if (!since) return; const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, [since]);
   return since ? Math.max(0, Math.floor((Date.now() - skew.current - since) / 1000)) : 0;
 }
+/** Squares the DM is pointing at, each for a few seconds. */
+export function usePings(heard?: () => void) {
+  const [list, set] = useState<{ x: number; y: number; id: string; t: number }[]>([]);
+  useNews((w, d) => { if (w !== 'ping') return; const p = { x: d.x!, y: d.y!, id: d.id!, t: performance.now() }; set((l) => [...l.slice(-9), p]); setTimeout(() => set((l) => l.filter((q) => q.id !== p.id)), PING); heard?.(); });
+  return list;
+}
+export const PING = 6000;
+/** Seconds left of a turn; undefined when nobody is counting. Below zero it is over time. */
+export function useLeft(v: { limit?: number; turnAt?: number; now?: number } | null | undefined) { const s = useSeconds(v?.limit ? v.turnAt : undefined, v?.now); return v?.limit ? v.limit - s : undefined; }
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

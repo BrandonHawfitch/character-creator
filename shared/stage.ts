@@ -2,7 +2,7 @@
 import type { Seen } from './encounter.ts';
 
 /** auto follows the game: the map or the turn order when there is one */
-export const MODES = ['auto', 'map', 'order', 'party', 'scene', 'blank'] as const;
+export const MODES = ['auto', 'map', 'order', 'party', 'tourney', 'scene', 'blank'] as const;
 export type Mode = (typeof MODES)[number];
 export const MOODS = ['none', 'rain', 'storm', 'snow', 'embers', 'fog', 'stars'] as const;
 export type Mood = (typeof MOODS)[number];

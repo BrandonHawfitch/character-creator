@@ -13,6 +13,7 @@ import { Invite } from './dmmap.tsx';
 import { ToolsPanel } from './dmtools.tsx';
 import { PlayersSee } from './preview.tsx';
 import { ScreenControl } from './screenctl.tsx';
+import { DmTourney } from './dmtourney.tsx';
 import { FightPage, HpBar, More } from './fight.tsx';
 
 interface Row { id: string; name: string; folder?: string; edition: Edition; updated: string; running: boolean; round: number; shown: boolean; place?: boolean; map?: string; open?: boolean; hard: string; who: string[] }
@@ -21,12 +22,14 @@ export function DmPage({ path }: { path: string[] }) {
   const { me } = useApp();
   const [tab, id, view] = path;
   useTitle('DM screen');
+  // on a phone the row of tabs is wider than the screen
+  useEffect(() => { const a = document.querySelector<HTMLElement>('.tabs.plain a[aria-current]'); if (a?.parentElement) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 60; }, [tab]);
   if (me.role !== 'dm') return <div class="stack"><h1>DM screen</h1><Note>Only a DM can run encounters. To follow the fight, open the <a href="#/table">table</a>.</Note></div>;
   if (tab === 'fight' && id) return <FightPage key={id} id={id} view={view} />;
-  const now = tab === 'party' || tab === 'settings' || tab === 'tools' || tab === 'maps' || tab === 'screen' || tab === 'view' ? tab : 'encounters';
+  const now = tab === 'party' || tab === 'settings' || tab === 'tools' || tab === 'maps' || tab === 'screen' || tab === 'tourney' || tab === 'view' ? tab : 'encounters';
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM screen</h1><a class="btn" href="#/dm/view" aria-current={now === 'view' ? 'page' : undefined}><Icon n="eye" />What players see</a></div>
-    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['maps', 'Maps', '/maps'], ['party', 'Party', '/party'], ['screen', 'Table', '/screen'], ['tools', 'Table tools', '/tools'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
-    {now === 'party' ? <Party /> : now === 'tools' ? <ToolsPanel /> : now === 'screen' ? <ScreenControl /> : now === 'view' ? <PlayersSee /> : now === 'settings' ? <Settings_ /> : <Encounters key={now} maps={now === 'maps'} />}</div>;
+    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['maps', 'Maps', '/maps'], ['party', 'Party', '/party'], ['screen', 'Table', '/screen'], ['tools', 'Table tools', '/tools'], ['tourney', 'Tournament', '/tourney'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
+    {now === 'party' ? <Party /> : now === 'tools' ? <ToolsPanel /> : now === 'screen' ? <ScreenControl /> : now === 'tourney' ? <DmTourney /> : now === 'view' ? <PlayersSee /> : now === 'settings' ? <Settings_ /> : <Encounters key={now} maps={now === 'maps'} />}</div>;
 }
 
 /** Prepared fights, or places to explore. A fight with a map of its own is listed under both. */
@@ -77,7 +80,8 @@ function Party() {
   const [n, setN] = useState('');
   const [what, setWhat] = useState('perception');
   const [got, setGot] = useState<{ title: string; rows: { name: string; total: number; detail: string }[] } | null>(null);
-  const [ask, setAsk] = useState<'long' | 'short' | null>(null);
+  const [ask, setAsk] = useState<'long' | 'short' | 'event' | null>(null);
+  const [fresh, setFresh] = useState({ heal: localStorage.getItem('eventHeal') === 'on', clear: localStorage.getItem('eventClear') === 'on' });
   if (!f.v) return f.error ? <Note bad>{errorText(f.error)}</Note> : <p>Loading…</p>;
   const here = f.v.people.filter((p) => !f.v!.away.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name));
   const out = f.v.people.filter((p) => f.v!.away.includes(p.id));
@@ -93,7 +97,7 @@ function Party() {
   if (!f.v.people.length) return <Note>Finished characters appear here.</Note>;
   return <><div class="panel stack tight"><p><b>{picked.length ? picked.map((p) => p.name).join(', ') : 'Everyone at the table'}</b> <small>{picked.length ? '' : 'Tick characters below to choose only some.'}</small></p>
     <div class="row"><input class="num" inputMode="numeric" aria-label="Amount" placeholder="0" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 5))} /><button class="hurt" disabled={!amount} onClick={() => void act({ do: 'damage', amount })}>Damage</button><button class="mend" disabled={!amount} onClick={() => void act({ do: 'heal', amount })}>Heal</button><button disabled={!amount} onClick={() => void act({ do: 'temp', amount })}>Temp HP</button>
-      <select aria-label="Add a condition" style={{ width: 'auto' }} value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) void act({ do: 'condition', condition: v, on: true }); }}><option value="">Add a condition…</option>{CONDITIONS.map((x) => <option key={x}>{x}</option>)}</select><button onClick={() => setAsk('short')}>Short rest</button><button onClick={() => setAsk('long')}>Long rest</button><button onClick={() => void act({ do: 'inspiration', on: true })}>Give inspiration</button></div>
+      <select aria-label="Add a condition" style={{ width: 'auto' }} value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) void act({ do: 'condition', condition: v, on: true }); }}><option value="">Add a condition…</option>{CONDITIONS.map((x) => <option key={x}>{x}</option>)}</select><button onClick={() => setAsk('short')}>Short rest</button><button onClick={() => setAsk('long')}>Long rest</button><button data-tip="For contests: brings back everything that works once per event" onClick={() => setAsk('event')}>New event</button><button onClick={() => void act({ do: 'inspiration', on: true })}>Give inspiration</button></div>
     <div class="row"><select aria-label="What to roll" style={{ width: 'auto' }} value={what} onChange={(e) => setWhat(e.currentTarget.value)}><optgroup label="Skills">{Object.entries(SKILLS).map(([k, s]) => <option key={k} value={k}>{s.name}</option>)}</optgroup><optgroup label="Saves">{ABILITIES.map((a) => <option key={a} value={`save.${a}`}>{ABILITY_NAMES[a]} save</option>)}</optgroup><option value="initiative">Initiative</option></select><button onClick={all}><Icon n="d20" />Roll for {picked.length ? 'them' : 'everyone'}</button></div>
     {got && <div class="note" role="status"><b>{got.title}</b> {got.rows.map((r, i) => <span key={r.name} data-tip={r.detail}>{i > 0 && ', '}{r.name} <b>{r.total}</b></span>)} <button class="quiet" onClick={() => setGot(null)}>Clear</button></div>}</div>
     <div class="partygrid">{here.map((p) => <article class={`panel stack tight member${on.includes(p.id) ? ' on' : ''}`} key={p.id}>
@@ -107,10 +111,11 @@ function Party() {
       <div class="row"><button class="quiet" onClick={() => roll({ value: p.skills.perception, parts: [] }, `${p.name}: Perception`)}>Roll Perception</button><a class="btn quiet" href={`#/c/${p.id}/play`}>Open sheet</a><button class="quiet" onClick={() => void away([...f.v!.away, p.id])}>Not playing</button></div>
     </article>)}</div>
     {out.length > 0 && <section class="panel"><h2>Not playing</h2>{out.map((p) => <div class="line" key={p.id}><span class="grow"><b>{p.name}</b> <small>{p.line}</small></span><button onClick={() => void away(f.v!.away.filter((x) => x !== p.id))}>Bring back</button></div>)}</section>}
-    {ask && <Confirm title={ask === 'long' ? 'Long rest?' : 'Short rest?'} yes={ask === 'long' ? 'Take a long rest' : 'Take a short rest'} onClose={() => setAsk(null)} onYes={() => void act({ do: ask })}><p>{target.map((p) => p.name).join(', ')}: {ask === 'long' ? 'hit points, spell slots and most features come back.' : 'features that recover on a short rest come back. Players spend Hit Dice on their own sheets.'}</p></Confirm>}</>;
+    {ask === 'event' && <Confirm title="Begin a new event?" yes="Begin" onClose={() => setAsk(null)} onYes={() => { for (const [k, v] of [['eventHeal', fresh.heal], ['eventClear', fresh.clear]] as const) localStorage.setItem(k, v ? 'on' : 'off'); void act({ do: 'event', ...fresh }).then(() => say('Once-per-event uses are back.')); }}><p>{target.map((p) => p.name).join(', ')}: everything that works once per event comes back. Spell slots and other uses stay as they are.</p><label class="check"><input type="checkbox" checked={fresh.heal} onChange={() => setFresh({ ...fresh, heal: !fresh.heal })} />Full hit points too</label><label class="check"><input type="checkbox" checked={fresh.clear} onChange={() => setFresh({ ...fresh, clear: !fresh.clear })} />End all conditions</label></Confirm>}
+    {ask && ask !== 'event' && <Confirm title={ask === 'long' ? 'Long rest?' : 'Short rest?'} yes={ask === 'long' ? 'Take a long rest' : 'Take a short rest'} onClose={() => setAsk(null)} onYes={() => void act({ do: ask })}><p>{target.map((p) => p.name).join(', ')}: {ask === 'long' ? 'hit points, spell slots and most features come back.' : 'features that recover on a short rest come back. Players spend Hit Dice on their own sheets.'}</p></Confirm>}</>;
 }
 
-const HP_WAYS = [['words', 'In words: healthy, hurt, bloodied, down'], ['taken', 'Damage taken so far'], ['exact', 'Exact hit points'], ['none', 'Nothing']] as const;
+const HP_WAYS = [['words', 'In words: healthy, hurt, bloodied, critical, down'], ['taken', 'Damage taken so far'], ['exact', 'Exact hit points'], ['none', 'Nothing']] as const;
 function Settings_() {
   const { say } = useApp();
   const [v, set] = useState<{ settings: TableSettings } | null>(null);
@@ -126,5 +131,5 @@ function Settings_() {
     <section class="panel stack tight"><h2>A big screen</h2><p>A TV or tablet can show the table to everyone. Its link, and what is on the table, are under <a href="#/dm/screen">Table</a>.</p></section>
     <section class="panel stack tight"><h2>What players may know</h2>{sel('monsterHp', 'Health of monsters', HP_WAYS)}{sel('playerHp', 'Health of each other’s characters', HP_WAYS)}{tick('early', 'Monsters before the fight starts')}{tick('round', 'The round')}{tick('timer', 'How long this turn has taken')}{tick('reactions', 'Whose reaction is used')}{tick('colors', 'Colors')}{tick('pictures', 'Pictures')}{tick('activeFirst', 'Start the list with whoever’s turn it is')}</section>
     <section class="panel stack tight"><h2>Players may</h2>{tick('suggest', 'Suggest damage, healing and conditions', 'You accept, halve or reject each one.')}<p class="soft">They can always set their own initiative and end their own turn.</p></section>
-    <section class="panel stack tight"><h2>Rules for a fight</h2>{sel('hpFrom', 'Hit points of new monsters', [['average', 'The average in the stat block'], ['rolled', 'Rolled from their hit dice']])}{sel('group', 'Monsters share initiative', [['none', 'No, each has their own'], ['name', 'With others of the same kind'], ['sides', 'All enemies together, all allies together']])}{tick('reroll', 'Monsters roll initiative again each round')}{tick('concentration', 'Ask for a concentration save after damage')}{tick('skipDown', 'Skip monsters that are down')}{tick('negative', 'Let monsters go below 0 hit points')}{sel('stats', 'After a fight, show how long turns took', [['none', 'To nobody'], ['dm', 'To me'], ['all', 'To everyone']])}</section></div>;
+    <section class="panel stack tight"><h2>Rules for a fight</h2>{sel('hpFrom', 'Hit points of new monsters', [['average', 'The average in the stat block'], ['rolled', 'Rolled from their hit dice']])}<Field label="Time for a character’s turn" hint="Counts down for everyone. It says when time is up, but never ends the turn by itself."><select value={s.limit} onChange={(e) => void put({ limit: Number(e.currentTarget.value) })}>{[...new Set([0, 30, 45, 60, 90, 120, 180, s.limit])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n ? `${n} seconds` : 'As long as they like'}</option>)}</select></Field>{sel('watch', 'On their own map, someone knocked out sees', [['all', 'Everything, except what you hide'], ['table', 'Only what everyone still in can see']])}{sel('group', 'Monsters share initiative', [['none', 'No, each has their own'], ['name', 'With others of the same kind'], ['sides', 'All enemies together, all allies together']])}{tick('reroll', 'Monsters roll initiative again each round')}{tick('concentration', 'Ask for a concentration save after damage')}{tick('skipDown', 'Skip monsters that are down')}{tick('negative', 'Let monsters go below 0 hit points')}{sel('stats', 'After a fight, show how long turns took', [['none', 'To nobody'], ['dm', 'To me'], ['all', 'To everyone']])}</section></div>;
 }

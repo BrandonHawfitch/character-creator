@@ -10,6 +10,7 @@ const when = (k: Kept) => (k.at ? new Date(k.at).toLocaleString(undefined, { day
 const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const SAY: Record<Part, [string, (n: number) => string]> = {
   places: ['Positions', (n) => s(n, 'stands', 'stand') + ' somewhere else'], doors: ['Doors', (n) => s(n, 'door was', 'doors were') + ' opened, closed, locked or found'],
+  layers: ['Areas, falling floor and objects', (n) => s(n, 'has', 'have') + ' changed'],
   seen: ['Explored places', (n) => `${s(n, 'has', 'have')} seen other parts since`], fog: ['Painted fog', () => 'painted differently'], groups: ['Alliances', (n) => s(n, 'is', 'are') + ' in another group'],
   build: ['Walls, terrain and lights', () => 'Anything you drew or erased since then is lost'],
 };

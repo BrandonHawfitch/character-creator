@@ -63,7 +63,7 @@ export interface Resource {
   name: string;
   max: Formula;
   /** what brings it back */
-  reset: 'short' | 'long' | 'none';
+  reset: 'short' | 'long' | 'event' | 'none';
   /** uses regained on a short rest, for long-rest resources that partly recover */
   shortRegain?: Formula;
   /** item charges: dice regained each dawn */

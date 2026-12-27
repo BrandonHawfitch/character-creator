@@ -78,7 +78,7 @@ export function TipLayer() {
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') { hide(); return; }
       const t = find(e.target);
-      if (t && t !== on) { pressed = false; plan(t, t.classList.contains('term') ? 0 : 450); if (!t.classList.contains('term')) timer = setTimeout(() => { pressed = true; if (tipPrefs().level !== 'off') show(t); }, 450); } else hide();
+      if (t && t !== on) { pressed = false; if (t.classList.contains('term')) { plan(t, 0); return; } hide(); timer = setTimeout(() => { const { level } = tipPrefs(); if (level === 'all' || (level === 'essential' && !t.hasAttribute('data-tip-more'))) { pressed = true; show(t); } }, 450); } else hide();
     };
     const up = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && !pressed && !(find(e.target)?.classList.contains('term'))) clearTimeout(timer); };
     // after a long press, the tap that follows shouldn't also press the button

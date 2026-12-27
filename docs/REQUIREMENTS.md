@@ -144,6 +144,29 @@ Status: **P** = in this prototype, **L** = later.
 - **F13.10 (P)** Only the DM decides a map's starting point, by saving it. Nothing else changes it, and the map goes back to it, or to when combat last started, only when asked and only in the parts chosen. Resetting an encounter leaves the map alone by default and says what it will do.
 - **F13.11 (P)** The DM's map page shows only what is needed now: controls for a creature while one is selected, hints while they apply, rarer settings folded away.
 
+- **F13.12 (P)** Creatures can have a height, up to a limit set for the map. It counts for distances and for who is in the way. Tremorsense and blindsight work without eyes.
+- **F13.13 (P)** The DM can point at a square for a few seconds, for everyone, chosen players, or characters within a distance. Nobody else is told.
+
+### 3.13a Contests
+- **F13a.1 (P)** In a free-for-all every character is on their own: rivals block the way and see each other's health only in words, on every page and the table. Who is secretly allied is not given away.
+- **F13a.2 (P)** A character's turn can have a time limit. It is shown to everyone who may know whose turn it is, and warns, but only people end turns.
+- **F13a.3 (P)** Someone knocked out leaves the fight and the map with at least 1 hit point, and their place is kept until the next fight. They can watch but not act; the DM decides how much they see.
+- **F13a.4 (P)** An entry can always act on one initiative number. It is never rolled and loses ties.
+- **F13a.5 (P)** Uses can come back once per event, when the DM begins a new one.
+- **F13a.6 (P)** It works with ten players connected at once.
+- **F13a.7 (P)** Maps can have named areas that move, turn, or add to a counter for whoever ends a turn there, and smoke that blocks sight but not movement.
+- **F13a.8 (P)** A floor of tiles can give warning and fall, by hand or as rounds begin. The DM decides what happens to whoever stood there.
+- **F13a.9 (P)** Objects can lie on the map, glow, and be picked up, put down and dropped when knocked out. Players do this only beside them, on their turn.
+- **F13a.10 (P)** Counters for each character or for everyone, seen by all, by their owner, or by the DM only.
+
+### 3.13b Tournament
+- **F13b.1 (P)** A program of trials with games to vote on. A secret trial, and games not yet put to a vote, never leave the server for players.
+- **F13b.2 (P)** Votes are tickets in a draw everyone can watch. Bought tickets can't break a unanimous vote, and then cost nothing. How someone voted is known only to them and the DM.
+- **F13b.3 (P)** Points by place, for people or teams, with one secret Ace each that doubles the points for a place. It locks when the first vote opens.
+- **F13b.4 (P)** Chips for bets, wagers, tickets and rerolls, within a time limit if the DM sets one. All prices and payouts can be changed.
+- **F13b.5 (P)** Totals are always worked out from what happened, so a corrected result corrects everything after it.
+- **F13b.6 (P)** Everyone sees the standings. Chips, bets, Aces and history are private to each player and the DM.
+
 ### 3.14 Table tools
 - **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.
 - **F14.2 (P)** Each tool has its own switch in the Workshop. Off takes effect at once for everyone.
@@ -152,7 +175,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F14.5 (P)** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
 
 ### 3.15 The table
-- **F15.1 (P)** The DM decides what the table shows: the game, only the map, only the turn order, the party, a prepared scene, or nothing.
+- **F15.1 (P)** The DM decides what the table shows: the game, only the map, only the turn order, the party, the tournament, a prepared scene, or nothing.
 - **F15.2 (P)** A scene is a picture, a title, text, and scores or tracks, in any combination. Scores change live, and single lines can be hidden.
 - **F15.3 (P)** Weather can lie over anything on the screen. One-off effects: lightning, shaking, confetti, a big die, big words, and picking one name by chance. Devices set to reduce motion get still versions, or none.
 - **F15.4 (P)** The table is the same everywhere: on a big screen by its link, on players' Table page, and in the DM's preview.

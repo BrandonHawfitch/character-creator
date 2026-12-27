@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as K from '../shared/combat.ts';
 import { act, checksOf, howHard, newEncounter, NoMove, personOf, playerView, SETTINGS, stuck, upNext, type CharChange, type Combatant, type Encounter, type Op, type Person, type Suggestion, type TableSettings, type World } from '../shared/encounter.ts';
 import { compute } from '../shared/engine.ts';
-import { mapShown, movesNow, PLAYER_OPS, sights, viewMap, type BattleMap, type MapOp, type MapView, type Sight } from '../shared/map.ts';
+import { feetBetween, mapShown, movesNow, PLAYER_OPS, sights, sizeOf, spots, viewMap, watching, type BattleMap, type MapOp, type MapView, type Sight } from '../shared/map.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
@@ -19,8 +19,8 @@ interface Step { was: Encounter; chars: { before: Character; after: Character }[
 interface Listener { res: ServerResponse; me: Profile | null; ghost?: boolean }
 
 const d = (sides: number) => randomInt(1, sides + 1);
-const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', start: 'starting the fight', fight: 'who is in the fight', end: 'ending the fight', reset: 'the reset', initiative: 'initiative', 'roll-initiative': 'initiative' };
-const MAP_NAMES: Record<string, string> = { new: 'new map', size: 'map size', drop: 'removing the map', keep: 'the starting point', return: 'putting the map back', load: 'the map', set: 'map settings', walls: 'walls', ground: 'ground', lamps: 'lights', place: 'moving on the map', lift: 'taking off the map', team: 'alliances', brush: 'fog', forget: 'fog', step: 'movement', back: 'movement', dash: 'dash', door: 'door' };
+const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', 'knock-out': 'the knockout', ffa: 'the free-for-all', 'more-time': 'the extra time', start: 'starting the fight', fight: 'who is in the fight', end: 'ending the fight', reset: 'the reset', initiative: 'initiative', 'roll-initiative': 'initiative', tally: 'the counter', 'tally-off': 'the counter', count: 'the count' };
+const MAP_NAMES: Record<string, string> = { new: 'new map', size: 'map size', drop: 'removing the map', keep: 'the starting point', return: 'putting the map back', load: 'the map', set: 'map settings', walls: 'walls', ground: 'ground', lamps: 'lights', place: 'moving on the map', lift: 'taking off the map', team: 'alliances', brush: 'fog', forget: 'fog', step: 'movement', back: 'movement', dash: 'dash', door: 'door', area: 'the area', 'area-off': 'the area', 'area-move': 'moving an area', 'area-turn': 'turning an area', floor: 'the falling floor', tiles: 'the falling floor', fall: 'the falling floor', thing: 'the object', 'thing-off': 'the object', give: 'the object', take: 'picking up', leave: 'putting down' };
 /** Short enough to type, without letters that look alike. */
 const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 const picOf = (image: string) => createHash('sha256').update(image).digest('base64url').slice(0, 24);
@@ -29,7 +29,7 @@ const picOf = (image: string) => createHash('sha256').update(image).digest('base
 function follow(was: BattleMap | undefined, now: BattleMap | undefined, op: MapOp): BattleMap | undefined {
   if (!was || !now || was.cols !== now.cols || was.rows !== now.rows) return was;
   const id = 'id' in op ? op.id : undefined;
-  return { ...was, seen: { ...was.seen, ...now.seen }, ...(id && was.tokens[id] && now.tokens[id] ? { tokens: { ...was.tokens, [id]: now.tokens[id] } } : {}), ...(op.m === 'door' && was.walls[op.edge] ? { walls: { ...was.walls, [op.edge]: now.walls[op.edge] } } : {}) };
+  return { ...was, seen: { ...was.seen, ...now.seen }, ...(id && was.tokens[id] && now.tokens[id] ? { tokens: { ...was.tokens, [id]: now.tokens[id] } } : {}), ...(op.m === 'door' && was.walls[op.edge] ? { walls: { ...was.walls, [op.edge]: now.walls[op.edge] } } : {}), ...((op.m === 'take' || op.m === 'leave') && was.things ? { things: was.things.map((t) => (t.id === op.thing ? now.things?.find((x) => x.id === t.id) ?? t : t)) } : {}) };
 }
 
 export class Table {
@@ -48,7 +48,7 @@ export class Table {
   build: () => string = () => '';
   partyChanged: () => void = () => {};
   /** The characters at the table, as the players may see each other. */
-  partyView() { const all = this.playing().sort((a, b) => a.name.localeCompare(b.name)); const e = newEncounter('party', '', '2014'); return playerView({ ...e, combatants: all.map((p): Combatant => ({ id: p.id, name: p.name, character: p.id, side: 'ally', initiative: null, hp: 0, max: 0, temp: 0, tags: [], used: {}, rounds: 0, ms: 0 })) }, Object.fromEntries(all.map((p) => [p.id, p])), this.saved.settings).combatants; }
+  partyView() { const all = this.playing().sort((a, b) => a.name.localeCompare(b.name)); const e = newEncounter('party', '', '2014'); return playerView({ ...e, ...(this.shown()?.ffa ? { ffa: true } : {}), combatants: all.map((p): Combatant => ({ id: p.id, name: p.name, character: p.id, side: 'ally', initiative: null, hp: 0, max: 0, temp: 0, tags: [], used: {}, rounds: 0, ms: 0 })) }, Object.fromEntries(all.map((p) => [p.id, p])), this.saved.settings).combatants; }
   constructor(store: Store, dir: string, pictures: Pictures) {
     this.pictures = pictures;
     this.store = store;
@@ -106,14 +106,34 @@ export class Table {
   private sees(e: Encounter, people: Record<string, Person>, me?: Profile): { sight: Sight; spot: (c: Combatant) => boolean; sees?: (c: Combatant) => boolean } | undefined {
     if (!mapShown(e)) return undefined;
     const s = { combatants: e.combatants, map: e.map };
-    const mine = this.mine(e, people, me).map((c) => c.id);
+    const own = this.mine(e, people, me);
+    const mine = own.map((c) => c.id);
+    // whoever is out of a contest watches the rest of it
+    const done = own.length > 0 && own.every((c) => c.ko);
     const on = sights(s, people);
-    const sight = mine.length ? on.any(mine) : on.all();
-    const spot = (c: Combatant) => on.sees(mine.length ? mine : 'all', c);
+    const whole = done && this.saved.settings.watch === 'all' ? watching(e.map) : undefined;
+    const sight = whole ?? (mine.length && !done ? on.any(mine) : on.all());
+    const spot = (c: Combatant) => (whole ? spots(s, people, whole, c) : on.sees(mine.length && !done ? mine : 'all', c));
     return { sight, spot, ...(e.map.order || !e.running ? { sees: (c) => mine.includes(c.id) || (!!c.character && !e.map!.tokens[c.id]) || spot(c) } : {}) };
   }
+  /** Draws eyes to a square for a moment. It is gone after that: nothing is kept, and only those it is for ever hear of it. */
+  private ping(b: any) {
+    const e = this.fight(String(b.fight));
+    const m = e.map;
+    const [x, y] = [Math.trunc(Number(b.x)), Math.trunc(Number(b.y))];
+    if (!m || !(x >= 0 && y >= 0 && x < m.cols && y < m.rows)) throw new HttpError(400, 'Choose a square on the map.');
+    if (this.saved.shown !== e.id || !mapShown(e)) throw new HttpError(409, 'Players can’t see this map right now.');
+    const people = this.cast(e);
+    const within = Number(b.within) > 0 ? Number(b.within) : 0;
+    const chosen = Array.isArray(b.ids) ? new Set(b.ids.map(String)) : undefined;
+    const hears = e.combatants.filter((c) => { const t = m.tokens[c.id]; return !!c.character && (chosen ? chosen.has(c.id) : !within || (!!t && feetBetween({ ...t, height: 0, size: sizeOf(c, t) }, { x, y, size: 1 }) <= within)); });
+    const owners = new Set(hears.map((c) => people[c.character!]?.owner));
+    const all = !chosen && !within;
+    this.tell('ping', { x, y, id: newId() }, (l) => l.me?.role === 'dm' || (l.me ? all || owners.has(l.me.id) : all));
+    return { heard: all ? null : hears.map((c) => people[c.character!]?.name ?? c.name) };
+  }
   /** The map as this person may see it; null while there is none to show. */
-  map(me?: Profile): { map: MapView | null; running: boolean; here: string[]; edition?: string; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; suggest: boolean } {
+  map(me?: Profile): { map: MapView | null; running: boolean; here: string[]; edition?: string; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; tallies?: { name: string; value: number; max?: number }[]; suggest: boolean; out?: boolean; limit?: number; turnAt?: number; now?: number } {
     const e = this.shown();
     if (!e) return { map: null, running: false, here: [], fight: false, has: false, suggest: false };
     const people = this.cast(e);
@@ -130,9 +150,9 @@ export class Table {
       if (!x) return undefined;
       const pic = x.image && picOf(x.image);
       if (pic) this.pics.set(pic, x.image!);
-      return { id: x.id, name: x.name, foe: x.foe, tags: x.tags.map((t) => t.text), ...(x.mine ? { mine: true } : {}), ...(!x.mine && team?.has(e.map!.teams[c.id] ?? (c.character ? 'party' : '')) ? { mate: true } : {}), ...(!v.between && e.active === c.id ? { active: true } : {}), ...(x.health ? { health: x.health } : {}), ...(x.health === 'down' ? { down: true } : {}), ...(x.hp ? { hp: x.hp } : {}), ...(x.ac !== undefined ? { ac: x.ac } : {}), ...(x.color ? { color: x.color } : {}), ...(pic ? { pic } : {}) };
+      return { id: x.id, name: x.name, foe: x.foe, tags: x.tags.map((t) => t.text), ...(x.mine ? { mine: true } : {}), ...(!x.mine && team?.has(e.map!.teams[c.id] ?? (c.character ? 'party' : '')) ? { mate: true } : {}), ...(!v.between && e.active === c.id ? { active: true } : {}), ...(x.health ? { health: x.health } : {}), ...(x.health === 'down' ? { down: true } : {}), ...(x.hp ? { hp: x.hp } : {}), ...(x.ac !== undefined ? { ac: x.ac } : {}), ...(x.color ? { color: x.color } : {}), ...(x.counts ? { counts: x.counts.map((k) => `${k.name}: ${k.value}`) } : {}), ...(pic ? { pic } : {}) };
     }, mine.map((c) => c.id));
-    return { ...base, map: view, suggest: v.suggest, ...(v.round !== undefined ? { round: v.round } : {}), ...(now ? { active: { name: now.name, mine: !!now.mine } } : {}), next: this.next(e, people, me) };
+    return { ...base, map: view, suggest: v.suggest, ...(v.out ? { out: true } : {}), ...(v.limit ? { limit: v.limit, turnAt: v.turnAt, now: Date.now() } : {}), ...(v.round !== undefined ? { round: v.round } : {}), ...(v.tallies ? { tallies: v.tallies } : {}), ...(now ? { active: { name: now.name, mine: !!now.mine } } : {}), next: this.next(e, people, me) };
   }
   picture(id: string): string { const p = this.pics.get(id); if (!p) throw new HttpError(404, 'That picture is no longer here.'); return p; }
   /** Squares of the map's picture, but only those this person has seen. */
@@ -176,6 +196,7 @@ export class Table {
       else if (op.do !== 'about' && op.do !== 'say' && !(walk && past.at(-1)?.walk === walk)) this.past.set(id, [...past, { was, chars, what: (onMap ? MAP_NAMES[op.map.m] : NAMES[op.do]) ?? 'last change', ...(walk ? { walk } : {}) }].slice(-40));
       if (op.do === 'start' && next.running && this.saved.shown !== id) { this.saved.shown = id; await this.save(); }
       if (!next.running) this.suggestions.delete(id);
+      if (op.do === 'ffa') this.partyChanged();
       if (onMap) { this.tell('map', { id }, (l) => l.me?.role === 'dm' || this.saved.shown === id); if (this.saved.shown === id && this.inView(was) !== this.inView(next)) this.tell('table'); if (out.e.log !== was.log) this.tell('fight', { id }, (l) => l.me?.role === 'dm'); } else this.changed(next);
       return out.notes;
     });
@@ -190,6 +211,7 @@ export class Table {
       // take back only what this step did, whatever the player has changed since
       for (const x of [...step.chars].reverse()) await this.changePerson(x.after.id, (c, s) => { const back = mergeCharacters(x.after, x.before, c, s.hp.value); if (!back) stuck.push(c.name); return back ?? c; });
       this.changed(next);
+      if (!!now.ffa !== !!next.ffa) this.partyChanged();
       return stuck.map((n) => `${n} has changed since, so check their sheet.`);
     });
   }
@@ -219,6 +241,7 @@ export class Table {
       await this.save();
       return { join: this.saved.join, address: this.saved.address };
     }
+    if (a === 'table' && id === 'ping' && m === 'POST') return this.ping(b);
     if (a === 'table' && id === 'show' && m === 'POST') {
       const to = b.id ? String(b.id) : null;
       if (to) {
@@ -232,7 +255,7 @@ export class Table {
           if (e.map && !!e.map.open !== !!b.open) await this.run(to, { do: 'map', map: { m: 'set', put: { open: !!b.open } } });
         }
       }
-      this.saved.shown = to; await this.save();
+      this.saved.shown = to; await this.save(); this.partyChanged();
       this.tell('table'); this.tell('map', to ? { id: to } : {}); this.tell('fight', {}, (l) => l.me?.role === 'dm');
       return { shown: this.saved.shown };
     }
@@ -332,6 +355,7 @@ export class Table {
       return { view: this.view(me), said };
     } else if (b.do === 'suggest') {
       const v = this.view(me);
+      if (v?.out) throw new HttpError(403, 'You’re out, so you can only watch.');
       if (!v?.suggest) throw new HttpError(403, 'The DM isn’t taking suggestions right now.');
       const targets = (Array.isArray(b.targets) ? b.targets : []).filter((t: unknown) => v.combatants.some((c) => c.id === t));
       const amount = Math.trunc(Number(b.amount));
@@ -352,7 +376,7 @@ export class Table {
     const cond = K.CONDITIONS.find((x) => x === b.condition);
     const notes: string[] = [];
     const f: CharChange | undefined = b.do === 'damage' ? (c, s) => { const r = K.damage(c, s, n); if (r.concentration) notes.push(`${c.name}: Constitution save DC ${r.concentration} to keep ${c.play.concentration?.name}.`); else if (r.note) notes.push(`${c.name}: ${r.note}`); return r.c; }
-      : b.do === 'heal' ? (c, s) => K.heal(c, s, n) : b.do === 'temp' ? (c) => K.gainTemp(c, n) : b.do === 'short' ? K.shortRest : b.do === 'long' ? K.longRest : b.do === 'inspiration' ? (c) => ({ ...c, play: { ...c.play, inspiration: !!b.on } })
+      : b.do === 'heal' ? (c, s) => K.heal(c, s, n) : b.do === 'temp' ? (c) => K.gainTemp(c, n) : b.do === 'short' ? K.shortRest : b.do === 'long' ? K.longRest : b.do === 'event' ? (c, s) => K.newEvent(c, s, { heal: !!b.heal, clear: !!b.clear }) : b.do === 'inspiration' ? (c) => ({ ...c, play: { ...c.play, inspiration: !!b.on } })
         : b.do === 'condition' && cond ? (c) => (c.play.conditions.includes(cond) === !!b.on ? c : K.toggleCondition(c, cond)) : b.do === 'exhaustion' ? (c) => ({ ...c, play: { ...c.play, exhaustion: Math.max(0, Math.min(6, c.play.exhaustion + (b.by > 0 ? 1 : -1))) } }) : undefined;
     if (!f || !Array.isArray(b.ids)) throw new HttpError(400, 'Unknown request.');
     for (const id of b.ids.slice(0, 200)) await this.changePerson(String(id), f);

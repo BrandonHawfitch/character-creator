@@ -145,7 +145,8 @@ export const titleOf = (p: { tool: string; title?: string; roll?: { name?: strin
 
 // ---------------------------------------------------------------- the card that slides in, on any page
 
-export function PostBar({ page }: { page?: string }) {
+/** other: something else that waits, shown when no post does */
+export function PostBar({ page, other }: { page?: string; other?: ComponentChildren }) {
   const { me } = useApp();
   const { v, send, ago, open, laid } = usePosts();
   const [at, setAt] = useState('');
@@ -156,13 +157,14 @@ export function PostBar({ page }: { page?: string }) {
   const p = list.find((x) => x.id === at) ?? list[0];
   useEffect(() => { if (p && p.id !== at) { setAt(p.id); buzz([40, 50, 40]); } }, [p?.id]);
   const put = () => { if (!p) return; setAway([...away, `${p.id} ${p.thread.length} ${p.open}`]); setAt(''); void send({ do: 'read', ids: [p.id] }); };
-  if ((!p && !timers.length) || (me.role === 'dm' && open)) return null;
+  if ((!p && !timers.length && !other) || (me.role === 'dm' && open)) return null;
   const todo = p && waits(p, v?.tools);
   return <>{timers.length > 0 && <div class="timerbar">{timers.map((t) => <Countdown key={t.id} p={t} now={ago} />)}</div>}<div class="postbar"><div class="postbar_">
     {p && <section class="postcard" key={p.id} role="region" aria-label={titleOf(p)}><header class="row between"><h2><Icon n={PIC[p.tool]} />{titleOf(p)}</h2>{list.length > 1 && <small>{list.length - 1} more after this</small>}</header>
       <span class="sr" role="status">New from the DM: {titleOf(p)}. {p.text}</span>
       <div class="postcardin"><PostBody p={p} /></div>
       <div class="row between"><small>{todo ? 'It waits for you in the inbox.' : p.alone ? 'Sent only to you.' : ''}</small><button class={todo ? '' : 'primary'} onClick={put}>{todo ? 'Later' : 'Done'}</button></div></section>}
+    {!p && other}
   </div></div></>;
 }
 

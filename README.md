@@ -102,6 +102,33 @@ Players open the **Map** tab once you show a map or start a fight on it. Draggin
 
 Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
 
+### Contests between players
+
+- **Free-for-all** is in the window that starts combat, under **More**, and under **Alliances** on the map. Every character is on their own, rivals block each other's way, and they see each other's health only in words. You can still put some in a group.
+- **Time for a character's turn**, under **Table settings**, counts down for everyone and warns at 10 seconds. It never ends a turn by itself; **+30 s** gives more time. Monsters and the arena have no limit.
+- **Knock out** takes someone out of the fight and off the map with at least 1 hit point, and notes their place. It is offered when a character drops to 0 in a free-for-all, and is otherwise under **More**. They can go on watching: everything you haven't hidden, or only what everyone still in can see (**Table settings**).
+- **Always acts on this initiative**, under **Add > Quick**, is for the arena, a trap or a lair. It is never rolled and goes last in a tie. Players see its name in the turn order unless you hide it.
+- **Point at a square**, on the map's **Move** tab, shows a ring for a few seconds: to everyone, to those selected, or to characters within 30 or 60 ft.
+- **Height in feet** is under **On the map** once someone is selected. It counts for distances, and someone high enough passes over others and rough ground. **Setup > Rules on this map** has a limit.
+- **Counters**, under **More** in a fight, count anything: one number for each character, or one for everyone. You choose who sees them. Select someone and press **Count** to change theirs.
+- **New event**, on the **Party** page, brings back everything that works once per event. Hit points and conditions only if you tick them.
+
+**The Areas tab** on the DM's map has three more tools:
+
+- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way.
+- **Falling floor** splits the map into tiles that give warning, then fall. By itself that happens as each round begins: some at random, and the outer ring every so many rounds. Walkers can't enter a gap, fliers with a height can. You are told who has no floor left, and decide what happens.
+- **Objects** can be picked up and put down by players beside them, on their turn. They can glow, and be worth something. Whoever is knocked out drops everything.
+
+### A tournament
+
+**DM screen > Tournament** runs an evening of several games. Choose who takes part, then add trials or paste a whole program. Players see nothing until you tick **Open for players**; a trial marked **Secret** isn't sent to them until you reveal it.
+
+1. **The game.** Open the vote. Each vote is a ticket, and **Draw** picks one of them while everyone watches. If all agree, it is certain. Or choose a game yourself.
+2. **Bets.** Players bet Chips on who comes 1st or in the top 3, or on a team, and can wager against each other. **Late bets at half** is for those already out.
+3. **The result.** Give places by hand or fill them in from a fight. Points, Aces, bets and wagers are settled together. **Correct it** works everything out again.
+
+Players have their own page under **Table > Tournament** with their points, Chips, secret Ace and history. Nobody else sees their Chips, votes or bets, except DMs. **Show on the table** puts the vote, the draw and the standings there. Points, prices and payouts are under **More > Rules and payouts**. Everything is kept in `data/tournament.json`.
+
 ### The table, and who sees what
 
 - **The DM** sees and controls everything. **What players see** shows the table, or any player's own device as they see it. It is only to look at: nothing done there changes anything.
@@ -110,7 +137,7 @@ Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its
 
 **DM screen > Table** controls the table, with a live preview.
 
-- **Follow the game** shows the map or turn order when there is one. **Map only**, **Turn order**, **The party** and **Blank** hold it on one thing.
+- **Follow the game** shows the map or turn order when there is one. **Map only**, **Turn order**, **The party**, **Tournament** and **Blank** hold it on one thing.
 - **Scenes** are for everything else: a place, a riddle, a minigame. Each can have a picture, a title, text, scores, and tracks that fill up. Prepare them ahead; players know nothing of a scene until you show it. While one is on, change its scores, hide a line, or have one name picked at random.
 - **Weather** lies over whatever is showing. **Effects** play once: lightning, shaking, confetti, a big die, or your own words.
 - **Put the table on a big screen** has the link for a TV, monitor or tablet. Anyone on your network with the link can open it.

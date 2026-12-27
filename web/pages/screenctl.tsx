@@ -8,7 +8,7 @@ import { upload } from './dmtools.tsx';
 import { More } from './fight.tsx';
 import { TablePreview } from './preview.tsx';
 
-const VIEWS: [Exclude<Mode, 'scene'>, string, string][] = [['auto', 'Follow the game', 'The map or the turn order when there is one, otherwise a title'], ['map', 'Map only', 'The open map, as large as it goes'], ['order', 'Turn order', 'Who is fighting and whose turn it is, without the map'], ['party', 'The party', 'Every character at the table with their health, by your settings'], ['blank', 'Blank', 'A dark screen. Weather and effects still show.']];
+const VIEWS: [Exclude<Mode, 'scene'>, string, string][] = [['auto', 'Follow the game', 'The map or the turn order when there is one, otherwise a title'], ['map', 'Map only', 'The open map, as large as it goes'], ['order', 'Turn order', 'Who is fighting and whose turn it is, without the map'], ['party', 'The party', 'Every character at the table with their health, by your settings'], ['tourney', 'Tournament', 'The vote, the draw and the standings'], ['blank', 'Blank', 'A dark screen. Weather and effects still show.']];
 const FX: Record<string, [string, string]> = { flash: ['Lightning', 'One bright flash'], shake: ['Shake', 'The screen shakes for a moment'], confetti: ['Confetti', 'For winners'] };
 const what = (s: Scene) => [s.image && 'picture', s.text && 'text', s.lines?.length && `${s.lines.length} score${s.lines.length > 1 ? 's' : ''}`].filter(Boolean).join(', ') || 'title';
 

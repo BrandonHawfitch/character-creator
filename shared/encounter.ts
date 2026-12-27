@@ -1,7 +1,7 @@
 /** Running a fight. Every change is one action applied to the whole encounter, so the server can apply them in order whoever sends them. */
 import * as K from './combat.ts';
 import { initOf, usesOf, xpOf, difficulty, crText, type Difficulty } from './monsters.ts';
-import { mapShown, over, actMap, begun, restore, type Part, NoMove, remember, rested, sharing, sizeOf, bodies, teamOf, tidy, type BattleMap, type MapOp } from './map.ts';
+import { mapShown, over, actMap, begun, restore, type Part, NoMove, newRound, remember, rivalsIn, standsIn, rested, sharing, sizeOf, bodies, teamOf, tidy, type BattleMap, type MapOp } from './map.ts';
 import type { Character, Edition, Monster, Sheet } from './types.ts';
 
 export type Until = 'start' | 'end';
@@ -31,11 +31,21 @@ export interface Combatant {
   showAc?: boolean;
   /** here, but not taking part in the fight that is on */
   out?: boolean;
+  /** always acts on this initiative: it is never rolled, and loses ties */
+  fixed?: boolean;
+  /** knocked out, in this place */
+  ko?: number;
   color?: string;
   notes?: string;
   image?: string;
+  /** by the tally's id */
+  counts?: Record<string, number>;
+  /** the last round in which ending a turn somewhere counted, so that it counts once */
+  scored?: number;
   rounds: number; ms: number;
 }
+/** Something being counted, once for the whole fight or for each one in it. */
+export interface Tally { id: string; name: string; each?: boolean; value: number; /** where it begins, and goes back to */ from: number; max?: number; /** who may see it */ show: 'all' | 'own' | 'dm' }
 /** A concentration save waiting to be made. */
 export interface Check { id: string; who: string; dc: number; spell: string }
 export interface Suggestion { id: string; from: string; by: string; targets: string[]; kind: 'damage' | 'heal' | 'tag'; amount?: number; text?: string }
@@ -54,6 +64,11 @@ export interface Encounter {
   map?: BattleMap;
   /** made as a map to explore, not as a fight */
   place?: boolean;
+  /** every character for themselves */
+  ffa?: boolean;
+  /** seconds the DM added to this turn */
+  more?: number;
+  tallies?: Tally[];
 }
 export type HpShown = 'words' | 'taken' | 'exact' | 'none';
 export interface TableSettings {
@@ -65,8 +80,12 @@ export interface TableSettings {
   activeFirst: boolean;
   hpFrom: 'average' | 'rolled'; negative: boolean; concentration: boolean; skipDown: boolean;
   group: 'none' | 'name' | 'sides'; reroll: boolean; stats: 'none' | 'dm' | 'all';
+  /** seconds a character's turn may take; 0 for as long as they like */
+  limit: number;
+  /** what someone who is out sees of the map */
+  watch: 'all' | 'table';
 }
-export const SETTINGS: TableSettings = { monsterHp: 'words', playerHp: 'exact', early: false, suggest: true, round: true, timer: false, reactions: true, colors: true, pictures: true, activeFirst: false, hpFrom: 'average', negative: false, concentration: true, skipDown: true, group: 'none', reroll: false, stats: 'dm' };
+export const SETTINGS: TableSettings = { monsterHp: 'words', playerHp: 'exact', early: false, suggest: true, round: true, timer: false, reactions: true, colors: true, pictures: true, activeFirst: false, hpFrom: 'average', negative: false, concentration: true, skipDown: true, group: 'none', reroll: false, stats: 'dm', limit: 0, watch: 'all' };
 
 export const newEncounter = (id: string, name: string, edition: Edition): Encounter => { const at = new Date().toISOString(); return { format: 'loreforge.encounter', version: 1, id, rev: 0, edition, name, created: at, updated: at, running: false, round: 0, active: null, ms: 0, dmMs: 0, combatants: [], checks: [], log: [] }; };
 
@@ -103,7 +122,8 @@ export type HpKind = 'damage' | 'heal' | 'temp';
 export type Op =
   | { do: 'add-monsters'; block: Monster; qty: number; hp?: 'average' | 'rolled' | 'max' | 'minion'; hidden?: boolean; side?: Combatant['side'] }
   | { do: 'add-characters'; ids: string[] }
-  | { do: 'add-quick'; name: string; hp: number; ac: number; init: number; side: Combatant['side']; qty?: number }
+  | { do: 'add-quick'; name: string; hp: number; ac: number; init: number; side: Combatant['side']; qty?: number; /** the number is the initiative itself, not a bonus */ exact?: boolean }
+  | { do: 'ffa'; on: boolean } | { do: 'knock-out'; ids: string[] } | { do: 'more-time'; seconds: number }
   | { do: 'add-from'; combatants: Combatant[] }
   | { do: 'remove'; ids: string[] } | { do: 'duplicate'; ids: string[] } | { do: 'clean' } | { do: 'clear' }
   | { do: 'reset'; /** the map stays as it is unless told otherwise */ map?: { to: 'start' | 'fight'; what: Part[] }; /** players stop seeing the map */ close?: boolean }
@@ -117,6 +137,7 @@ export type Op =
   | { do: 'set'; ids: string[]; put: Partial<Pick<Combatant, 'alias' | 'side' | 'hidden' | 'showAc' | 'reaction' | 'color' | 'notes' | 'image'>> }
   | { do: 'block'; id: string; block: Monster }
   | { do: 'about'; name?: string; folder?: string; notes?: string }
+  | { /** adds one, or changes the one with this id */ do: 'tally'; put: Omit<Tally, 'value'> & { value?: number } } | { do: 'tally-off'; id: string } | { do: 'count'; id: string; /** for a tally of each one */ ids?: string[]; by?: number; to?: number }
   | { do: 'restore-party' } | { do: 'say'; text: string } | { do: 'map'; map: MapOp };
 
 export interface World { people: Record<string, Person>; settings: TableSettings; id: () => string; d: (sides: number) => number; now: () => number }
@@ -135,7 +156,7 @@ export const tagsOf = (c: Combatant, p?: Person): Tag[] => [
 /** Concentration saves that still matter. */
 export const checksOf = (e: Encounter, people: Record<string, Person>) => e.checks.filter((k) => { const c = e.combatants.find((x) => x.id === k.who); return c && (c.character ? people[c.character]?.concentration : c.concentration) === k.spell; });
 export const initBonus = (c: Combatant, w: Pick<World, 'people'>) => (c.character ? w.people[c.character]?.init ?? 0 : c.block ? initOf(c.block) : 0);
-const dexOf = initBonus;
+const dexOf = (c: Combatant, w: World) => (c.fixed ? -999 : initBonus(c, w));
 
 /** Highest first; ties go to the higher bonus when the fight starts, and afterwards stay as the DM left them. Linked combatants stay together. */
 function sort(e: Encounter, w: World, ties = false): Encounter {
@@ -144,6 +165,11 @@ function sort(e: Encounter, w: World, ties = false): Encounter {
   const first = (c: Combatant) => (c.group ? Math.min(...e.combatants.filter((x) => x.group === c.group).map((x) => place.get(x.id)!)) : place.get(c.id)!);
   return { ...e, combatants: [...e.combatants].sort((a, b) => (b.initiative ?? -999) - (a.initiative ?? -999) || (ties ? lead(b) - lead(a) : 0) || first(a) - first(b) || place.get(a.id)! - place.get(b.id)!) };
 }
+/** How a contest stands: whoever was knocked out last did best. Those who fell together share a place. */
+export const fallen = (e: Encounter) => e.combatants.filter((c) => c.ko && c.character).sort((a, b) => a.ko! - b.ko!);
+/** Seconds this turn may take, for a character's turn only. */
+export const limitOf = (e: Encounter, s: TableSettings) => (e.running && s.limit && e.combatants.find((c) => c.id === e.active)?.character ? s.limit + (e.more ?? 0) : 0);
+
 function numbered(list: Combatant[], name: string): number { return list.reduce((n, c) => (c.name === name && c.block ? Math.max(n, c.number ?? 1) : n), 0); }
 
 export function rollExpr(expr: string, d: World['d']): number { let n = 0; for (const m of expr.replace(/[−–]/g, '-').matchAll(/([+-]?)\s*(?:(\d+)d(\d+)|(\d+))/g)) { const v = m[2] ? Array.from({ length: Number(m[2]) }, () => d(Number(m[3]))).reduce((a, b) => a + b, 0) : Number(m[4]); n += m[1] === '-' ? -v : v; } return n; }
@@ -162,6 +188,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     if (w.settings.group === 'none') return;
     const seen = new Map<string, string>();
     e = { ...e, combatants: e.combatants.map((c) => {
+      if (c.fixed) return c;
       if (c.group) { if (!c.character) seen.set(w.settings.group === 'sides' ? c.side : c.name, c.group); return c; }
       const key = w.settings.group === 'sides' ? c.side : c.character ? '' : c.name;
       if (!key) return c;
@@ -174,7 +201,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
   };
   const setInit = (id: string, n: number | null) => { const g = by(id)?.group; e = { ...e, combatants: e.combatants.map((c) => (c.id === id || (g && c.group === g) ? { ...c, initiative: n } : c)) }; };
   const roll = (c: Combatant) => { const p = person(c); const a = w.d(20); return (p?.adv ? Math.max(a, w.d(20)) : a) + initBonus(c, w); };
-  const rollFor = (list: Combatant[]) => { const done = new Set<string>(); for (const c of list) { if (c.group && done.has(c.group)) continue; if (c.group) done.add(c.group); setInit(c.id, roll(c)); } };
+  const rollFor = (list: Combatant[]) => { const done = new Set<string>(); for (const c of list) { if ((c.fixed && c.initiative !== null) || (c.group && done.has(c.group))) continue; if (c.group) done.add(c.group); setInit(c.id, roll(c)); } };
   /** Someone who joins a running fight has a place in it at once. */
   const enter = (list: Combatant[]) => {
     e = { ...e, combatants: [...e.combatants, ...list] };
@@ -198,7 +225,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
   /** Adds the time since the turn began to whoever had it. */
   const clock = () => { const now = w.now(); const ms = e.turnAt ? Math.max(0, now - e.turnAt) : 0; const c = e.active ? by(e.active) : undefined; e = { ...e, ms: e.ms + ms, dmMs: e.dmMs + (c?.character ? 0 : ms), turnAt: now }; if (c) put(c.id, (x) => ({ ...x, ms: x.ms + ms })); };
   const begin = (id: string, counting = true) => {
-    e = { ...e, active: id };
+    e = { ...e, active: id, more: undefined };
     const c = by(id)!;
     if (counting) { tick(id, 'start'); put(id, (x) => ({ ...x, rounds: x.rounds + 1 })); }
     const used = { ...by(id)!.used };
@@ -221,14 +248,40 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     for (let i = 1; i <= list.length; i++) { const j = at + i; const c = list[j % list.length]; if (!c.out) return { c, wraps: j >= list.length }; }
     return { c: list[Math.max(0, at)], wraps: true };
   };
+  const bound = (t: Tally, n: number) => Math.max(-9999, Math.min(t.max ?? 9999, n));
+  /** Ending a turn in the right place counts. */
+  const scoreHere = (id: string) => {
+    const c = by(id);
+    const map = e.map;
+    if (!c || !map || map.off || c.out || c.scored === e.round || isDown(c)) return;
+    for (const a of map.areas ?? []) {
+      const t = a.gives && e.tallies?.find((x) => x.id === a.gives!.counter);
+      if (!a.gives || !t || !standsIn(map, a, c)) continue;
+      const n = rivalsIn({ combatants: e.combatants, map, ffa: e.ffa }, w.people, a, id).length ? a.gives.shared : a.gives.alone;
+      if (!n) continue;
+      if (t.each) put(id, (x) => ({ ...x, scored: e.round, counts: { ...x.counts, [t.id]: bound(t, (x.counts?.[t.id] ?? t.from) + n) } }));
+      else { put(id, (x) => ({ ...x, scored: e.round })); e = { ...e, tallies: e.tallies!.map((x) => (x.id === t.id ? { ...x, value: bound(x, x.value + n) } : x)) }; }
+      say(`${nm(c)} ended their turn in ${a.name}: ${n > 0 ? '+' : '−'}${Math.abs(n)} ${t.name}.`);
+    }
+  };
+  /** The floor goes on falling at the top of a round. */
+  const floorFalls = () => {
+    const r = e.map && !e.map.off ? newRound(e.map, e.round, w.d) : undefined;
+    if (!r) return;
+    e = { ...e, map: r.map };
+    const t = [r.fell && `${r.fell} tile${r.fell === 1 ? '' : 's'} fell`, r.warned && `${r.warned} ${r.warned === 1 ? 'is' : 'are'} about to`].filter(Boolean).join(', ');
+    if (t) { say(`${t}.`); notes.push(`${t}.`); }
+  };
   const next = () => {
     if (!e.running || !e.combatants.length) return;
     clock();
+    if (e.active) scoreHere(e.active);
     if (e.active) tick(e.active, 'end');
     let { c, wraps } = step();
     if (wraps) {
       e = { ...e, round: e.round + 1 };
       say(`Round ${e.round}.`);
+      floorFalls();
       if (w.settings.reroll) { rollFor(inIt().filter((x) => !x.character)); e = sort({ ...e, active: null }, w, true); c = e.combatants.find((x) => !skip(x)) ?? inIt()[0] ?? c; say('Monsters rerolled initiative.'); }
       // timers that ran out more than a round ago can't be taken back any more
       e = { ...e, combatants: e.combatants.map((x) => ({ ...x, tags: x.tags.filter((t) => t.over === undefined || t.over >= e.round - 1) })) };
@@ -247,7 +300,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     e = { ...e, checks: e.checks.filter((x) => !gone.has(x.who)), combatants: e.combatants.filter((c) => !gone.has(c.id)).map((c) => ({ ...c, tags: c.tags.map((t) => (t.of && gone.has(t.of) ? { ...t, of: to.get(t.of), until: 'start' as const } : t)) })) };
     e = { ...e, combatants: e.combatants.map((c) => (c.group && e.combatants.filter((x) => x.group === c.group).length < 2 ? { ...c, group: undefined } : c)) };
   };
-  const calm = (c: Combatant): Combatant => ({ ...c, initiative: null, out: undefined, reaction: undefined, rounds: 0, ms: 0, tags: c.tags.filter((t) => t.left === undefined) });
+  const calm = (c: Combatant): Combatant => ({ ...c, initiative: c.fixed ? c.initiative : null, out: undefined, reaction: undefined, scored: undefined, rounds: 0, ms: 0, tags: c.tags.filter((t) => t.left === undefined) });
   const stop = () => { if (!e.running) return; clock(); for (const c of e.combatants) charDo(c, (ch) => (ch.play.turn ? K.endTurns(ch) : ch)); e = { ...e, running: false, active: null, turnAt: undefined, checks: [] }; };
 
   switch (op.do) {
@@ -265,11 +318,44 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'add-characters': { const add = [...new Set(op.ids)].filter((id) => w.people[id]?.edition === e.edition && !e.combatants.some((c) => c.character === id)); enter(add.map((id) => fresh({ name: w.people[id].name, character: id, side: 'ally' }))); if (add.length) say(`${add.map((id) => w.people[id].name).join(', ')} joined.`); break; }
     case 'add-quick': {
       const block: Monster = { id: 'quick', name: op.name, size: '', type: '', ac: op.ac, hp: op.hp, speed: '', scores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, initiative: op.init, cr: 0, xp: 0 };
-      return act(e, { do: 'add-monsters', block, qty: op.qty ?? 1, hp: 'average', side: op.side }, w);
+      const had = new Set(e.combatants.map((c) => c.id));
+      const out = act(e, { do: 'add-monsters', block: op.exact ? { ...block, initiative: 0 } : block, qty: op.qty ?? 1, hp: 'average', side: op.side }, op.exact ? { ...w, settings: { ...w.settings, group: 'none' } } : w);
+      if (!op.exact) return out;
+      e = { ...out.e, combatants: out.e.combatants.map((c) => (had.has(c.id) ? c : { ...c, initiative: op.init, fixed: true })) };
+      return { ...out, e: e.running ? sort(e, w) : e };
     }
-    case 'add-from': enter(op.combatants.filter((c) => !c.character || !e.combatants.some((x) => x.character === c.character)).map((c) => { const id = w.id(); return { ...calm(c), id, group: undefined, tags: [], number: c.block ? (e.combatants.some((x) => x.name === c.name && x.number === c.number) ? numbered(e.combatants, c.name) + (c.number ?? 1) : c.number) : undefined }; })); break;
+    case 'ffa': {
+      e = { ...e, ffa: op.on || undefined };
+      const all = e.combatants.filter((c) => c.character).map((c) => c.id);
+      // afterwards, whoever was on their own is back in the party
+      if (e.map) e = { ...e, map: { ...e.map, teams: op.on ? { ...e.map.teams, ...Object.fromEntries(all.map((id) => [id, ''])) } : Object.fromEntries(Object.entries(e.map.teams).filter(([id, t]) => t || !all.includes(id))) } };
+      say(op.on ? 'Free-for-all: every character is on their own.' : 'The free-for-all is over. The characters are one party again.');
+      break;
+    }
+    case 'knock-out': {
+      const who = op.ids.map(by).filter((c): c is Combatant => !!c && !c.ko && !c.out);
+      if (!e.running || !who.length) break;
+      const gone = new Set(who.map((c) => c.id));
+      const left = inIt().filter((c) => !gone.has(c.id));
+      if (!left.length) { notes.push('Somebody has to stay in the fight. End it instead.'); break; }
+      const place = left.filter((c) => c.character).length + 1;
+      const list = e.combatants;
+      const heir = (id: string) => { const i = list.findIndex((c) => c.id === id); for (let j = 1; j <= list.length; j++) { const c = list[(i + j) % list.length]; if (!gone.has(c.id) && !c.out) return c.id; } return undefined; };
+      const to = new Map(who.map((c) => [c.id, heir(c.id)]));
+      let hop = 0;
+      while (e.active && gone.has(e.active) && hop++ < 200) next();
+      e = { ...e, checks: e.checks.filter((x) => !gone.has(x.who)), combatants: e.combatants.map((c) => ({ ...c, tags: c.tags.map((t) => (t.of && gone.has(t.of) ? { ...t, of: to.get(t.of), until: 'start' as const } : t)), ...(gone.has(c.id) ? { out: true, group: undefined, reaction: undefined, initiative: c.fixed ? c.initiative : null, ...(c.character ? { ko: place } : {}) } : {}) })) };
+      if (e.map) e = { ...e, map: { ...e.map, tokens: Object.fromEntries(Object.entries(e.map.tokens).filter(([id]) => !gone.has(id))) } };
+      for (const c of who) charDo(c, (ch) => { const t = ch.play.turn ? K.endTurns(ch) : ch; return { ...t, play: { ...t.play, ...(t.play.hp !== null && t.play.hp <= 0 ? { hp: 1 } : {}), death: { success: 0, fail: 0 }, conditions: t.play.conditions.filter((x) => x !== 'Unconscious') } }; });
+      say(`${names(op.ids)} ${who.length > 1 ? 'are' : 'is'} out.`);
+      const last = left.filter((c) => c.character);
+      if (e.ffa && last.length === 1) { const t = `${nm(last[0])} is the last one standing.`; say(t); notes.push(t); }
+      break;
+    }
+    case 'more-time': if (e.running) { e = { ...e, more: Math.min(10_000, (e.more ?? 0) + op.seconds) }; notes.push(`${op.seconds} more seconds for this turn.`); } break;
+    case 'add-from': enter(op.combatants.filter((c) => !c.character || !e.combatants.some((x) => x.character === c.character)).map((c) => { const id = w.id(); return { ...calm(c), id, ko: undefined, group: undefined, tags: [], number: c.block ? (e.combatants.some((x) => x.name === c.name && x.number === c.number) ? numbered(e.combatants, c.name) + (c.number ?? 1) : c.number) : undefined }; })); break;
     case 'remove': say(`Removed ${names(op.ids)}.`); leave(op.ids); break;
-    case 'duplicate': for (const id of op.ids) { const c = by(id); if (!c?.block) continue; const n = numbered(e.combatants, c.name); if (!c.number) put(id, (x) => ({ ...x, number: 1 })); enter([{ ...c, id: w.id(), alias: undefined, number: n + 1, hp: c.max, temp: 0, tags: [], concentration: undefined, used: {}, rounds: 0, ms: 0 }]); } break;
+    case 'duplicate': for (const id of op.ids) { const c = by(id); if (!c?.block) continue; const n = numbered(e.combatants, c.name); if (!c.number) put(id, (x) => ({ ...x, number: 1 })); enter([{ ...c, id: w.id(), counts: undefined, scored: undefined, alias: undefined, number: n + 1, hp: c.max, temp: 0, tags: [], concentration: undefined, used: {}, rounds: 0, ms: 0 }]); } break;
     case 'clean': { const gone = e.combatants.filter((c) => !c.character && isDown(c)).map((c) => c.id); if (!gone.length) notes.push('Nobody is down.'); else { say(`Cleared away ${names(gone)}.`); leave(gone); } break; }
     case 'clear': stop(); leave(e.combatants.map((c) => c.id)); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined }; break;
     case 'reset': {
@@ -278,19 +364,20 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       if (map && op.map && !kept) throw new NoMove('There is nothing saved to put the map back to.');
       if (map && op.map && kept) map = tidy(restore(map, kept, op.map.what, e.combatants), e.combatants);
       if (map && op.close) map = { ...map, open: undefined };
-      stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })), ...(map ? { map } : {}) }; break;
+      stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), ko: undefined, counts: undefined, hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })), ...(e.tallies ? { tallies: e.tallies.map((t) => ({ ...t, value: t.from })) } : {}), ...(map ? { map } : {}) }; break;
     }
     case 'start': {
       if (!e.combatants.length) { notes.push('Add someone first.'); break; }
       if (e.running) break;
       const out = new Set(op.out ?? []);
       if (e.combatants.every((c) => out.has(c.id))) { notes.push('Choose at least one who takes part.'); break; }
-      e = { ...e, combatants: e.combatants.map((c) => (out.has(c.id) ? { ...c, out: true, initiative: null, group: undefined } : { ...c, out: undefined })) };
+      e = { ...e, combatants: e.combatants.map((c) => (out.has(c.id) ? { ...c, ko: undefined, out: true, initiative: c.fixed ? c.initiative : null, group: undefined } : { ...c, ko: undefined, out: undefined })) };
       for (const [id, n] of Object.entries(op.rolls ?? {})) if (by(id) && !out.has(id)) setInit(id, n);
       rollFor(inIt().filter((c) => c.initiative === null));
-      e = sort({ ...e, running: true, round: 1, ms: 0, dmMs: 0, turnAt: w.now(), stats: undefined, combatants: e.combatants.map((c) => ({ ...c, rounds: 0, ms: 0 })) }, w, true);
+      e = sort({ ...e, running: true, round: 1, ms: 0, dmMs: 0, turnAt: w.now(), stats: undefined, combatants: e.combatants.map((c) => ({ ...c, rounds: 0, ms: 0, scored: undefined })) }, w, true);
       if (e.map) e = { ...e, map: begun(e.map, w.now()) };
       say('The fight began.');
+      floorFalls();
       const first = (e.combatants.find((c) => !skip(c)) ?? inIt()[0]).id;
       for (const c of inIt()) if (c.id !== first) ready(c);
       begin(first);
@@ -300,7 +387,8 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       const who = op.ids.map(by).filter((c): c is Combatant => !!c && !!c.out === op.on);
       if (!e.running || !who.length) break;
       if (op.on) {
-        for (const c of who) put(c.id, (x) => ({ ...x, out: undefined }));
+        // whoever fell after them did one place worse than it seemed
+        for (const c of who) { if (c.ko) { const at = by(c.id)!.ko!; e = { ...e, combatants: e.combatants.map((x) => (x.ko && x.ko < at ? { ...x, ko: x.ko + 1 } : x)) }; } put(c.id, (x) => ({ ...x, out: undefined, ko: undefined })); }
         rollFor(who.map((c) => by(c.id)!).filter((c) => c.initiative === null));
         e = sort(e, w);
         who.forEach(ready);
@@ -311,7 +399,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       if (!inIt().some((c) => !gone.has(c.id))) { notes.push('Somebody has to stay in the fight. End it instead.'); break; }
       let hop = 0;
       while (e.active && gone.has(e.active) && hop++ < 200) next();
-      for (const c of who) { put(c.id, (x) => ({ ...x, out: true, initiative: null, group: undefined, reaction: undefined })); charDo(c, (ch) => (ch.play.turn ? K.endTurns(ch) : ch)); }
+      for (const c of who) { put(c.id, (x) => ({ ...x, out: true, initiative: x.fixed ? x.initiative : null, group: undefined, reaction: undefined })); charDo(c, (ch) => (ch.play.turn ? K.endTurns(ch) : ch)); }
       say(`${names(op.ids)} left the fight.`);
       break;
     }
@@ -339,7 +427,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       begin(list[j].id, false);
       break;
     }
-    case 'turn': if (e.running && by(op.id)) { if (by(op.id)!.out) { put(op.id, (c) => ({ ...c, out: undefined })); rollFor([by(op.id)!]); e = sort(e, w); } clock(); begin(op.id, false); } break;
+    case 'turn': if (e.running && by(op.id)) { if (by(op.id)!.out) { put(op.id, (c) => ({ ...c, out: undefined, ko: undefined })); rollFor([by(op.id)!]); e = sort(e, w); } clock(); begin(op.id, false); } break;
     case 'initiative': for (const [id, n] of Object.entries(op.set)) if (by(id)) { setInit(id, n); if (n !== null) say(`${nm(by(id)!)} has initiative ${n}.`); } if (e.running) e = sort(e, w); break;
     case 'roll-initiative': rollFor(e.combatants.filter((c) => (op.ids ? op.ids.includes(c.id) : !c.out))); say(op.ids ? `Rolled initiative for ${names(op.ids)}.` : 'Everyone’s initiative was rolled again.'); if (e.running) e = sort(e, w, true); break;
     case 'link': { if (op.ids.length < 2) break; const g = w.id(); const n = Math.max(...op.ids.map((id) => by(id)?.initiative ?? -999)); e = { ...e, combatants: e.combatants.map((c) => (op.ids.includes(c.id) ? { ...c, group: g, initiative: n === -999 ? null : n } : c)) }; if (e.running) e = sort(e, w); break; }
@@ -423,9 +511,19 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'block': { const c = by(op.id); if (!c?.block) break; const grew = op.block.hp !== c.block.hp ? op.block.hp - c.max : 0; put(op.id, (x) => ({ ...x, block: op.block, name: op.block.name, image: op.block.image ?? x.image, max: Math.max(1, x.max + grew), hp: Math.min(Math.max(1, x.max + grew), x.hp + Math.max(0, grew)) })); say(`${nm(c)}’s stat block was changed.`); break; }
     case 'about': e = { ...e, ...(op.name !== undefined ? { name: op.name.trim().slice(0, 200) || e.name } : {}), ...(op.folder !== undefined ? { folder: op.folder.trim().slice(0, 200) || undefined } : {}), ...(op.notes !== undefined ? { notes: op.notes.slice(0, 50_000) || undefined } : {}) }; break;
     case 'restore-party': for (const c of e.combatants) charDo(c, (ch) => ({ ...ch, play: { ...ch.play, hp: null, death: { success: 0, fail: 0 } } })); say('The party is back to full hit points.'); break;
+    case 'tally': { const l = e.tallies ?? []; const had = l.find((t) => t.id === op.put.id); const t: Tally = { ...op.put, value: op.put.value ?? had?.value ?? op.put.from }; e = { ...e, tallies: had ? l.map((x) => (x === had ? t : x)) : [...l, t] }; break; }
+    case 'tally-off': e = { ...e, tallies: e.tallies?.filter((t) => t.id !== op.id), combatants: e.combatants.map((c) => { if (c.counts?.[op.id] === undefined) return c; const { [op.id]: _, ...counts } = c.counts; return { ...c, counts }; }) }; break;
+    case 'count': {
+      const t = e.tallies?.find((x) => x.id === op.id);
+      if (!t) break;
+      const to = (n: number) => bound(t, op.to ?? n + (op.by ?? 0));
+      if (!t.each) { e = { ...e, tallies: e.tallies!.map((x) => (x === t ? { ...t, value: to(t.value) } : x)) }; say(`${t.name}: ${to(t.value)}.`); break; }
+      for (const id of op.ids ?? []) { const c = by(id); if (!c) continue; const n = to(c.counts?.[t.id] ?? t.from); put(id, (x) => ({ ...x, counts: { ...x.counts, [t.id]: n } })); say(`${nm(c)}, ${t.name}: ${n}.`); }
+      break;
+    }
     case 'say': say(op.text.slice(0, 500)); break;
     case 'map': {
-      const r = actMap(e, op.map, w.people, w.now());
+      const r = actMap(e, op.map, w.people, w.now(), w.d);
       const { map: _, ...rest } = e;
       e = r.map ? { ...rest, map: r.map } : rest;
       if (r.said) say(r.said);
@@ -441,6 +539,8 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
   }
   if (e.map && e !== was) {
     let map = tidy(e.map, e.combatants);
+    // in a free-for-all, someone new is on their own too
+    if (e.ffa) { const late = e.combatants.filter((c) => c.character && map.teams[c.id] === undefined); if (late.length) map = { ...map, teams: { ...map.teams, ...Object.fromEntries(late.map((c) => [c.id, ''])) } }; }
     // while a map is being prepared, nobody is looking yet
     if (mapShown({ running: e.running, map })) map = remember({ combatants: e.combatants, map }, w.people);
     if (map !== e.map) e = { ...e, map };
@@ -472,24 +572,42 @@ export { crText };
 
 // ---------------------------------------------------------------- what players get to see
 
-export type Health = 'healthy' | 'hurt' | 'bloodied' | 'down';
-export const healthOf = (hp: number, max: number): Health => (hp <= 0 ? 'down' : hp >= max ? 'healthy' : hp * 2 <= max ? 'bloodied' : 'hurt');
-export interface Seen { id: string; name: string; initiative: number | null; character?: string; mine?: boolean; foe: boolean; active: boolean; health?: Health; hp?: string; ac?: number; tags: { text: string; left?: number }[]; reaction?: boolean; color?: string; image?: string }
+export type Health = 'healthy' | 'hurt' | 'bloodied' | 'critical' | 'down';
+export const healthOf = (hp: number, max: number): Health => (hp <= 0 ? 'down' : hp >= max ? 'healthy' : hp * 4 <= max ? 'critical' : hp * 2 <= max ? 'bloodied' : 'hurt');
+export interface Seen { id: string; name: string; initiative: number | null; character?: string; mine?: boolean; foe: boolean; active: boolean; health?: Health; hp?: string; ac?: number; tags: { text: string; left?: number }[]; reaction?: boolean; color?: string; image?: string; counts?: { name: string; value: number; max?: number }[] }
 export interface PlayerView {
   name: string; running: boolean; round?: number; turnAt?: number; combatants: Seen[]; suggest: boolean; timer: boolean; activeFirst: boolean; stats?: Stats;
   /** waiting for this player: concentration saves of their characters */
   checks: Check[];
   /** the shown turn has passed to someone the players can't see */
   between?: boolean;
+  /** seconds this turn may take */
+  limit?: number;
+  ffa?: boolean;
+  /** who is out, the best place first */
+  fallen: { id: string; name: string; place: number; mine?: boolean }[];
+  /** all of this player's characters are out */
+  out?: boolean;
+  /** counted for everyone together */
+  tallies?: { name: string; value: number; max?: number }[];
   /** my suggestions the DM hasn't answered */
   waiting: number;
+}
+/** The arena itself, say: it takes turns, but isn't anywhere and can't be hurt or lost from sight. */
+export const isPlace = (e: Encounter, c: Combatant) => !!c.fixed && (c.block?.id ?? 'quick') === 'quick' && !c.character && !e.map?.tokens[c.id];
+/** What is counted for one of them, and what they carry is worth. */
+export function countsOf(e: Encounter, c: Combatant): { id: string; name: string; value: number; max?: number; show: Tally['show'] }[] {
+  if (isPlace(e, c)) return [];
+  const held = (e.map?.things ?? []).filter((t) => t.by === c.id && t.worth && !t.hidden);
+  return [...(e.tallies ?? []).filter((t) => t.each && (c.character || c.counts?.[t.id] !== undefined)).map((t) => ({ id: t.id, name: t.name, value: c.counts?.[t.id] ?? t.from, ...(t.max !== undefined ? { max: t.max } : {}), show: t.show })), ...(held.length ? [{ id: '', name: 'Carried', value: held.reduce((n, t) => n + t.worth!, 0), show: 'all' as const }] : [])];
 }
 /** Built from scratch, field by field: nothing the DM keeps secret can slip through. */
 export function playerView(e: Encounter, people: Record<string, Person>, s: TableSettings, me?: string, suggestions: Suggestion[] = [], sees?: (c: Combatant) => boolean): PlayerView {
   const own = (c: Combatant) => !!me && !!c.character && people[c.character]?.owner === me;
-  const show = (c: Combatant) => own(c) || (!c.hidden && (e.running || s.early || !!c.character || mapShown(e)) && (!sees || sees(c)));
+  const show = (c: Combatant) => own(c) || (!c.hidden && (e.running || s.early || !!c.character || mapShown(e)) && (!sees || sees(c) || isPlace(e, c)));
   // someone who has left the group no longer tells you exactly how they are
-  const allied = (c: Combatant) => !mapShown(e) || !me || own(c) || e.combatants.some((x) => own(x) && !!teamOf(e.map, x) && teamOf(e.map, x) === teamOf(e.map, c));
+  const team = (c: Combatant) => (e.map ? teamOf(e.map, c) : '');
+  const allied = (c: Combatant) => own(c) || (!e.ffa && (!mapShown(e) || !me)) || e.combatants.some((x) => own(x) && !!team(x) && team(x) === team(c));
   const seen = e.combatants.filter((c) => show(c) && !(e.running && c.out));
   let active = e.active;
   let between = false;
@@ -499,17 +617,23 @@ export function playerView(e: Encounter, people: Record<string, Person>, s: Tabl
     active = null;
     for (let i = 1; i <= e.combatants.length; i++) { const c = e.combatants[(at - i + e.combatants.length * 2) % e.combatants.length]; if (seen.includes(c)) { active = c.id; break; } }
   }
+  const limit = between ? 0 : limitOf(e, s);
+  const ours = e.combatants.filter(own);
+  const all = (e.tallies ?? []).filter((t) => !t.each && t.show === 'all').map((t) => ({ name: t.name, value: t.value, ...(t.max !== undefined ? { max: t.max } : {}) }));
   return {
-    name: e.running ? '' : mapShown(e) ? 'Exploring' : e.stats ? 'The fight is over' : 'Getting ready', running: e.running, ...(s.round && e.running ? { round: e.round } : {}), ...(s.timer && e.running ? { turnAt: e.turnAt } : {}), suggest: s.suggest && e.running, timer: s.timer, activeFirst: s.activeFirst, ...(between ? { between } : {}),
+    ...(all.length ? { tallies: all } : {}),
+    fallen: fallen(e).map((c) => ({ id: c.id, name: nameOf(c, people), place: c.ko!, ...(own(c) ? { mine: true } : {}) })), ...(ours.length && ours.every((c) => c.ko) ? { out: true } : {}), ...(e.ffa ? { ffa: true } : {}), ...(limit ? { limit } : {}),
+    name: e.running ? '' : mapShown(e) ? 'Exploring' : e.stats ? 'The fight is over' : 'Getting ready', running: e.running, ...(s.round && e.running ? { round: e.round } : {}), ...((s.timer || limit) && e.running ? { turnAt: e.turnAt } : {}), suggest: s.suggest && e.running, timer: s.timer, activeFirst: s.activeFirst, ...(between ? { between } : {}),
     ...(e.stats && s.stats === 'all' ? { stats: e.stats } : {}), waiting: suggestions.filter((x) => x.by === me).length,
     checks: me ? checksOf(e, people).filter((k) => { const c = e.combatants.find((x) => x.id === k.who); return c?.character && people[c.character]?.owner === me; }) : [],
     combatants: seen.map((c): Seen => {
       const p = c.character ? people[c.character] : undefined;
       const [hp, max, temp] = p ? [p.hp, p.max, p.temp] : [c.hp, c.max, c.temp];
       const mine = !!p && p.owner === me;
-      const how = p ? (mine ? 'exact' : s.playerHp === 'exact' && !allied(c) ? 'words' : s.playerHp) : s.monsterHp;
+      const counts = countsOf(e, c).filter((t) => t.show === 'all' || (t.show === 'own' && mine)).map(({ show: _, id: __, ...t }) => t);
+      const how = isPlace(e, c) ? 'none' : p ? (mine ? 'exact' : s.playerHp === 'exact' && !allied(c) ? 'words' : s.playerHp) : s.monsterHp;
       return {
-        id: c.id, name: nameOf(c, people), initiative: c.initiative, foe: c.side === 'foe', active: c.id === active, ...(c.character ? { character: c.character } : {}), ...(mine ? { mine } : {}),
+        id: c.id, name: nameOf(c, people), initiative: c.initiative, foe: c.side === 'foe', active: c.id === active, ...(c.character ? { character: c.character } : {}), ...(mine ? { mine } : {}), ...(counts.length ? { counts } : {}),
         ...(how === 'exact' ? { hp: `${hp}${temp ? `+${temp}` : ''}/${max}`, health: healthOf(hp, max) } : how === 'taken' ? { hp: hp >= max ? '0' : `−${max - hp}` } : how === 'words' ? { health: healthOf(hp, max) } : {}),
         ...(p && (mine || c.showAc) ? { ac: p.ac } : c.showAc && c.block ? { ac: c.block.ac } : {}),
         tags: tagsOf(c, p).filter((t) => !t.hidden).map((t) => ({ text: t.text, ...(t.left !== undefined ? { left: t.left } : {}) })),

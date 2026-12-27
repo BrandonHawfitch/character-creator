@@ -143,8 +143,14 @@ export function shortRest(c: Character, s: Sheet): Character {
   return play(c, { resourcesUsed: used, pactUsed: 0, turn: null, buffs: c.play.buffs.filter((b) => b === 'mage-armor' || b === 'aid') }, 'Short rest.');
 }
 
+/** Uses that come back for each event of a contest, whenever the DM says a new one begins. */
+export function newEvent(c: Character, s: Sheet, o: { heal?: boolean; clear?: boolean } = {}): Character {
+  const used = Object.fromEntries(Object.entries(c.play.resourcesUsed).filter(([id]) => s.resources.find((r) => r.id === id)?.reset !== 'event'));
+  return play(c, { resourcesUsed: used, ...(o.heal ? { hp: null, temp: 0, death: { success: 0, fail: 0 } } : {}), ...(o.clear ? { conditions: [] } : {}) }, 'A new event began.');
+}
+
 export function longRest(c: Character, s: Sheet): Character {
-  const used = Object.fromEntries(Object.entries(c.play.resourcesUsed).filter(([id]) => s.resources.find((r) => r.id === id)?.reset === 'none'));
+  const used = Object.fromEntries(Object.entries(c.play.resourcesUsed).filter(([id]) => ['none', 'event'].includes(s.resources.find((r) => r.id === id)?.reset ?? '')));
   // 2014: half your Hit Dice come back, biggest first. 2024: all of them
   const dice = { ...c.play.hitDiceUsed };
   if (c.edition === '2024') for (const k of Object.keys(dice)) delete dice[k];

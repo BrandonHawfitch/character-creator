@@ -3,7 +3,10 @@
  * The server uses this to decide what each player is sent; the browser uses the same rules to show where a step can go.
  */
 import type { Combatant, Encounter, Person } from './encounter.ts';
+import { crumble, floorAt, newFloor, refitLayers, shiftArea, smokeOf, tileAt, turnArea, type Area, type Floor, type Layers, type Thing, type Tile } from './layers.ts';
 import type { Edition } from './types.ts';
+
+export * from './layers.ts';
 
 export const MAX_SIDE = 80;
 export type WallKind = 'wall' | 'window' | 'secret' | 'door' | 'open' | 'locked';
@@ -12,7 +15,7 @@ export const WALLS: WallKind[] = ['wall', 'window', 'secret', 'door', 'open', 'l
 export const GROUND = { '.': 'Floor', g: 'Grass', d: 'Difficult', w: 'Water', x: 'Hazard', '#': 'Solid' } as const;
 export type Ground = keyof typeof GROUND;
 /** Squares are counted from the top left. An edge is "x,y,h" (the top of square x,y) or "x,y,v" (its left side). */
-export interface Grid { cols: number; rows: number; ground: string; walls: Record<string, WallKind> }
+export interface Grid { cols: number; rows: number; ground: string; walls: Record<string, WallKind>; floor?: Floor; /** where the floor is gone, for a device that isn't told about the tiles: one letter per square */ fell?: string }
 export interface Lamp { id: string; x: number; y: number; bright: number; dim: number }
 /** Where someone was, so a slip can be taken back while it has shown them nothing new. */
 interface Was { x: number; y: number; moved: number; diag: number; dash?: 'action' | 'bonus' }
@@ -20,6 +23,8 @@ export interface Token {
   x: number; y: number;
   /** squares across, when it isn't what the stat block says */
   size?: number;
+  /** feet above the ground */
+  height?: number;
   /** a light they carry: feet of bright, then dim */
   lamp?: [number, number];
   /** feet used this turn, what a Dash or the DM added, and diagonals counted so far */
@@ -30,7 +35,7 @@ export type Moves = 'turns' | 'free' | 'locked';
 /** What people in one group share: all they see, only where they are, or nothing. */
 export type Share = 'sight' | 'place' | 'none';
 export interface Picture { id: string; source: string; across: number; dx: number; dy: number }
-export interface BattleMap extends Grid {
+export interface BattleMap extends Grid, Layers {
   image?: Picture;
   light: 'bright' | 'dim' | 'dark';
   lamps: Lamp[];
@@ -54,15 +59,17 @@ export interface BattleMap extends Grid {
   open?: boolean;
   /** whether they may move while exploring; freely unless set */
   roam?: 'free' | 'locked';
+  /** as high as anyone can fly, in feet */
+  ceiling?: number;
   /** its starting point. Only the DM saves it */
   start?: Kept;
   /** how it stood when combat last started. Kept by itself, only used when asked for */
   home?: Kept;
 }
 /** A map at some moment. Those from before starting points have only the first two. */
-export interface Kept extends Partial<Pick<BattleMap, 'ground' | 'lamps' | 'light' | 'teams' | 'brush' | 'seen'>> { at?: number; tokens: Record<string, Token>; walls: Record<string, WallKind> }
+export interface Kept extends Partial<Pick<BattleMap, 'ground' | 'lamps' | 'light' | 'teams' | 'brush' | 'seen'>> { at?: number; tokens: Record<string, Token>; walls: Record<string, WallKind>; /** areas, floor and things */ layers?: Layers }
 /** What can be put back separately. */
-export const PARTS = ['places', 'doors', 'seen', 'fog', 'groups', 'build'] as const;
+export const PARTS = ['places', 'doors', 'layers', 'seen', 'fog', 'groups', 'build'] as const;
 export type Part = (typeof PARTS)[number];
 /** Whether players can see the map now: in a fight unless hidden, otherwise only once the DM has opened it. */
 export const mapShown = <E extends Pick<Encounter, 'running' | 'map'>>(e: E): e is E & { map: BattleMap } => !!e.map && (e.running ? !e.map.off : !!e.map.open);
@@ -85,26 +92,30 @@ export const SIZES: Record<string, number> = { tiny: 1, small: 1, medium: 1, lar
 export const sizeOf = (c: Pick<Combatant, 'block'>, t?: Token) => t?.size ?? SIZES[(c.block?.size ?? '').toLowerCase().split(/\s/)[0]] ?? 1;
 export function squaresOf(t: { x: number; y: number }, size: number): [number, number][] { const out: [number, number][] = []; for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) out.push([t.x + i, t.y + j]); return out; }
 /** Feet between two tokens, counting diagonals like any other square. */
-export function feetBetween(a: { x: number; y: number; size: number }, b: { x: number; y: number; size: number }) { const gap = (p: number, s: number, q: number, r: number) => Math.max(0, q - (p + s - 1), p - (q + r - 1)); return 5 * Math.max(gap(a.x, a.size, b.x, b.size), gap(a.y, a.size, b.y, b.size)); }
+export function feetBetween(a: { x: number; y: number; size: number; height?: number }, b: { x: number; y: number; size: number; height?: number }) { const gap = (p: number, s: number, q: number, r: number) => Math.max(0, q - (p + s - 1), p - (q + r - 1)); return Math.max(5 * gap(a.x, a.size, b.x, b.size), 5 * gap(a.y, a.size, b.y, b.size), Math.abs((a.height ?? 0) - (b.height ?? 0))); }
 
 // ---------------------------------------------------------------- walls and lines of sight
 
 interface Plan { cols: number; rows: number; solid: Uint8Array; /** left sides and tops: 1 stops sight, 2 stops movement */ v: Uint8Array; h: Uint8Array; from: Map<number, Uint8Array> }
 const plans = new Map<string, Plan>();
-const known = new WeakMap<object, { key: string; plan: Plan }>();
+const known = new WeakMap<object, Map<string, Plan>>();
 const STOPS: Record<WallKind, number> = { wall: 3, secret: 3, door: 3, locked: 3, window: 2, open: 0 };
-function planOf(g: Grid): Plan {
-  const quick = known.get(g.walls);
-  if (quick && quick.key === `${g.cols}|${g.rows}|${g.ground}`) return quick.plan;
-  const key = `${g.cols}|${g.rows}|${g.ground}|${JSON.stringify(g.walls)}`;
+/** With smoke, its squares block sight like rock does; such a plan is only for looking, never for moving. */
+function planOf(g: Grid, smoke?: Uint8Array): Plan {
+  const short = `${g.cols}|${g.rows}|${g.ground}|${smoke ? pack(smoke) : ''}`;
+  let quick = known.get(g.walls);
+  const hit = quick?.get(short);
+  if (hit) return hit;
+  const key = `${short}|${JSON.stringify(g.walls)}`;
   let p = plans.get(key);
   if (!p) {
-    p = { cols: g.cols, rows: g.rows, solid: Uint8Array.from(g.ground, (c) => (c === '#' ? 1 : 0)), v: new Uint8Array((g.cols + 1) * g.rows), h: new Uint8Array(g.cols * (g.rows + 1)), from: new Map() };
+    p = { cols: g.cols, rows: g.rows, solid: Uint8Array.from(g.ground, (c) => (c === '#' ? 1 : 0)).map((v, i) => v | (smoke?.[i] ?? 0)), v: new Uint8Array((g.cols + 1) * g.rows), h: new Uint8Array(g.cols * (g.rows + 1)), from: new Map() };
     for (const [k, kind] of Object.entries(g.walls)) { const [x, y, d] = k.split(','); if (d === 'v') p.v[Number(y) * (g.cols + 1) + Number(x)] = STOPS[kind]; else p.h[Number(y) * g.cols + Number(x)] = STOPS[kind]; }
     plans.set(key, p);
     if (plans.size > 12) plans.delete(plans.keys().next().value!);
   }
-  known.set(g.walls, { key: `${g.cols}|${g.rows}|${g.ground}`, plan: p });
+  if (!quick || quick.size > 5) known.set(g.walls, quick = new Map());
+  quick.set(short, p);
   return p;
 }
 /** What stands between a square and the one beside it. */
@@ -150,17 +161,21 @@ const far = (dx: number, dy: number) => Math.hypot(dx, dy) * 5 - 2;
 // ---------------------------------------------------------------- who sees what
 
 export const shareOf = (m: BattleMap): Share => m.share ?? 'sight';
-export interface Eyes { /** feet */ dark: number; /** blindsight, truesight and the like */ sharp: number; blind: boolean }
+export interface Eyes { /** feet */ dark: number; /** blindsight, truesight and tremorsense */ sharp: number; blind: boolean }
 type People = Record<string, Person>;
-type Scene = Pick<Encounter, 'combatants'> & { map: BattleMap };
+type Scene = Pick<Encounter, 'combatants' | 'ffa'> & { map: BattleMap };
 const hasTag = (c: Combatant, p: Person | undefined, t: string) => !!p?.conditions.includes(t) || c.tags.some((x) => x.over === undefined && x.text === t && !(p && !p.conditions.includes(t)));
 export function eyesOf(c: Combatant, p?: Person): Eyes {
   const senses = p ? p.senses : c.block?.senses ?? '';
   const range = (re: RegExp) => Math.max(0, ...[...senses.matchAll(re)].map((m) => Number(m[1])));
-  return { dark: range(/darkvision\D{0,12}(\d+)/gi), sharp: range(/(?:blindsight|truesight)\D{0,12}(\d+)/gi), blind: hasTag(c, p, 'Blinded') || hasTag(c, p, 'Unconscious') || /blind beyond/i.test(senses) };
+  return { dark: range(/darkvision\D{0,12}(\d+)/gi), sharp: range(/(?:blindsight|truesight|tremorsense)\D{0,12}(\d+)/gi), blind: hasTag(c, p, 'Blinded') || hasTag(c, p, 'Unconscious') || /blind beyond/i.test(senses) };
 }
 export const teamOf = (m: BattleMap, c: Combatant) => m.teams[c.id] ?? (c.character ? 'party' : '');
+/** In a free-for-all, who someone is with: their group, or nobody but themselves. Monsters still stick together. */
+const campOf = (s: Scene, c: Combatant) => { if (!s.ffa) return undefined; const team = teamOf(s.map, c); return team ? `t:${team}` : c.character ? `c:${c.id}` : c.side; };
 
+/** Where a thing is: on its square, or with whoever carries it. */
+export const whereIs = (m: Pick<BattleMap, 'tokens'>, t: Thing) => { const by = t.by ? m.tokens[t.by] : undefined; return { x: by?.x ?? t.x, y: by?.y ?? t.y }; };
 /** 0 dark, 1 dim, 2 bright, for every square. */
 function lightOn(s: Scene): Uint8Array {
   const { map: m } = s;
@@ -169,6 +184,7 @@ function lightOn(s: Scene): Uint8Array {
   const p = planOf(m);
   const lamps: { x: number; y: number; bright: number; dim: number }[] = [...m.lamps];
   for (const c of s.combatants) { const t = m.tokens[c.id]; if (t?.lamp) lamps.push({ x: t.x, y: t.y, bright: t.lamp[0], dim: t.lamp[1] }); }
+  for (const t of m.things ?? []) if (t.lamp && !t.hidden) lamps.push({ ...whereIs(m, t), bright: t.lamp[0], dim: t.lamp[1] });
   for (const l of lamps) {
     if (!inside(m, l.x, l.y)) continue;
     const lines = linesFrom(p, l.x, l.y);
@@ -188,6 +204,10 @@ export function sights(s: Scene, people: People) {
   const { map: m } = s;
   const n = m.cols * m.rows;
   const p = planOf(m);
+  const smoke = smokeOf(m);
+  const thin = smoke && planOf(m, smoke);
+  /** Smoke hides a square, unless it is right beside whoever looks. */
+  const hazy = (x0: number, y0: number, x: number, y: number) => !!thin && Math.max(Math.abs(x - x0), Math.abs(y - y0)) > 1 && (smoke[at(m, x0, y0)] === 1 || smoke[at(m, x, y)] === 1 || !linesFrom(thin, x0, y0)[at(m, x, y)]);
   const light = lightOn(s);
   const own = new Map<string, Sight>();
   const eyes = (c: Combatant): Sight => {
@@ -207,7 +227,8 @@ export function sights(s: Scene, people: People) {
         const near = e.sharp > 0 && d <= e.sharp;
         if (near) out.sharp[i] = 1;
         const dark = e.dark > 0 && d <= e.dark;
-        const v = near ? 3 : e.blind ? 0 : light[i] === 2 ? 3 : light[i] === 1 ? (dark ? 3 : 2) : dark ? 2 : 0;
+        // the outside of a cloud shows, but not what is in it
+        const v = near ? 3 : e.blind ? 0 : hazy(x0, y0, x, y) ? Number(smoke![at(m, x0, y0)] === 0 && smoke![i] === 1 && linesFrom(thin!, x0, y0)[i] === 1) : light[i] === 2 ? 3 : light[i] === 1 ? (dark ? 3 : 2) : dark ? 2 : 0;
         if (v > out.level[i]) out.level[i] = v;
       }
       const i = at(m, x0, y0);
@@ -281,7 +302,7 @@ export function sights(s: Scene, people: People) {
     const t = m.tokens[id];
     const e = eyesOf(c, c.character ? people[c.character] : undefined);
     const lines = !!t && squaresOf(t, sizeOf(c, t)).some(([a, b]) => inside(m, a, b) && linesFrom(p, a, b)[i] === 1);
-    const no = !t ? `${name(c)} isn’t on the map.` : !lines ? 'Something is in the way.' : e.blind ? `${name(c)} can’t see.` : `Too dark${e.dark ? `, and beyond ${e.dark} ft of darkvision` : ', and no darkvision'}.`;
+    const no = !t ? `${name(c)} isn’t on the map.` : !lines ? 'Something is in the way.' : e.blind ? `${name(c)} can’t see.` : squaresOf(t, sizeOf(c, t)).every(([a, b]) => !inside(m, a, b) || hazy(a, b, x, y)) ? 'Smoke is in the way.' : `Too dark${e.dark ? `, and beyond ${e.dark} ft of darkvision` : ', and no darkvision'}.`;
     return got === 1 ? `Explored earlier, out of sight now. ${no}` : `Not seen. ${no}`;
   };
   /** Several characters of one player see what any of them sees. */
@@ -311,6 +332,8 @@ export function spots(s: Scene, people: People, sight: Sight, c: Combatant): boo
   const gone = hasTag(c, c.character ? people[c.character] : undefined, 'Invisible');
   return squaresOf(t, sizeOf(c, t)).some(([x, y]) => inside(s.map, x, y) && sight.level[at(s.map, x, y)] >= 2 && (!gone || sight.sharp[at(s.map, x, y)] === 1));
 }
+/** For someone who is out and may watch it all. What the DM hid from everyone by hand stays hidden. */
+export function watching(m: BattleMap): Sight { const level = new Uint8Array(m.cols * m.rows).fill(3); paint(m, ['all'], level); return { level, sharp: new Uint8Array(level.length).fill(1) }; }
 /** Adds what everyone sees now to what they remember. */
 export function remember(s: Scene, people: People): BattleMap {
   const m = s.map;
@@ -329,12 +352,15 @@ export function remember(s: Scene, people: People): BattleMap {
 
 // ---------------------------------------------------------------- moving
 
-export interface Body { id: string; x: number; y: number; size: number; foe: boolean; down?: boolean }
+export interface Body { id: string; x: number; y: number; size: number; foe: boolean; down?: boolean; height?: number; /** only in a free-for-all */ camp?: string }
 export interface Walker extends Body { crawling?: boolean; diag?: number }
 export interface Step { ok: boolean; cost: number; why?: string; /** in someone's space, so not a place to stop */ shared?: boolean }
 export const DIRS: [number, number, string][] = [[-1, -1, 'up and left'], [0, -1, 'up'], [1, -1, 'up and right'], [-1, 0, 'left'], [1, 0, 'right'], [-1, 1, 'down and left'], [0, 1, 'down'], [1, 1, 'down and right']];
 const touch = (a: { x: number; y: number; size: number }, b: { x: number; y: number; size: number }) => a.x < b.x + b.size && b.x < a.x + a.size && a.y < b.y + b.size && b.y < a.y + a.size;
-export const sharing = (w: Body, others: Body[]) => others.find((o) => o.id !== w.id && !o.down && touch(w, o));
+const against = (a: Body, b: Body) => (a.camp !== undefined && b.camp !== undefined ? a.camp !== b.camp : a.foe !== b.foe);
+/** One flies over the other. */
+const above = (a: Body, b: Body) => Math.abs((a.height ?? 0) - (b.height ?? 0)) >= 5 * Math.max(1, (a.height ?? 0) > (b.height ?? 0) ? b.size : a.size);
+export const sharing = (w: Body, others: Body[]) => others.find((o) => o.id !== w.id && !o.down && touch(w, o) && !above(w, o));
 
 /** One step, by the rules for moving on a grid. */
 export function stepTo(g: Grid, w: Walker, dx: number, dy: number, others: Body[], o: { edition: Edition; diagonals: BattleMap['diagonals'] }): Step {
@@ -342,15 +368,16 @@ export function stepTo(g: Grid, w: Walker, dx: number, dy: number, others: Body[
   const p = planOf(g);
   const to = { ...w, x: w.x + dx, y: w.y + dy };
   if (to.x < 0 || to.y < 0 || to.x + w.size > g.cols || to.y + w.size > g.rows) return no('That’s the edge of the map.');
+  if (!w.height && squaresOf(to, w.size).every(([x, y]) => (g.fell ? g.fell[at(g, x, y)] === 'o' : floorAt(g, x, y) === 'o'))) return no('The floor is gone there.');
   for (const [x, y] of squaresOf(w, w.size)) {
     if (rock(p, x + dx, y + dy)) return no('Something solid is in the way.');
     if (!dx || !dy) { if (side(p, x, y, dx, dy) & 2) { const k = edge(x, y, dx, dy); const kind = g.walls[k]; return no(kind === 'door' || kind === 'locked' ? 'The door is closed.' : 'A wall is in the way.'); } continue; }
     // the corner between the four squares has to be free
     if (side(p, x, y, dx, 0) & 2 || side(p, x, y, 0, dy) & 2 || side(p, x + dx, y, 0, dy) & 2 || side(p, x, y + dy, dx, 0) & 2 || rock(p, x + dx, y) || rock(p, x, y + dy)) return no('You can’t cut that corner.');
   }
-  const here = others.filter((b) => b.id !== w.id && touch(to, b));
-  if (here.some((b) => b.foe !== w.foe && !b.down && Math.abs(b.size - w.size) < 2)) return no('An enemy is in the way.');
-  const slow = squaresOf(to, w.size).some(([x, y]) => 'dw'.includes(g.ground[at(g, x, y)])) || here.some((b) => o.edition === '2014' || b.foe !== w.foe);
+  const here = others.filter((b) => b.id !== w.id && touch(to, b) && !above(to, b));
+  if (here.some((b) => against(b, w) && !b.down && Math.abs(b.size - w.size) < 2)) return no('An enemy is in the way.');
+  const slow = (!w.height && squaresOf(to, w.size).some(([x, y]) => 'dw'.includes(g.ground[at(g, x, y)]))) || here.some((b) => o.edition === '2014' || against(b, w));
   const base = dx && dy && o.diagonals === 'alternate' && (w.diag ?? 0) % 2 === 1 ? 10 : 5;
   return { ok: true, cost: base * (1 + Number(slow) + Number(!!w.crawling)), ...(here.some((b) => !b.down) ? { shared: true } : {}) };
 }
@@ -390,22 +417,26 @@ export const speedOf = (c: Combatant, p?: Person) => (p ? p.speed : Math.max(0, 
 export const allowance = (t: Token, speed: number) => speed * (1 + (t.dash ?? 0)) + (speed ? t.extra ?? 0 : 0);
 export const feetLeft = (t: Token, speed: number) => Math.max(0, allowance(t, speed) - (t.moved ?? 0));
 const fallen = (c: Combatant, p?: Person) => (p ? p.hp : c.hp) <= 0;
-export const bodies = (s: Scene, people: People): Body[] => s.combatants.flatMap((c) => { const t = s.map.tokens[c.id]; const p = c.character ? people[c.character] : undefined; return t ? [{ id: c.id, x: t.x, y: t.y, size: sizeOf(c, t), foe: c.side === 'foe', down: fallen(c, p) }] : []; });
+export const bodies = (s: Scene, people: People): Body[] => s.combatants.flatMap((c) => { const t = s.map.tokens[c.id]; const p = c.character ? people[c.character] : undefined; return t ? [{ id: c.id, x: t.x, y: t.y, size: sizeOf(c, t), foe: c.side === 'foe', down: fallen(c, p), ...(t.height ? { height: t.height } : {}), ...(s.ffa ? { camp: campOf(s, c) } : {}) }] : []; });
 
 // ---------------------------------------------------------------- changing the map
 
 export type MapOp =
   | { m: 'new'; cols: number; rows: number } | { m: 'size'; cols: number; rows: number } | { m: 'drop' } | { /** the place from another map, without anyone on it */ m: 'load'; map: BattleMap }
-  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share' | 'open' | 'roam'>> & { image?: Picture | null } }
+  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share' | 'open' | 'roam'>> & { image?: Picture | null; ceiling?: number | null } }
   | { m: 'walls'; set: Record<string, WallKind | ''> } | { m: 'ground'; at: number[]; to: Ground } | { m: 'lamps'; lamps: Lamp[] }
-  | { m: 'place'; at: Record<string, [number, number]> } | { m: 'lift'; ids: string[] } | { m: 'token'; ids: string[]; put: { size?: number | null; lamp?: [number, number] | null } }
+  | { m: 'place'; at: Record<string, [number, number]> } | { m: 'lift'; ids: string[] } | { m: 'token'; ids: string[]; put: { size?: number | null; height?: number; lamp?: [number, number] | null } }
   | { m: 'feet'; ids: string[]; extra?: number }
   | { /** saves the starting point */ m: 'keep'; clear?: boolean } | { m: 'return'; to: 'start' | 'fight'; what: Part[] }
   | { m: 'team'; ids: string[]; to: string }
   | { m: 'brush'; who: string; at: number[] | 'all'; to: '+' | '-' | '.' } | { m: 'forget'; who: string; at: number[] | 'all' }
-  | { m: 'step'; id: string; dx: number; dy: number; from: [number, number] } | { m: 'back'; id: string } | { m: 'dash'; id: string } | { m: 'stand'; id: string } | { m: 'door'; edge: string; to: 'open' | 'door' | 'locked'; id?: string };
+  | { m: 'step'; id: string; dx: number; dy: number; from: [number, number] } | { m: 'back'; id: string } | { m: 'dash'; id: string } | { m: 'stand'; id: string } | { m: 'door'; edge: string; to: 'open' | 'door' | 'locked'; id?: string }
+  | { /** adds one, or changes the one with this id */ m: 'area'; put: Area } | { m: 'area-off'; id: string } | { m: 'area-move'; id: string; dx: number; dy: number } | { m: 'area-turn'; id: string; about: 'self' | 'map' }
+  | { m: 'floor'; put: Partial<Pick<Floor, 'size' | 'auto' | 'random' | 'ring'>> | null } | { /** by square */ m: 'tiles'; at: number[]; to: Tile } | { m: 'fall' }
+  | { m: 'thing'; put: Thing } | { m: 'thing-off'; id: string } | { m: 'give'; thing: string; to: string }
+  | { m: 'take'; id: string; thing: string } | { m: 'leave'; id: string; thing: string };
 /** What a player's own device may send, after the server has checked whose turn it is. */
-export const PLAYER_OPS = ['step', 'back', 'dash', 'stand', 'door'] as const;
+export const PLAYER_OPS = ['step', 'back', 'dash', 'stand', 'door', 'take', 'leave'] as const;
 export interface MapResult { map?: BattleMap; /** for the character's own sheet */ sheet?: { id: string; stand?: boolean; spend?: 'action' | 'bonus'; unspend?: 'action' | 'bonus' }; said?: string }
 export class NoMove extends Error {}
 
@@ -414,10 +445,11 @@ const fresh = (t: Token): Token => { const { moved, dash, extra, diag, path, ...
 export const rested = (m: BattleMap, id: string): BattleMap => (m.tokens[id] ? { ...m, tokens: { ...m.tokens, [id]: fresh(m.tokens[id]) } } : m);
 const calmed = (m: BattleMap) => Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, fresh(t)]));
 /** A fight always begins by turns. What was explored before it stays known. */
-export const begun = (m: BattleMap, now?: number): BattleMap => { const next: BattleMap = { ...m, moves: 'turns', tokens: calmed(m), seen: m.open ? m.seen : {} }; return { ...next, home: keep(next, now) }; };
+export const begun = (m: BattleMap, now?: number): BattleMap => { const next: BattleMap = { ...m, moves: 'turns', tokens: calmed(m), seen: m.open ? m.seen : {}, ...(m.floor ? { floor: { ...m.floor, round: undefined } } : {}) }; return { ...next, home: keep(next, now) }; };
 /** After a fight, whoever could see the map can go on exploring it. */
 export const over = (m: BattleMap): BattleMap => ({ ...m, tokens: calmed(m), open: !m.off || undefined, off: undefined });
-export const keep = (m: BattleMap, at?: number): Kept => ({ ...(at ? { at } : {}), tokens: calmed(m), walls: m.walls, ground: m.ground, lamps: m.lamps, light: m.light, teams: m.teams, brush: m.brush, seen: m.seen });
+const layersOf = (m: Layers): Layers => ({ areas: m.areas, floor: m.floor && { ...m.floor, round: undefined }, things: m.things });
+export const keep = (m: BattleMap, at?: number): Kept => ({ ...(at ? { at } : {}), tokens: calmed(m), walls: m.walls, ground: m.ground, lamps: m.lamps, light: m.light, teams: m.teams, brush: m.brush, seen: m.seen, layers: layersOf(m) });
 const DOORS: (WallKind | undefined)[] = ['door', 'open', 'locked', 'secret'];
 /** Puts the chosen parts back. Whoever wasn't on the map then stays where they are, and doors drawn since stay too. */
 export function restore(m: BattleMap, k: Kept, what: readonly Part[], combatants: Pick<Combatant, 'id'>[]): BattleMap {
@@ -429,7 +461,7 @@ export function restore(m: BattleMap, k: Kept, what: readonly Part[], combatants
     const from = has('doors') ? k.walls : m.walls;
     walls = Object.fromEntries(Object.entries(walls).map(([e, w]) => [e, DOORS.includes(w) && DOORS.includes(from[e]) ? from[e] : w]));
   }
-  return { ...m, walls, ...(has('places') ? { tokens: { ...calmed(m), ...here(k.tokens) } } : {}), ...(has('seen') ? { seen: k.seen ?? {} } : {}), ...(has('fog') && k.brush ? { brush: k.brush } : {}), ...(has('groups') && k.teams ? { teams: k.teams } : {}), ...(has('build') ? { ground: k.ground ?? m.ground, lamps: k.lamps ?? m.lamps, light: k.light ?? m.light } : {}) };
+  return { ...m, walls, ...(has('places') ? { tokens: { ...calmed(m), ...here(k.tokens) } } : {}), ...(has('layers') && k.layers ? { areas: k.layers.areas, floor: k.layers.floor, things: k.layers.things } : {}), ...(has('seen') ? { seen: k.seen ?? {} } : {}), ...(has('fog') && k.brush ? { brush: k.brush } : {}), ...(has('groups') && k.teams ? { teams: k.teams } : {}), ...(has('build') ? { ground: k.ground ?? m.ground, lamps: k.lamps ?? m.lamps, light: k.light ?? m.light } : {}) };
 }
 /** How many things of each kind would change by going back. */
 export function changedSince(e: Pick<Encounter, 'combatants' | 'map'>, k: Kept): Partial<Record<Part, number>> {
@@ -442,6 +474,7 @@ export function changedSince(e: Pick<Encounter, 'combatants' | 'map'>, k: Kept):
   return {
     places: who((c) => { const [a, b] = [m.tokens[c.id], k.tokens[c.id]]; return !!b && (!a || a.x !== b.x || a.y !== b.y || a.size !== b.size || !same(a.lamp, b.lamp)); }),
     doors: edges.filter((x) => isDoor(x) && m.walls[x] !== k.walls[x]).length,
+    layers: k.layers ? (() => { const [a, b] = [layersOf(m), k.layers!]; const items = (x: { id: string }[] = [], y: { id: string }[] = []) => [...new Set([...x, ...y].map((z) => z.id))].filter((id) => !same(x.find((z) => z.id === id), y.find((z) => z.id === id))).length; const f = (x?: Floor) => (x ? { ...x, round: undefined } : undefined); return items(a.areas, b.areas) + items(a.things, b.things) + (same(f(a.floor), f(b.floor)) ? 0 : 1); })() : 0,
     seen: who((c) => { const [a, b] = [m.seen[c.id], k.seen?.[c.id]]; return a !== b && !(blank(a) && blank(b)); }),
     fog: k.brush ? [...new Set([...Object.keys(m.brush), ...Object.keys(k.brush)])].filter((x) => m.brush[x] !== k.brush![x] && !(blank(m.brush[x]) && blank(k.brush![x]))).length : 0,
     groups: k.teams ? who((c) => teamOf(m, c) !== teamOf({ ...m, teams: k.teams! }, c)) : 0,
@@ -454,7 +487,27 @@ export function tidy(m: BattleMap, combatants: Combatant[]): BattleMap {
   const only = <T>(r: Record<string, T>, id = (k: string) => k) => (Object.keys(r).every((k) => here.has(id(k))) ? r : Object.fromEntries(Object.entries(r).filter(([k]) => here.has(id(k)))));
   const brush = Object.keys(m.brush).every((k) => !k.startsWith('c:') || here.has(k.slice(2))) ? m.brush : Object.fromEntries(Object.entries(m.brush).filter(([k]) => !k.startsWith('c:') || here.has(k.slice(2))));
   const [tokens, teams, seen] = [only(m.tokens), only(m.teams), only(m.seen)];
-  return tokens === m.tokens && teams === m.teams && seen === m.seen && brush === m.brush ? m : { ...m, tokens, teams, seen, brush };
+  // what someone carries goes with them, and stays where they were last once they are gone
+  let things = m.things;
+  if (things?.some((t) => { const by = t.by !== undefined && tokens[t.by]; return t.by !== undefined && (!by || by.x !== t.x || by.y !== t.y); })) things = things.map((t) => { if (t.by === undefined) return t; const { by: _, ...rest } = t; const by = tokens[t.by]; return by ? { ...t, x: by.x, y: by.y } : rest; });
+  return tokens === m.tokens && teams === m.teams && seen === m.seen && brush === m.brush && things === m.things ? m : { ...m, tokens, teams, seen, brush, ...(things ? { things } : {}) };
+}
+/** Who shares an area with someone and isn't on their side. */
+export function rivalsIn(s: Scene, people: People, area: Area, id: string): string[] {
+  const all = bodies(s, people).filter((b) => !b.down && s.combatants.some((c) => c.id === b.id && !c.out));
+  const me = all.find((b) => b.id === id);
+  return me ? all.filter((b) => b.id !== id && against(b, me) && squaresOf(b, b.size).some(([x, y]) => area.at.includes(at(s.map, x, y)))).map((b) => b.id) : [];
+}
+export const standsIn = (m: BattleMap, area: Area, c: Combatant) => { const t = m.tokens[c.id]; return !!t && squaresOf(t, sizeOf(c, t)).some(([x, y]) => inside(m, x, y) && area.at.includes(at(m, x, y))); };
+/** Everyone with no floor left under them, unless they fly. */
+export const unfloored = (m: BattleMap, combatants: Combatant[]) => (m.floor ? combatants.filter((c) => { const t = m.tokens[c.id]; return !!t && !t.height && squaresOf(t, sizeOf(c, t)).every(([x, y]) => floorAt(m, x, y) === 'o'); }) : []);
+/** Whether someone can pick this up from where they stand. */
+export const inHand = (g: Grid, b: { x: number; y: number; size: number; height?: number }, t: { x: number; y: number }) => feetBetween(b, { ...t, size: 1 }) <= 5 && squaresOf(b, b.size).some(([x, y]) => (x === t.x && y === t.y) || canSee(g, x, y, t.x, t.y));
+/** A round begins: what gave warning falls. */
+export function newRound(m: BattleMap, round: number, d: (sides: number) => number): { map: BattleMap; fell: number; warned: number } | undefined {
+  if (!m.floor?.auto || (m.floor.round ?? 0) >= round) return undefined;
+  const r = crumble(m, m.floor, round, d, round > 1);
+  return { map: { ...m, floor: r.floor }, fell: r.fell, warned: r.warned };
 }
 /** The nearest free places around a square, for putting down several at once. */
 export function spread(s: Scene, people: People, ids: string[], x: number, y: number): Record<string, [number, number]> {
@@ -468,7 +521,7 @@ export function spread(s: Scene, people: People, ids: string[], x: number, y: nu
     const c = s.combatants.find((z) => z.id === id);
     if (!c) continue;
     const size = Math.min(sizeOf(c, m.tokens[id]), m.cols, m.rows);
-    const spot = places.find(([i, j]) => i + size <= m.cols && j + size <= m.rows && squaresOf({ x: i, y: j }, size).every(([a, b]) => m.ground[at(m, a, b)] !== '#') && !taken.some((t) => touch({ x: i, y: j, size }, t)) && (ids.length === 1 || canSee(m, x, y, i, j)))
+    const spot = places.find(([i, j]) => i + size <= m.cols && j + size <= m.rows && squaresOf({ x: i, y: j }, size).every(([a, b]) => m.ground[at(m, a, b)] !== '#' && floorAt(m, a, b) !== 'o') && !taken.some((t) => touch({ x: i, y: j, size }, t)) && (ids.length === 1 || canSee(m, x, y, i, j)))
       ?? places.find(([i, j]) => i + size <= m.cols && j + size <= m.rows);
     if (!spot) continue;
     out[id] = spot;
@@ -480,14 +533,14 @@ const some = (n: number, l: number[] | 'all') => (l === 'all' ? Array.from({ len
 function dab(s: string, squares: number[], to: string) { const l = [...s]; for (const i of squares) l[i] = to; return l.join(''); }
 
 /** Applies one change. Throws NoMove when the rules say no. */
-export function actMap(e: Encounter, op: MapOp, people: People, now?: number): MapResult {
+export function actMap(e: Encounter, op: MapOp, people: People, now?: number, d: (sides: number) => number = () => 1): MapResult {
   if (op.m === 'new') return { map: newMap(op.cols, op.rows) };
-  if (op.m === 'load') { const { home, start, open, off, seen, tokens, teams, brush, ...rest } = op.map.start ? restore(op.map, op.map.start, ['doors', 'fog'], []) : op.map; return { map: { ...rest, moves: 'turns', tokens: {}, teams: {}, seen: {}, brush: Object.fromEntries(Object.entries(brush).filter(([k]) => !k.startsWith('c:'))) } }; }
+  if (op.m === 'load') { const { home, start, open, off, seen, tokens, teams, brush, ...rest } = op.map.start ? restore(op.map, op.map.start, ['doors', 'fog', 'layers'], []) : op.map; return { map: { ...rest, ...(rest.things ? { things: rest.things.map(({ by, ...t }) => t) } : {}), moves: 'turns', tokens: {}, teams: {}, seen: {}, brush: Object.fromEntries(Object.entries(brush).filter(([k]) => !k.startsWith('c:'))) } }; }
   if (!e.map) throw new NoMove('This encounter has no map yet.');
   const m = e.map;
   const n = m.cols * m.rows;
   const free = movesNow(e, m) !== 'turns';
-  const s: Scene = { combatants: e.combatants, map: m };
+  const s: Scene = { combatants: e.combatants, map: m, ffa: e.ffa };
   const put = (id: string, f: (t: Token) => Token) => ({ ...m, tokens: { ...m.tokens, [id]: f(m.tokens[id]) } });
   const walker = (id: string) => {
     const c = e.combatants.find((x) => x.id === id);
@@ -517,11 +570,11 @@ export function actMap(e: Encounter, op: MapOp, people: People, now?: number): M
       const within = (r: Record<string, WallKind>) => Object.fromEntries(Object.entries(r).filter(([k]) => onEdge(grid, k)));
       const fit = (r: Record<string, Token>) => Object.fromEntries(Object.entries(r).filter(([, t]) => inside(grid, t.x, t.y)));
       const all = (r: Record<string, string>, f: (v: string) => string) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, f(v)]));
-      const refit = (k: Kept): Kept => ({ ...k, tokens: fit(k.tokens), walls: within(k.walls), ...(k.ground ? { ground: move(k.ground, '.') } : {}), ...(k.lamps ? { lamps: k.lamps.filter((l) => inside(grid, l.x, l.y)) } : {}), ...(k.brush ? { brush: all(k.brush, (v) => move(v, '.')) } : {}), ...(k.seen ? { seen: all(k.seen, repack) } : {}) });
+      const refit = (k: Kept): Kept => ({ ...k, tokens: fit(k.tokens), walls: within(k.walls), ...(k.ground ? { ground: move(k.ground, '.') } : {}), ...(k.lamps ? { lamps: k.lamps.filter((l) => inside(grid, l.x, l.y)) } : {}), ...(k.brush ? { brush: all(k.brush, (v) => move(v, '.')) } : {}), ...(k.seen ? { seen: all(k.seen, repack) } : {}), ...(k.layers ? { layers: refitLayers(m, grid, k.layers) } : {}) });
       // the picture is cut to the old squares, so it has to be laid again
-      return { map: { ...m, ...grid, ...(op.cols === m.cols && op.rows === m.rows ? {} : { image: undefined }), ground: move(m.ground, '.'), walls: within(m.walls), lamps: m.lamps.filter((l) => inside(grid, l.x, l.y)), tokens: fit(m.tokens), brush: Object.fromEntries(Object.entries(m.brush).map(([k, v]) => [k, move(v, '.')])), seen: Object.fromEntries(Object.entries(m.seen).map(([k, v]) => [k, repack(v)])), ...(m.home ? { home: refit(m.home) } : {}), ...(m.start ? { start: refit(m.start) } : {}) } };
+      return { map: { ...m, ...grid, ...refitLayers(m, grid, m), ...(op.cols === m.cols && op.rows === m.rows ? {} : { image: undefined }), ground: move(m.ground, '.'), walls: within(m.walls), lamps: m.lamps.filter((l) => inside(grid, l.x, l.y)), tokens: fit(m.tokens), brush: Object.fromEntries(Object.entries(m.brush).map(([k, v]) => [k, move(v, '.')])), seen: Object.fromEntries(Object.entries(m.seen).map(([k, v]) => [k, repack(v)])), ...(m.home ? { home: refit(m.home) } : {}), ...(m.start ? { start: refit(m.start) } : {}) } };
     }
-    case 'set': { const { image, ...rest } = op.put; return { map: { ...m, ...rest, ...(image !== undefined ? { image: image ?? undefined } : {}), off: ('off' in rest ? rest.off : m.off) || undefined, open: ('open' in rest ? rest.open : m.open) || undefined } }; }
+    case 'set': { const { image, ceiling, ...rest } = op.put; const low = ceiling === undefined ? {} : { ceiling: ceiling ?? undefined, tokens: ceiling === null ? m.tokens : Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, t.height && t.height > ceiling ? { ...t, height: ceiling || undefined } : t])) }; return { map: { ...m, ...rest, ...low, ...(image !== undefined ? { image: image ?? undefined } : {}), off: ('off' in rest ? rest.off : m.off) || undefined, open: ('open' in rest ? rest.open : m.open) || undefined } }; }
     case 'walls': { const walls = { ...m.walls }; for (const [k, v] of Object.entries(op.set)) { if (!onEdge(m, k)) continue; if (v) walls[k] = v; else delete walls[k]; } return { map: { ...m, walls } }; }
     case 'ground': return { map: { ...m, ground: dab(m.ground, some(n, op.at), op.to) } };
     case 'lamps': return { map: { ...m, lamps: op.lamps.filter((l) => inside(m, l.x, l.y)) } };
@@ -540,7 +593,7 @@ export function actMap(e: Encounter, op: MapOp, people: People, now?: number): M
       return { map: { ...m, tokens } };
     }
     case 'lift': { const tokens = { ...m.tokens }; for (const id of op.ids) delete tokens[id]; return { map: { ...m, tokens } }; }
-    case 'token': { const tokens = { ...m.tokens }; for (const id of op.ids) { const t = tokens[id]; if (!t) continue; const size = op.put.size === undefined ? t.size : op.put.size ?? undefined; const wide = size ?? sizeOf(e.combatants.find((c) => c.id === id) ?? {}, undefined); tokens[id] = { ...t, size, lamp: op.put.lamp === undefined ? t.lamp : op.put.lamp ?? undefined, x: Math.max(0, Math.min(t.x, m.cols - wide)), y: Math.max(0, Math.min(t.y, m.rows - wide)) }; } return { map: { ...m, tokens } }; }
+    case 'token': { const tokens = { ...m.tokens }; for (const id of op.ids) { const t = tokens[id]; if (!t) continue; const size = op.put.size === undefined ? t.size : op.put.size ?? undefined; const wide = size ?? sizeOf(e.combatants.find((c) => c.id === id) ?? {}, undefined); tokens[id] = { ...t, size, height: op.put.height === undefined ? t.height : Math.min(m.ceiling ?? 1000, op.put.height) || undefined, lamp: op.put.lamp === undefined ? t.lamp : op.put.lamp ?? undefined, x: Math.max(0, Math.min(t.x, m.cols - wide)), y: Math.max(0, Math.min(t.y, m.rows - wide)) }; } return { map: { ...m, tokens } }; }
     case 'feet': { const tokens = { ...m.tokens }; for (const id of op.ids) if (tokens[id]) tokens[id] = op.extra ? { ...tokens[id], extra: Math.max(-1000, Math.min(1000, (tokens[id].extra ?? 0) + op.extra)) } : { ...fresh(tokens[id]) }; return { map: { ...m, tokens } }; }
     case 'team': {
       const names = op.ids.flatMap((id) => { const c = e.combatants.find((x) => x.id === id); return c ? [(c.character && people[c.character]?.name) || c.alias || c.name] : []; });
@@ -561,11 +614,12 @@ export function actMap(e: Encounter, op: MapOp, people: People, now?: number): M
       const { c, t, p, speed, size, prone } = walker(op.id);
       if (t.x !== op.from[0] || t.y !== op.from[1]) throw new NoMove('You were moved. Try again from here.');
       if (!DIRS.some(([dx, dy]) => dx === op.dx && dy === op.dy)) throw new NoMove('That isn’t a direction.');
-      const r = stepTo(m, { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe', crawling: prone, diag: t.diag }, op.dx, op.dy, bodies(s, people), { edition: e.edition, diagonals: m.diagonals });
+      const body: Walker = { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe', height: t.height, camp: campOf(s, c), crawling: prone, diag: t.diag };
+      const r = stepTo(m, body, op.dx, op.dy, bodies(s, people), { edition: e.edition, diagonals: m.diagonals });
       if (!r.ok) {
         const see = sights(s, people);
         const met = (b: Body) => { const x = e.combatants.find((z) => z.id === b.id)!; return see.sees([op.id], x); };
-        throw new NoMove(r.why === 'An enemy is in the way.' && stepTo(m, { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe' }, op.dx, op.dy, bodies(s, people).filter(met), { edition: e.edition, diagonals: m.diagonals }).ok ? 'Something you can’t see is in the way.' : r.why!);
+        throw new NoMove(r.why === 'An enemy is in the way.' && stepTo(m, body, op.dx, op.dy, bodies(s, people).filter(met), { edition: e.edition, diagonals: m.diagonals }).ok ? 'Something you can’t see is in the way.' : r.why!);
       }
       if (!free && r.cost > feetLeft(t, speed)) throw new NoMove(speed ? `That takes ${r.cost} feet and you have ${feetLeft(t, speed)} left.` : `${p?.name ?? 'You'} can’t move right now.`);
       if (!speed) throw new NoMove(`${p?.name ?? 'You'} can’t move right now.`);
@@ -605,12 +659,39 @@ export function actMap(e: Encounter, op: MapOp, people: People, now?: number): M
       if (kind === 'locked') throw new NoMove('It’s locked.');
       return { map: settle(next, op.id) };
     }
+    case 'area': { const area = { ...op.put, at: [...new Set(some(n, op.put.at))].sort((a, b) => a - b) }; const l = m.areas ?? []; return { map: { ...m, areas: l.some((a) => a.id === area.id) ? l.map((a) => (a.id === area.id ? area : a)) : [...l, area] } }; }
+    case 'area-off': return { map: { ...m, areas: m.areas?.filter((a) => a.id !== op.id) } };
+    case 'area-move': return { map: { ...m, areas: m.areas?.map((a) => (a.id === op.id ? shiftArea(m, a, op.dx, op.dy) : a)) } };
+    case 'area-turn': return { map: { ...m, areas: m.areas?.map((a) => (a.id === op.id ? turnArea(m, a, op.about) : a)) } };
+    case 'floor': { if (!op.put) return { map: { ...m, floor: undefined } }; const had = m.floor && (op.put.size ?? m.floor.size) === m.floor.size ? m.floor : { ...newFloor(m, op.put.size ?? 2), ...(m.floor ? { auto: m.floor.auto, random: m.floor.random, ring: m.floor.ring } : {}) }; return { map: { ...m, floor: { ...had, ...op.put } } }; }
+    case 'tiles': { const f = m.floor; if (!f) throw new NoMove('This map has no falling floor.'); return { map: { ...m, floor: { ...f, state: dab(f.state, [...new Set(some(n, op.at).map((i) => tileAt(m, f.size, i % m.cols, Math.floor(i / m.cols))))], op.to) } } }; }
+    case 'fall': { if (!m.floor) throw new NoMove('This map has no falling floor.'); const r = crumble(m, m.floor, Math.max(1, e.round), d); return { map: { ...m, floor: r.floor }, said: `${r.fell} tile${r.fell === 1 ? '' : 's'} fell.` }; }
+    case 'thing': { if (!inside(m, op.put.x, op.put.y)) throw new NoMove('That’s off the map.'); const l = m.things ?? []; return { map: { ...m, things: l.some((t) => t.id === op.put.id) ? l.map((t) => (t.id === op.put.id ? op.put : t)) : [...l, op.put] } }; }
+    case 'thing-off': return { map: { ...m, things: m.things?.filter((t) => t.id !== op.id) } };
+    case 'give': { const to = op.to ? m.tokens[op.to] : undefined; if (op.to && !to) throw new NoMove('They aren’t on the map.'); return { map: { ...m, things: m.things?.map((t) => { if (t.id !== op.thing) return t; const { by, ...rest } = t; return to ? { ...rest, x: to.x, y: to.y, by: op.to } : { ...rest, ...whereIs(m, t) }; }) } }; }
+    case 'take': {
+      const { t, size, p, c } = walker(op.id);
+      const it = m.things?.find((x) => x.id === op.thing);
+      if (!it || it.hidden) throw new NoMove('That isn’t there any more.');
+      if (it.by) throw new NoMove(it.by === op.id ? 'You already have it.' : 'Someone else has it.');
+      if (it.fixed) throw new NoMove('That can’t be picked up.');
+      if (!inHand(m, { x: t.x, y: t.y, size, height: t.height }, it)) throw new NoMove('That’s out of reach.');
+      return { map: { ...m, things: m.things!.map((x) => (x === it ? { ...x, by: op.id, x: t.x, y: t.y } : x)) }, said: `${p?.name ?? c.name} picked up ${it.name}.` };
+    }
+    case 'leave': {
+      const { t, p, c } = walker(op.id);
+      const it = m.things?.find((x) => x.id === op.thing && x.by === op.id);
+      if (!it) throw new NoMove('You don’t have that.');
+      return { map: { ...m, things: m.things!.map((x) => { if (x !== it) return x; const { by, ...rest } = x; return { ...rest, x: t.x, y: t.y }; }) }, said: `${p?.name ?? c.name} put down ${it.name}.` };
+    }
   }
 }
 
 // ---------------------------------------------------------------- what a player is sent
 
-export interface SeenToken { id: string; x: number; y: number; size: number; name: string; foe: boolean; mine?: boolean; mate?: boolean; active?: boolean; down?: boolean; health?: string; hp?: string; ac?: number; tags: string[]; color?: string; /** a fingerprint to ask for the picture by */ pic?: string; lamp?: boolean }
+export interface SeenToken { id: string; x: number; y: number; size: number; name: string; foe: boolean; mine?: boolean; mate?: boolean; height?: number; /** only in a free-for-all: who blocks whose way */ camp?: string; active?: boolean; down?: boolean; health?: string; hp?: string; ac?: number; tags: string[]; color?: string; /** a fingerprint to ask for the picture by */ pic?: string; lamp?: boolean; /** counters everyone may see, as words */ counts?: string[] }
+export interface SeenArea { id: string; name: string; color: string; at: number[]; smoke?: boolean }
+export interface SeenThing { id: string; name: string; color: string; x: number; y: number; by?: string; worth?: number; fixed?: boolean }
 export interface Mine { id: string; name: string; speed: number; left: number; total: number; moved: number; dash: number; diag: number; prone: boolean; back: boolean; turn: boolean; /** why they can't move now */ why?: string }
 export interface MapView {
   cols: number; rows: number; edition: Edition; moves: Moves; /** no fight is on: feet and turns don't count */ exploring?: boolean; diagonals: BattleMap['diagonals'];
@@ -625,12 +706,19 @@ export interface MapView {
   lamps: [number, number][];
   tokens: SeenToken[];
   mine: Mine[];
+  areas?: SeenArea[];
+  /** one letter per square, a space where nothing is known */
+  floor?: string;
+  things?: SeenThing[];
 }
 /** Built from nothing, square by square: only what this sight takes in is in it. */
 export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight: Sight, sees: (c: Combatant) => boolean, look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined, mine: string[]): MapView {
   const m = e.map;
   const moves = movesNow(e, m);
   const { level } = sight;
+  // nobody is told who else has teamed up: others are all just rivals
+  const camps = e.ffa ? new Set(e.combatants.filter((c) => mine.includes(c.id)).map((c) => campOf(e, c))) : undefined;
+  const side_ = (c: Combatant) => { if (!camps) return {}; const k = campOf(e, c)!; return camps.has(k) ? { camp: k, foe: false } : { camp: `c:${c.id}`, ...(camps.size ? { foe: true } : {}) }; };
   const knows = (x: number, y: number, v: number) => inside(m, x, y) && level[at(m, x, y)] >= v;
   const walls: MapView['walls'] = [];
   for (const [k, kind] of Object.entries(m.walls)) {
@@ -639,7 +727,11 @@ export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight
     const now = next.some(([x, y]) => knows(x, y, 2));
     walls.push([k, kind === 'secret' ? 'wall' : kind === 'wall' || kind === 'window' ? kind : !now ? 'far' : kind === 'locked' ? 'door' : kind]);
   }
+  const visible = new Set(e.combatants.filter((c) => m.tokens[c.id] && (mine.includes(c.id) || sees(c))).map((c) => c.id));
+  const areas = (m.areas ?? []).filter((a) => !a.hidden).flatMap((a): SeenArea[] => { const l = a.at.filter((i) => level[i]); return l.length ? [{ id: a.id, name: a.name, color: a.color, at: l, ...(a.smoke ? { smoke: true } : {}) }] : []; });
+  const things = (m.things ?? []).flatMap((t): SeenThing[] => (t.hidden || !(t.by ? visible.has(t.by) : knows(t.x, t.y, 2)) ? [] : [{ id: t.id, name: t.name, color: t.color, ...whereIs(m, t), ...(t.by ? { by: t.by } : {}), ...(t.worth ? { worth: t.worth } : {}), ...(t.fixed ? { fixed: true } : {}) }]));
   return {
+    ...(areas.length ? { areas } : {}), ...(things.length ? { things } : {}), ...(m.floor ? { floor: Array.from(level, (v, i) => (v ? floorAt(m, i % m.cols, Math.floor(i / m.cols)) : ' ')).join('') } : {}),
     cols: m.cols, rows: m.rows, edition: e.edition, moves, ...(e.running ? {} : { exploring: true }), diagonals: m.diagonals, ...(m.image ? { image: m.image.id } : {}),
     squares: level.reduce((t, v) => t + v, ''), ground: [...m.ground].map((g, i) => (level[i] ? g : ' ')).join(''), walls,
     lamps: m.lamps.filter((l) => knows(l.x, l.y, 2)).map((l) => [l.x, l.y]),
@@ -647,7 +739,7 @@ export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight
       const t = m.tokens[c.id];
       if (!t || !(mine.includes(c.id) || sees(c))) return [];
       const l = look(c);
-      return l ? [{ ...l, x: t.x, y: t.y, size: sizeOf(c, t), ...(t.lamp ? { lamp: true } : {}) }] : [];
+      return l ? [{ ...l, ...side_(c), x: t.x, y: t.y, size: sizeOf(c, t), ...(t.height ? { height: t.height } : {}), ...(t.lamp ? { lamp: true } : {}) }] : [];
     }),
     mine: mine.flatMap((id): Mine[] => {
       const c = e.combatants.find((x) => x.id === id);

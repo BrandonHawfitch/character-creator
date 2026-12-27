@@ -54,7 +54,7 @@ Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're
 | --- | --- |
 | `effects` | Changes that always apply, or apply while `when` is true |
 | `choices` | Something the player picks: a skill, spell, feat, option… |
-| `resources` | Limited uses, with `reset` of `short`, `long` or `none` |
+| `resources` | Limited uses, with `reset` of `short`, `long`, `event` (when the DM begins a new event) or `none` |
 | `buffs` | Something switched on during play, such as Rage |
 | `actions` | What appears on the Play page. If left out, it's worked out from the text |
 | `note` | A short live value: `"{ceil(classLevel / 2)}d6"` |
@@ -152,5 +152,7 @@ An encounter with a battle map has `map`:
 - `start`: the starting point the DM saved, and `home`: the same, kept by itself when combat last started. Each has `at` (time), `tokens`, `walls`, `ground`, `lamps`, `light`, `teams`, `brush` and `seen` as they were. Both are optional, and older files have only `tokens` and `walls` in `home`.
 
 `place: true` marks a map that stands on its own. A combatant with `out: true` is on the map but not in the fight.
+
+`data/tournament.json` holds the tournament: its `trials` with their votes, bets and results, the `rules`, and what was given by hand (`extra`). Totals aren't stored.
 
 `data/stage.json` holds the table: what it shows (`mode`, `scene`, `mood`) and the prepared `scenes`.

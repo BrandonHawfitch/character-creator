@@ -1,18 +1,19 @@
 /** The DM's side of the battle map: moving anyone, drawing the place, painting the fog, and who shares sight with whom. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isDown, nameOf, tagsOf, type Combatant, type Encounter, type Op, type Person } from '../../shared/encounter.ts';
-import { allowance, at, eyesOf, feetLeft, GROUND, inside, MAX_SIDE, shareOf, sights, sizeOf, speedOf, spread, TEAMS, teamName, teamOf, type BattleMap, type Ground, type MapOp, viewMap, type Share, type Picture, type WallKind } from '../../shared/map.ts';
+import { countsOf, isDown, isPlace, nameOf, tagsOf, type Combatant, type Encounter, type Op, type Person } from '../../shared/encounter.ts';
+import { allowance, at, eyesOf, feetLeft, floorAt, GROUND, inside, MAX_SIDE, shareOf, shiftArea, whereIs, sights, sizeOf, speedOf, spread, TEAMS, teamName, teamOf, type BattleMap, type Ground, type MapOp, viewMap, type Share, type Picture, type WallKind } from '../../shared/map.ts';
 import { qr } from '../../shared/qr.ts';
 import { api } from '../api.ts';
-import { useFresh } from '../live.ts';
+import { useFresh, usePings } from '../live.ts';
 import { Board, Tiles, type BoardApi, type Held, type Marks, type Piece, type Point, type Scene } from '../board.tsx';
 import { Confirm, Dialog, errorText, Field, Icon, Note, NumberInput, Segmented, typing, useApp } from '../ui.tsx';
 import { MapButtons, sceneOf } from './map.tsx';
+import { AREA_TIP, AreaPanel, colorOf, KIT, newId, type Kit } from './areas.tsx';
 import { StartPoint } from './startpoint.tsx';
 
 type Do = (op: Op) => Promise<boolean>;
-type Tab = 'move' | 'build' | 'fog' | 'groups' | 'setup';
+type Tab = 'move' | 'build' | 'fog' | 'areas' | 'groups' | 'setup';
 type Tool = 'wall' | 'room' | 'door' | 'erase' | 'ground' | 'lamp';
 const LIGHTS: [string, string, [number, number] | null][] = [['', 'None', null], ['5,10', 'Candle (5 ft, dim to 10)', [5, 10]], ['20,40', 'Torch or Light spell (20 ft, dim to 40)', [20, 40]], ['30,60', 'Lantern (30 ft, dim to 60)', [30, 60]], ['60,120', 'Daylight or beacon (60 ft, dim to 120)', [60, 120]]];
 
@@ -34,7 +35,7 @@ function run([x0, y0]: [number, number], [x1, y1]: [number, number]): string[] {
 const boxOf = (m: BattleMap, a: Point, b: Point) => { const out: number[] = []; const [x0, x1] = [Math.floor(Math.min(a.x, b.x)), Math.floor(Math.max(a.x, b.x))]; const [y0, y1] = [Math.floor(Math.min(a.y, b.y)), Math.floor(Math.max(a.y, b.y))]; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inside(m, x, y)) out.push(at(m, x, y)); return out; };
 const dab = (m: BattleMap, p: Point, size: number) => { const s = (size - 1) / 2; return boxOf(m, { x: p.x - s, y: p.y - s }, { x: p.x + s, y: p.y + s }); };
 
-interface Props { e: Encounter; people: Record<string, Person>; act: Do; picked: string[]; setPicked: (ids: string[]) => void; onAdd: () => void; detail: ComponentChildren }
+interface Props { e: Encounter; people: Record<string, Person>; act: Do; picked: string[]; setPicked: (ids: string[]) => void; onAdd: () => void; detail: ComponentChildren; /** always in reach on the map */ top?: ComponentChildren }
 export function DmMap(p: Props) {
   const [laying, setLaying] = useState(false);
   const { say } = useApp();
@@ -45,7 +46,7 @@ export function DmMap(p: Props) {
   return <Editor {...p} m={p.e.map} />;
 }
 
-function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props & { m: BattleMap }) {
+function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top }: Props & { m: BattleMap }) {
   const { say } = useApp();
   const board = useRef<BoardApi>(null);
   const [tab, setTab] = useState<Tab>('move');
@@ -55,6 +56,8 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
   const [ground, setGround] = useState<Ground>('d');
   const [lamp, setLamp] = useState('20,40');
   const [size, setSize] = useState('1');
+  const [kit, setKit] = useState<Kit>(KIT);
+  const tune = (k: Partial<Kit>) => setKit((was) => ({ ...was, ...k }));
   const [paint, setPaint] = useState<'+' | '-' | '.'>('+');
   /** whose eyes the DM looks through: '' everything, 'all' the table, 't:<group>', 'c:<combatant>'. It changes nothing for anyone. */
   const [as, setAs] = useState('');
@@ -65,6 +68,9 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
   const [over, setOver] = useState<Point | null>(null);
   const [placing, setPlacing] = useState<string[]>([]);
   const [ask, setAsk] = useState<'picture' | 'drop' | null>(null);
+  /** the next click points at a square: for everyone, whoever is selected, or whoever is close enough */
+  const [aim, setAim] = useState<'' | 'all' | 'picked' | '30' | '60'>('');
+  const pings = usePings();
   /** without the tools beside it */
   const [slim, setSlim] = useState(localStorage.getItem('mapSlim') === 'on');
   const [fold, setFold] = useState(false);
@@ -104,28 +110,43 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
   }, [sight, faint, see, e, m, people, draft.move, ahead]);
   const whole: Scene = useMemo(() => ({
     cols: m.cols, rows: m.rows, ground: m.ground, walls: Object.entries(m.walls), lamps: m.lamps.map((l) => [l.x, l.y]), veil: true,
+    ...(m.areas ? { areas: m.areas } : {}), ...(m.floor ? { floor: Array.from({ length: m.cols * m.rows }, (_, i) => floorAt(m, i % m.cols, Math.floor(i / m.cols))).join('') } : {}), ...(m.things ? { things: m.things.map((t) => ({ ...t, ...whereIs(m, t) })) } : {}),
     ...(sight ? { squares: sight.level.reduce((t, v) => t + v, '') } : {}),
     pieces: e.combatants.flatMap((c): Piece[] => {
       const t = m.tokens[c.id];
       const to = draft.move?.[c.id] ?? spot(c.id);
       if (!t || !to) return [];
       const v = person(c) ?? c;
-      return [{ id: c.id, x: to[0], y: to[1], size: sizeOf(c, t), name: name(c), foe: c.side === 'foe', tags: tagsOf(c, person(c)).map((x) => x.text), hp: `${Math.max(0, v.hp)}/${v.max}`, down: isDown(c, person(c)), ...(c.id === e.active ? { active: true } : {}), ...(c.color ? { color: c.color } : {}), ...(c.image ? { image: c.image } : {}), ghost: sight ? !see.sees(eyeIds, c) : !!c.hidden }];
+      return [{ id: c.id, x: to[0], y: to[1], size: sizeOf(c, t), ...(t.height ? { height: t.height } : {}), name: name(c), foe: c.side === 'foe', tags: tagsOf(c, person(c)).map((x) => x.text), counts: countsOf(e, c).map((k) => `${k.name}: ${k.value}`), hp: `${Math.max(0, v.hp)}/${v.max}`, down: isDown(c, person(c)), ...(c.id === e.active ? { active: true } : {}), ...(c.color ? { color: c.color } : {}), ...(c.image ? { image: c.image } : {}), ghost: sight ? !see.sees(eyeIds, c) : !!c.hidden }];
     }),
   }), [m, e, people, sight, draft.move, ahead]);
   const scene = theirs ?? whole;
   const marks: Marks = {
-    picked, measure: draft.measure, strokes: tab === 'fog' ? m.brush[who] : undefined,
-    cells: draft.cells ? [{ at: draft.cells, color: tab === 'fog' ? (paint === '+' ? '#55e08a77' : paint === '-' ? '#ff5b4477' : '#ffffff66') : '#ffd35c77' }] : [],
+    picked, pings, measure: draft.measure, strokes: tab === 'fog' ? m.brush[who] : undefined,
+    cells: draft.cells ? [{ at: draft.cells, color: tab === 'fog' ? (paint === '+' ? '#55e08a77' : paint === '-' ? '#ff5b4477' : '#ffffff66') : tab === 'areas' && kit.part === 'areas' && kit.how === 'cut' && !kit.fresh ? '#ff5b4477' : '#ffd35c77' }] : [],
     edges: draft.edges ? [{ list: draft.edges, color: tool === 'erase' ? '#ff5b44' : '#ffb52e' }] : [],
   };
   /** A door, secret ones too, close to where the mouse is. */
   const doorAt = (q: Point, within = 0.28) => { const k = nearest(m, q); const kind = k && k.off < within ? m.walls[k.edge] : undefined; return k && (kind === 'door' || kind === 'open' || kind === 'locked' || kind === 'secret') ? { edge: k.edge, kind } : undefined; };
   const tokenAt = (q: Point) => e.combatants.filter((c) => m.tokens[c.id] && scene.pieces.some((x) => x.id === c.id)).reverse().find((c) => { const [x, y] = spot(c.id)!; const s = sizeOf(c, m.tokens[c.id]); return q.x >= x && q.y >= y && q.x < x + s && q.y < y + s; });
 
+  const aimed = aim === 'picked' ? picked.filter((id) => e.combatants.some((c) => c.id === id && c.character)) : [];
+  const point = async (x: number, y: number) => {
+    if (aim === 'picked' && !aimed.length) { say('Select the characters who should see it first.', true); return; }
+    try { const r = await api<{ heard: string[] | null }>('POST', 'table/ping', { fight: e.id, x, y, ...(aim === 'picked' ? { ids: aimed } : aim === 'all' ? {} : { within: Number(aim) }) }); if (r.heard) say(r.heard.length ? `${r.heard.join(', ')} noticed.` : 'Nobody is close enough to notice.'); } catch (z) { say(errorText(z), true); }
+  };
   const onTap = (q: Point) => {
     const x = Math.floor(q.x); const y = Math.floor(q.y);
     if (!inside(m, x, y)) return;
+    if (aim && tab === 'move') { void point(x, y); return; }
+    if (tab === 'areas') {
+      if (kit.part === 'areas') { const hit = m.areas?.findLast((a) => a.at.includes(at(m, x, y))); tune({ area: hit && hit.id !== kit.area ? hit.id : '', how: 'move' }); return; }
+      if (kit.part !== 'things') return;
+      const it = m.things?.find((t) => t.id === kit.thing);
+      const here = it ? undefined : m.things?.findLast((t) => { const p = whereIs(m, t); return p.x === x && p.y === y; });
+      if (here) tune({ thing: here.id }); else if (it) { const { by, ...rest } = it; void op({ m: 'thing', put: { ...rest, x, y } }); } else void op({ m: 'thing', put: { ...kit.mold, id: newId(), x, y } });
+      return;
+    }
     if (tab === 'move' || tab === 'groups' || tab === 'setup') {
       if (placing.length) { void op({ m: 'place', at: spread({ combatants: e.combatants, map: m }, people, placing, x, y) }); setPlacing([]); return; }
       const door_ = doorAt(q);
@@ -136,6 +157,13 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
     if (what === 'start') {
       const [x, y] = [Math.floor(q.x), Math.floor(q.y)];
       const start = (kind: string, id?: string) => { drag.current = { kind, from: q, last: corner(m, q), cells: new Set(), edges: new Set(), id }; };
+      if (tab === 'areas') {
+        if (!inside(m, x, y) || kit.part === 'things') return false;
+        const a = m.areas?.find((k) => k.id === kit.area);
+        if (kit.part === 'floor' ? !m.floor : !kit.fresh && !a) return false;
+        if (kit.part === 'areas' && !kit.fresh && kit.how === 'move') { if (!a!.at.includes(at(m, x, y))) return false; start('area', a!.id); return true; }
+        start(size === 'box' ? 'box' : 'brush'); onDrag('move', q, held); return true;
+      }
       if (tab === 'fog' || tab === 'build') {
         if (!inside(m, x, y)) return false;
         const kind = tab === 'fog' || tool === 'ground' ? (size === 'box' ? 'box' : 'brush') : tool;
@@ -144,6 +172,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
         return true;
       }
       // right on a door, even with someone standing beside it, the click is for the door
+      if (aim && tab === 'move') return false;
       if (placing.length || doorAt(q, 0.13)) return false;
       const c = tokenAt(q);
       if (c) { if (held.shift || held.ctrl) setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]); else if (!picked.includes(c.id)) setPicked([c.id]); start('token', c.id); return true; }
@@ -159,6 +188,12 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
     if (d.kind === 'room') { const [a, b] = [corner(m, d.from), corner(m, q)]; d.edges = new Set([...run(a, b), ...run(b, a)]); setDraft({ edges: [...d.edges] }); }
     if (d.kind === 'erase') { const k = nearest(m, q); if (k && k.off < 0.3 && m.walls[k.edge]) d.edges.add(k.edge); setDraft({ edges: [...d.edges] }); }
     if (d.kind === 'door') { const k = nearest(m, q); setDraft({ edges: k ? [k.edge] : [] }); d.edges = new Set(k ? [k.edge] : []); }
+    if (d.kind === 'area') {
+      const a = m.areas?.find((k) => k.id === d.id); if (!a) return;
+      const [dx, dy] = [Math.round(q.x - d.from.x), Math.round(q.y - d.from.y)];
+      if (what === 'end') { drag.current = null; setDraft({}); if (dx || dy) void op({ m: 'area-move', id: a.id, dx, dy }); } else setDraft({ cells: shiftArea(m, a, dx, dy).at });
+      return;
+    }
     if (d.kind === 'measure') setDraft({ measure: { from: [d.from.x, d.from.y], to: [q.x, q.y], text: `${5 * Math.max(Math.abs(Math.floor(q.x) - Math.floor(d.from.x)), Math.abs(Math.floor(q.y) - Math.floor(d.from.y)))} ft` } });
     if (d.kind === 'token' && d.id) {
       const [ox, oy] = [Math.round(q.x - d.from.x), Math.round(q.y - d.from.y)];
@@ -176,6 +211,13 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
     drag.current = null;
     setDraft({});
     const cells = [...d.cells]; const edges = [...d.edges];
+    if (tab === 'areas') {
+      if (!cells.length) return;
+      if (kit.part === 'floor') { void op({ m: 'tiles', at: cells, to: kit.tile }); return; }
+      const a = m.areas?.find((k) => k.id === kit.area);
+      if (kit.fresh) { const id = newId(); const n = m.areas?.length ?? 0; const smoke = kit.fresh === 'smoke'; void op({ m: 'area', put: { id, name: smoke ? 'Smoke' : `Area ${n + 1}`, color: smoke ? '#7d8a90' : colorOf(n), at: cells, ...(smoke ? { smoke: true } : {}) } }); tune({ fresh: undefined, area: id, how: 'move' }); } else if (a) void op({ m: 'area', put: { ...a, at: kit.how === 'cut' ? a.at.filter((i) => !d.cells.has(i)) : [...new Set([...a.at, ...cells])] } });
+      return;
+    }
     if (tab === 'fog') { if (cells.length) void op({ m: 'brush', who, at: cells, to: paint }); return; }
     if (d.kind === 'brush' || d.kind === 'box') { if (cells.length) void op({ m: 'ground', at: cells, to: ground }); return; }
     if (d.kind === 'lamp') {
@@ -194,7 +236,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
 
   const keys = useRef<(ev: KeyboardEvent) => void>(() => {});
   keys.current = (ev) => {
-    if (ev.key === 'Escape') { if (placing.length) setPlacing([]); return; }
+    if (ev.key === 'Escape') { setAim(''); if (placing.length) setPlacing([]); return; }
     if (typing(ev) || ev.ctrlKey || ev.metaKey || ev.altKey || (ev.target as HTMLElement).matches?.('input')) return;
     const d = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, [number, number]>)[ev.key];
     const on = picked.filter((id) => m.tokens[id]);
@@ -207,7 +249,8 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
   useEffect(() => { board.current?.fit(); }, [m.cols, m.rows]);
   useEffect(() => { if (e.active) show(e.active); }, [e.active]);
 
-  const off = e.combatants.filter((c) => !m.tokens[c.id]);
+  // whoever is out, and the arena itself, aren't waiting to be put down
+  const off = e.combatants.filter((c) => !m.tokens[c.id] && !c.ko && !isPlace(e, c));
   const sel = e.combatants.filter((c) => picked.includes(c.id) && m.tokens[c.id]);
   const one = sel[0]; const tok = one && m.tokens[one.id];
   const people_ = e.combatants.filter((c) => c.character); const rest = e.combatants.filter((c) => !c.character);
@@ -232,26 +275,28 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
     const l = (eye.startsWith('t:') ? members(eye) : e.combatants.filter((c) => c.character)).filter((c) => see.of(c.id).level[at(m, x, y)] >= 2).map(name);
     return `This square is seen by ${l.length ? l.join(', ') : 'nobody'}.`;
   }, [square?.[0], square?.[1], tab, eye, see]);
-  const overDoor = over && (tab === 'move' || tab === 'groups' || tab === 'setup') && !placing.length ? doorAt(over) : undefined;
+  const overDoor = over && !(aim && tab === 'move') && (tab === 'move' || tab === 'groups' || tab === 'setup') && !placing.length ? doorAt(over) : undefined;
   const sizes = <Segmented label="Brush" value={size} onSet={setSize} options={[{ id: '1', name: '1', tip: 'One square at a time' }, { id: '3', name: '3', tip: 'A brush three squares wide' }, { id: '5', name: '5', tip: 'A brush five squares wide' }, { id: 'box', name: 'Box', tip: 'Drag from corner to corner to fill a rectangle' }]} />;
-  const hint = placing.length ? `Click the map to place ${placing.length === 1 ? name(e.combatants.find((c) => c.id === placing[0])!) : `${placing.length} combatants`}. Escape cancels.` : overDoor ? { secret: 'Secret door. Click to open it.', locked: 'Locked door. Click to open it.', door: 'Closed door. Click to open it.', open: 'Open door. Click to close it.' }[overDoor.kind] : '';
+  const hint = aim && tab === 'move' ? (aim === 'picked' && !aimed.length ? 'Select the characters who should see it, in the list.' : `Click a square to point at it. ${aim === 'all' ? 'Every player sees it.' : aim === 'picked' ? `Only ${aimed.map((id) => name(e.combatants.find((c) => c.id === id)!)).join(', ')} will see it.` : `Only characters within ${aim} ft see it.`}`) : placing.length ? `Click the map to place ${placing.length === 1 ? name(e.combatants.find((c) => c.id === placing[0])!) : `${placing.length} combatants`}. Escape cancels.` : overDoor ? { secret: 'Secret door. Click to open it.', locked: 'Locked door. Click to open it.', door: 'Closed door. Click to open it.', open: 'Open door. Click to close it.' }[overDoor.kind] : '';
 
   return <div class={`dmmap${slim ? ' slim_' : ''}`} data-edit={tab === 'move' ? undefined : tab}>
     <div class="mapside">
-      <nav class="maptabs" aria-label="Map tools">{([['move', 'Move', 'Place and move anyone, open doors, and control when players may move'], ['build', 'Build', 'Draw walls, doors, terrain and lights'], ['fog', 'Fog', 'Show or hide squares by hand, for everyone, a group or one person'], ['groups', 'Alliances', 'Choose who shares with whom'], ['setup', 'Setup', 'Picture, size, light, what allies share, and other rules for this map']] as [Tab, string, string][]).map(([k, n, tip]) => <button key={k} data-tip={tip} aria-pressed={tab === k} onClick={() => { if (k === 'build') setAs(''); setTab(k); setPlacing([]); setDraft({}); drag.current = null; }}>{n}</button>)}</nav>
+      <nav class="maptabs" aria-label="Map tools">{([['move', 'Move', 'Place and move anyone, open doors, and control when players may move'], ['build', 'Build', 'Draw walls, doors, terrain and lights'], ['fog', 'Fog', 'Show or hide squares by hand, for everyone, a group or one person'], ['areas', 'Areas', AREA_TIP], ['groups', 'Alliances', 'Choose who shares with whom'], ['setup', 'Setup', 'Picture, size, light, what allies share, and other rules for this map']] as [Tab, string, string][]).map(([k, n, tip]) => <button key={k} data-tip={tip} aria-pressed={tab === k} onClick={() => { if (k === 'build') setAs(''); setTab(k); setPlacing([]); setAim(''); setDraft({}); drag.current = null; }}>{n}</button>)}</nav>
       <div class="mapsidein stack tight">
         {tab === 'move' && <>
           {!e.combatants.length && <p>Nobody is here yet. Showing the map to players brings their characters in.</p>}
           <div class="row"><button onClick={onAdd}><Icon n="plus" />Add</button>{off.length > 1 && <button data-tip="Then click the map. They are put down close together around that spot." aria-pressed={placing.length === off.length} onClick={() => setPlacing(placing.length ? [] : off.map((c) => c.id))}>Place all {off.length}</button>}{off.some((c) => c.character) && off.some((c) => !c.character) && <button onClick={() => setPlacing(off.filter((c) => c.character).map((c) => c.id))}>Place the characters</button>}</div>
-          <ol class="slim">{e.combatants.map((c) => { const v = person(c) ?? c; const t = m.tokens[c.id]; return <li key={c.id} class={`${c.id === e.active ? 'now' : ''}${picked.includes(c.id) ? ' on' : ''}${isDown(c, person(c)) ? ' down' : ''}`}><button aria-pressed={picked.includes(c.id)} onClick={(x) => { if (x.ctrlKey || x.shiftKey || x.metaKey) setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]); else setPicked([c.id]); show(c.id); }}>{e.running && <span class="ini_" data-tip={c.out ? 'Not in this fight. “More” at the bottom lets them join.' : undefined}>{c.out ? 'out' : c.initiative ?? '–'}</span>}<b class="grow">{name(c)}</b>{c.hidden && <Icon n="hide" />}<span>{v.hp}/{v.max}</span></button>{!t && <button class={placing.includes(c.id) ? 'primary' : ''} onClick={() => setPlacing(placing.includes(c.id) ? placing.filter((i) => i !== c.id) : [...placing, c.id])}>Place</button>}</li>; })}</ol>
+          <ol class="slim">{e.combatants.map((c) => { const v = person(c) ?? c; const t = m.tokens[c.id]; return <li key={c.id} class={`${c.id === e.active ? 'now' : ''}${picked.includes(c.id) ? ' on' : ''}${isDown(c, person(c)) ? ' down' : ''}`}><button aria-pressed={picked.includes(c.id)} onClick={(x) => { if (x.ctrlKey || x.shiftKey || x.metaKey) setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]); else setPicked([c.id]); show(c.id); }}>{e.running && <span class="ini_" data-tip={c.ko ? 'Knocked out. “More” at the bottom brings them back.' : c.out ? 'Not in this fight. “More” at the bottom lets them join.' : undefined}>{c.out ? 'out' : c.initiative ?? '–'}</span>}<b class="grow">{name(c)}</b>{c.hidden && <Icon n="hide" />}<span>{v.hp}/{v.max}</span></button>{!t && <button class={placing.includes(c.id) ? 'primary' : ''} onClick={() => setPlacing(placing.includes(c.id) ? placing.filter((i) => i !== c.id) : [...placing, c.id])}>Place</button>}</li>; })}</ol>
           {one && tok && <details class="fold" open={fold} onToggle={(x) => setFold(x.currentTarget.open)}><summary>On the map: light, size{e.running ? ', movement' : ''}</summary><div class="stack tight"><div class="row between"><b>{sel.length > 1 ? `${sel.length} selected` : name(one)}</b><button class="quiet" data-tip="They stay in the list and can be placed again." onClick={() => void op({ m: 'lift', ids: sel.map((c) => c.id) })}>Take off the map</button></div>
             {sel.length === 1 && <p>{e.running && <>{feetLeft(tok, speedOf(one, person(one)))} of {allowance(tok, speedOf(one, person(one)))} ft left{tok.dash ? ', dashed' : ''}. </>}{teamOf(m, one) ? `In ${teamName(teamOf(m, one))}.` : 'On their own.'} {limits(one)}</p>}
             <div class="row"><button data-tip="Look at the map through their eyes. Nothing changes for the players." onClick={() => setAs(`c:${one.id}`)}><Icon n="eye" />See as {name(one)}</button></div>
             {e.running && <div class="row"><button data-tip="As if their turn had just begun. Dashes are cleared too." onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id) })}>Full movement back</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: 10 })} data-tip="More movement for this turn only">+10 ft</button><button onClick={() => void op({ m: 'feet', ids: sel.map((c) => c.id), extra: -10 })} data-tip="Less movement for this turn only">−10 ft</button></div>}
+            <Field label="Height in feet" tip="How far above the ground they are. It counts for distances, and someone high enough passes over others and rough ground. Players see it on the map."><NumberInput value={tok.height ?? 0} min={0} max={m.ceiling ?? 1000} onSet={(height) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { height } })} /></Field>
             <div class="row two_"><Field label="Carried light" tip="Moves with them, and matters when the map is dim or dark. Others see by it too."><select value={tok.lamp?.join() ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { lamp: LIGHTS.find((l) => l[0] === x.currentTarget.value)?.[2] ?? null } })}>{LIGHTS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
               <Field label="Size" tip="How many squares they take up. Automatic follows the creature’s size."><select value={tok.size ?? ''} onChange={(x) => void op({ m: 'token', ids: sel.map((c) => c.id), put: { size: Number(x.currentTarget.value) || null } })}><option value="">Automatic ({sizeOf(one)}×{sizeOf(one)})</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}×{n}</option>)}</select></Field></div></div></details>}
           {detail}
-          {!one && <p class="soft">Drag to move anyone. Click a door to open or close it. Shift-drag measures.</p>}</>}
+          {!one && <p class="soft">Drag to move anyone. Click a door to open or close it. Shift-drag measures.</p>}
+          <label class="row" data-tip="A ring appears on that square for a few seconds. Good for a sound or a noise."><span>Point at a square</span><select aria-label="Point at a square" style={{ width: 'auto' }} value={aim} onChange={(x) => { setPlacing([]); setAim(x.currentTarget.value as 'all'); }}><option value="">Off</option><option value="all">For everyone</option><option value="picked">For those selected</option><option value="30">Within 30 ft of it</option><option value="60">Within 60 ft of it</option></select></label></>}
         {tab === 'build' && <>
           <div class="toolgrid" role="group" aria-label="What to draw">{([['wall', 'Wall', 'Draw along the grid lines'], ['room', 'Room', 'Draw four walls at once'], ['door', 'Door', 'Put a door on a grid line'], ['erase', 'Erase', 'Remove walls and doors'], ['ground', 'Terrain', 'Paint difficult ground, water, hazards or solid rock'], ['lamp', 'Light', 'Put a torch or lamp on a square']] as [Tool, string, string][]).map(([k, n, tip]) => <button key={k} data-tip={tip} aria-pressed={tool === k} onClick={() => setTool(k)}>{n}</button>)}</div>
           {(tool === 'wall' || tool === 'room') && <><Segmented label="Kind of wall" value={wall} onSet={setWall} options={[{ id: 'wall', name: 'Wall' }, { id: 'window', name: 'Window' }, { id: 'secret', name: 'Secret door' }]} /><p class="soft">{{ wall: 'Stops sight and movement.', window: 'Stops movement but not sight. Good for railings and arrow slits too.', secret: 'Players see an ordinary wall. It opens when a player beside it taps it, on their turn if a fight is on, or when you click it on the Move tab. From then on it is an ordinary door.' }[wall]}</p></>}
@@ -269,7 +314,9 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
           <div class="row"><button data-tip="Explored squares go dark again until someone sees them. What is in sight now stays." onClick={() => void op({ m: 'forget', who, at: 'all' })}>Forget explored places</button>{who !== 'all' && eye !== who && <button data-tip="Look at the map through their eyes. Nothing changes for the players." onClick={() => setAs(who)}><Icon n="eye" />See as {nameOfKey(who)}</button>}</div></div></details>
           <section><h3>Painted now</h3>{Object.keys(m.brush).length ? <ul class="painted">{Object.entries(m.brush).map(([k, v]) => { const [a, b] = ['+', '-'].map((z) => v.split(z).length - 1); return <li key={k}><button class={`quiet grow${k === who ? ' on' : ''}`} data-tip="Work on this fog" onClick={() => setLayer(k)}><b>{k === 'all' ? 'Everyone' : nameOfKey(k)}</b><small class="block">{[a && `${a} shown`, b && `${b} hidden`].filter(Boolean).join(', ')}</small></button><button data-tip="Rub all of it out" onClick={() => void op({ m: 'brush', who: k, at: 'all', to: '.' })}>Clear</button></li>; })}</ul> : <p class="soft">Nothing. Everyone sees what their character can.</p>}</section>
           {eye && <p class="legend_"><span><i style={{ background: '#d8d0bd' }} />Seen now</span><span><i style={{ background: '#5d5b55' }} />Remembered</span><span><i style={{ background: '#141a1c' }} />Unknown</span></p>}</>}
+        {tab === 'areas' && <AreaPanel {...{ e, m, people, op, act, kit, sizes }} set={tune} onSize={setSize} />}
         {tab === 'groups' && <>
+          <label class="check set_"><input type="checkbox" checked={!!e.ffa} onChange={() => void act({ do: 'ffa', on: !e.ffa })} /><span><b>Free-for-all</b><small class="block">Every character for themselves: rivals block each other’s way and see each other’s health only in words. You can still put some in a group.</small></span></label>
           <div><b>Allies share</b><Segmented label="Allies share" value={shareOf(m)} onSet={(share: Share) => void op({ m: 'set', put: { share } })} options={[{ id: 'sight', name: 'Sight', tip: 'Everything any of them sees or has explored, and where they all are' }, { id: 'place', name: 'Position only', tip: 'Where they all are, but not what the others see' }, { id: 'none', name: 'Nothing', tip: 'Each sees only for themselves' }]} /></div>
           <p>{{ sight: 'People in the same group see everything each other sees, and always know where the others are.', place: 'People in the same group always know where the others are, but not what they see.', none: 'Groups share nothing right now. They only matter for painting fog.' }[shareOf(m)]} Changes reach players at once.</p>
           <div class="row"><button data-tip="Puts every character in one group" onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: 'party' })}>All in the party</button><button data-tip="Each character sees only for themselves" onClick={() => void op({ m: 'team', ids: people_.map((c) => c.id), to: '' })}>Everyone on their own</button></div>
@@ -278,10 +325,10 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
         {tab === 'setup' && <Setup {...{ m, op }} picture={() => setAsk('picture')} drop={() => setAsk('drop')} />}
       </div>
     </div>
-    <div class="mapmain"><Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} onTap={onTap} onDrag={onDrag} onHover={(q) => setOver((was) => (q && was && !draft.move && Math.floor(q.x * 6) === Math.floor(was.x * 6) && Math.floor(q.y * 6) === Math.floor(was.y * 6) ? was : q))} cursor={placing.length || tab === 'build' || tab === 'fog' ? 'crosshair' : overDoor ? 'pointer' : undefined} label={`Battle map with ${scene.pieces.length} combatants. The list beside it selects them, and the arrow keys move the selected ones.`}><MapButtons board={board} />
+    <div class="mapmain"><Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} onTap={onTap} onDrag={onDrag} onHover={(q) => setOver((was) => (q && was && !draft.move && Math.floor(q.x * 6) === Math.floor(was.x * 6) && Math.floor(q.y * 6) === Math.floor(was.y * 6) ? was : q))} cursor={placing.length || (aim && tab === 'move') || tab === 'build' || tab === 'fog' || (tab === 'areas' && (kit.part !== 'areas' || !!kit.fresh || kit.how !== 'move')) ? 'crosshair' : overDoor ? 'pointer' : undefined} label={`Battle map with ${scene.pieces.length} combatants. The list beside it selects them, and the arrow keys move the selected ones.`}><MapButtons board={board} />
       <div class="maptop"><div class="row"><button class="iconbtn hidepanel" aria-label={slim ? 'Show the tools' : 'Hide the tools'} data-tip={slim ? 'Show the tools beside the map' : 'Hide the tools, for a larger map'} onClick={() => { setSlim(!slim); localStorage.setItem('mapSlim', slim ? 'off' : 'on'); }}><Icon n={slim ? 'right' : 'back'} /></button>
         <label class={`seeas${eye ? ' on' : ''}`} data-tip="Look at the map as a player would. This only changes your own screen, never the fog."><Icon n="eye" /><b class="onlywide">See as</b><select value={eye} onChange={(x) => { setAs(x.currentTarget.value); if (tab === 'build') setTab('move'); }} aria-label="See as"><option value="">Yourself</option><option value="all">The table</option>{someone}</select></label>{eye && <button onClick={() => setAs('')}>Back to everything</button>}</div>
-        {eye && <label class="check pill_" data-tip="Off: exactly what they see. On: what they can’t see stays faintly visible to you, which helps while painting."><input type="checkbox" checked={faint} onChange={() => { setFaint(!faint); localStorage.setItem('mapFaint', faint ? 'off' : 'on'); }} />Show the rest faintly</label>}</div>
+        {eye && <label class="check pill_" data-tip="Off: exactly what they see. On: what they can’t see stays faintly visible to you, which helps while painting."><input type="checkbox" checked={faint} onChange={() => { setFaint(!faint); localStorage.setItem('mapFaint', faint ? 'off' : 'on'); }} />Show the rest faintly</label>}{top}</div>
       <p role="status" class={hint || told || watcher ? 'mapsay pill_' : 'mapsay'}>{hint}{(told || watcher) && <span class="block">{told || limits(watcher!)}</span>}</p></Board></div>
     {ask === 'picture' && <Dialog wide title="The map’s picture" onClose={() => setAsk(null)}><Lay {...{ e, act }} onClose={() => setAsk(null)} /></Dialog>}
     {ask === 'drop' && <Confirm title="Remove the map?" yes="Remove the map" onClose={() => setAsk(null)} onYes={() => void op({ m: 'drop' })}><p>Walls, fog and positions go with it. Everyone in the list stays. You can undo this.</p></Confirm>}
@@ -295,6 +342,7 @@ function Setup({ m, op, picture, drop }: { m: BattleMap; op: (o: MapOp) => Promi
     <div class="row"><Field label="Squares across"><NumberInput value={m.cols} min={3} max={MAX_SIDE} onSet={(cols) => void op({ m: 'size', cols, rows: m.rows })} /></Field><Field label="Squares down"><NumberInput value={m.rows} min={3} max={MAX_SIDE} onSet={(rows) => void op({ m: 'size', cols: m.cols, rows })} /></Field></div>{m.image && <p class="soft">Changing the size removes the picture, because it no longer fits the squares.</p>}
     <div><button class="danger" data-tip="Asks first. You can undo it." onClick={drop}>Remove the map</button></div></div></details>
     <details class="fold"><summary>Rules on this map</summary><div class="stack tight"><div><b>Diagonals</b><Segmented label="Diagonals" value={m.diagonals} onSet={(diagonals) => void op({ m: 'set', put: { diagonals } })} options={[{ id: 'simple', name: 'Always 5 ft', tip: 'The usual rule: a diagonal step costs the same as any other' }, { id: 'alternate', name: '5, then 10 ft', tip: 'The optional rule: every second diagonal step costs double' }]} /></div>
+    <Field label="Highest anyone can fly, in feet" hint={m.ceiling ? 'Heights above this are lowered to it.' : '0 means no limit.'}><NumberInput value={m.ceiling ?? 0} min={0} max={1000} onSet={(n) => void op({ m: 'set', put: { ceiling: n || null } })} /></Field>
     {check(m.memory, 'Explored places stay on the map', 'Dimmed, and without anyone who is there now.', (memory) => ({ m: 'set', put: { memory } }))}
     {check(m.order, 'Turn order lists only who a player can see', 'Off: everyone in the fight is listed, except those you hide.', (order) => ({ m: 'set', put: { order } }))}</div></details></>;
 }

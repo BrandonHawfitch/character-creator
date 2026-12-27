@@ -1,18 +1,18 @@
 /** The battle map as a player sees it: look around with one finger, move only with the D-pad. Also joining a game from a QR code. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { beside, DIRS, doorsBy, feetBetween, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenToken, type WallKind } from '../../shared/map.ts';
+import { beside, DIRS, doorsBy, feetBetween, inHand, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenThing, type SeenToken, type WallKind } from '../../shared/map.ts';
 import type { Character, Edition } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
 import { asThem } from '../as.ts';
 import { Board, Tiles, type BoardApi, type Held, type Point, type Scene } from '../board.tsx';
-import { useFresh, useTable } from '../live.ts';
+import { useFresh, usePings, useTable } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import { Dialog, errorText, Field, go, hue, Icon, Note, Segmented, typing, useApp, useTitle } from '../ui.tsx';
-import { Checks, useTell } from './table.tsx';
+import { Checks, TimeLeft, useTell } from './table.tsx';
 
-export interface MapAnswer { map: MapView | null; running: boolean; here: string[]; edition?: Edition; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; suggest: boolean }
-const HEALTH: Record<string, string> = { healthy: 'Healthy', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' };
+export interface MapAnswer { map: MapView | null; running: boolean; here: string[]; edition?: Edition; fight: boolean; has: boolean; active?: { name: string; mine: boolean }; next?: boolean; round?: number; tallies?: { name: string; value: number; max?: number }[]; suggest: boolean; out?: boolean; limit?: number; turnAt?: number; now?: number }
+const HEALTH: Record<string, string> = { healthy: 'Healthy', hurt: 'Hurt', bloodied: 'Bloodied', critical: 'Critical', down: 'Down' };
 export const useMap = (from = 'table') => useFresh<MapAnswer>(() => api('GET', `${from}/map`), (w) => w === 'map' || w === 'table' || w === 'party' || w === 'character', from);
 
 /** The squares of the picture this device may have, fetched as they come into view. */
@@ -24,7 +24,7 @@ export function useTiles(v: MapView | null | undefined, from: string) {
   useEffect(() => { if (v && tiles) void tiles.need([...v.squares].flatMap((l, i) => (l > '0' ? [i] : []))); }, [v, tiles]);
   return { tiles, tick };
 }
-export const sceneOf = (v: MapView): Scene => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: v.walls, lamps: v.lamps, squares: v.squares, pieces: v.tokens });
+export const sceneOf = (v: MapView): Scene => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: v.walls, lamps: v.lamps, squares: v.squares, pieces: v.tokens, ...(v.areas ? { areas: v.areas } : {}), ...(v.floor ? { floor: v.floor } : {}), ...(v.things ? { things: v.things } : {}) });
 export function MapButtons({ board, me }: { board: { current: BoardApi | null }; me?: () => void }) {
   return <div class="mapbtns" role="group" aria-label="View of the map">{me && <button onClick={me} aria-label="Find me" data-tip="Go to your character"><Icon n="target" /></button>}<button onClick={() => board.current?.zoom(1.35)} aria-label="Zoom in" data-tip="Zoom in. The mouse wheel and pinching work too."><Icon n="plus" /></button><button onClick={() => board.current?.zoom(1 / 1.35)} aria-label="Zoom out" data-tip="Zoom out"><Icon n="minus" /></button><button onClick={() => board.current?.fit()} aria-label="Show the whole map" data-tip="Show the whole map"><Icon n="fit" /></button></div>;
 }
@@ -52,6 +52,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const [chosen, setChosen] = useState('');
   const [look, setLook] = useState('');
   const [list, setList] = useState(false);
+  const [items, setItems] = useState<'take' | 'leave' | null>(null);
   const [left, setLeft] = useState(localStorage.getItem('mapHand') === 'left');
   const [ending, setEnding] = useState(false);
   const [note, setNote] = useState('');
@@ -76,15 +77,16 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   // a fight that starts while you were walking about
   const was = useRef(exploring);
   useEffect(() => { if (was.current === exploring) return; was.current = exploring; queue.current = []; setPlan([]); setNote(exploring ? free ? 'The fight is over. You can move freely again.' : 'The fight is over.' : 'A fight has started! From now on you move on your turn.'); buzz([80, 60, 80]); }, [exploring]);
-  const grid: Grid = useMemo(() => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: Object.fromEntries(v.walls.map(([k, w]) => [k, w === 'far' ? 'door' : w])) as Record<string, WallKind> }), [v]);
-  const others: Body[] = useMemo(() => tokens.map((k) => ({ id: k.id, x: k.x, y: k.y, size: k.size, foe: k.foe, down: k.down })), [tokens]);
-  const walker = token && mine && { id: token.id, x: token.x, y: token.y, size: token.size, foe: token.foe, crawling: mine.prone, diag: ahead?.diag ?? mine.diag };
+  const grid: Grid = useMemo(() => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: Object.fromEntries(v.walls.map(([k, w]) => [k, w === 'far' ? 'door' : w])) as Record<string, WallKind>, ...(v.floor ? { fell: v.floor } : {}) }), [v]);
+  const others: Body[] = useMemo(() => tokens.map((k) => ({ id: k.id, x: k.x, y: k.y, size: k.size, foe: k.foe, down: k.down, height: k.height, camp: k.camp })), [tokens]);
+  const walker = token && mine && { id: token.id, x: token.x, y: token.y, size: token.size, foe: token.foe, height: token.height, camp: token.camp, crawling: mine.prone, diag: ahead?.diag ?? mine.diag };
   const rules = { edition: v.edition, diagonals: v.diagonals };
   const can = !!mine && !mine.why;
   const steps = walker ? DIRS.map(([dx, dy]) => stepTo(grid, walker, dx, dy, others, rules)) : [];
   const area = useMemo(() => (can && walker && !free && feet > 0 ? reach(grid, walker, feet, others, rules) : undefined), [can, feet, free, grid, others, walker?.x, walker?.y, mine?.prone]);
   const scene = useMemo(() => ({ ...sceneOf(v), pieces: tokens }), [v, tokens]);
-  const marks = useMemo(() => ({ reach: area, picked: look ? [look] : [] }), [area, look]);
+  const pings = usePings(() => { setNote('The DM is pointing at a square.'); buzz([40, 60, 40]); });
+  const marks = useMemo(() => ({ reach: area, picked: look ? [look] : [], pings }), [area, look, pings]);
   const on = walker && sharing(walker, others);
 
   const find = (always = true) => { if (token) board.current?.show(token.x + token.size / 2, token.y + token.size / 2, always); };
@@ -171,6 +173,9 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const says = note || (on && can && !exploring ? 'You’re in someone’s space. Keep moving; you can’t stop here.' : '');
   const spoken = !mine || exploring ? '' : `${feet} feet left.`;
   const doors = can && walker ? doorsBy(grid, walker).filter((d) => v.walls.some(([k, w]) => k === d.edge && w !== 'far')) : [];
+  const carried = (v.things ?? []).filter((x) => x.by === mine?.id);
+  const loose = can && walker ? (v.things ?? []).filter((x) => !x.by && !x.fixed && inHand(grid, walker, x)) : [];
+  const move = (what: 'take' | 'leave', x: SeenThing) => { setItems(null); void send({ m: what, id: mine!.id, thing: x.id }); };
   const checks = t.v?.checks ?? [];
   const waiting = r.next ? `${r.active ? `${r.active.name} is acting. ` : ''}You’re next.` : r.active ? `${r.active.name} is acting.` : 'Something you can’t see is acting.';
 
@@ -178,25 +183,29 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
     <Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} faces="table/pic" onTap={(p, h) => void tap(p, h)} label={`Battle map. In view: ${tokens.map((k) => k.name).join(', ') || 'nobody'}. The list button names everyone in view.`}>
       <MapButtons board={board} me={token && (() => find())} />
       <button class="maplist" data-tip="Everyone your character can see, with distances. Also the left-hand setting." onClick={() => setList(true)}><Icon n="eye" />{tokens.length} in view</button>
-      {seen && <Card k={seen} away={away(seen)} suggest={r.suggest && !seen.mine} tell={async (n) => { if (await tell({ do: 'suggest', targets: [seen.id], kind: 'damage', amount: n })) { say('Sent to the DM.'); setLook(''); } }} onClose={() => setLook('')} />}
+      {r.tallies && <p class="mapcounts" aria-label="Counters">{r.tallies.map((k) => <span key={k.name}>{k.name} <b>{k.value}</b>{k.max !== undefined && `/${k.max}`}</span>)}</p>}
+      {seen && <Card k={seen} away={away(seen)} suggest={r.suggest && !seen.mine && !r.out} tell={async (n) => { if (await tell({ do: 'suggest', targets: [seen.id], kind: 'damage', amount: n })) { say('Sent to the DM.'); setLook(''); } }} onClose={() => setLook('')} />}
     </Board>
     <section class={`mapctl${can ? ' live' : ''}`} aria-label="Moving">
       {checks.length > 0 && <div class="mapchecks"><Checks list={checks} tell={tell} /></div>}
       {v.mine.length > 1 && <Segmented label="Your characters" value={mine!.id} onSet={(id) => { if (!queue.current.length) setChosen(id); }} options={v.mine.map((m) => ({ id: m.id, name: m.name }))} />}
-      {!mine ? <p class="mapwait"><b>{r.here.length ? 'You aren’t on the map yet.' : 'You’re watching.'}</b> {r.here.length ? 'The DM puts you there.' : 'This is what the whole party can see.'}</p>
-        : !can ? <div class="mapwait"><b>{mine.why === 'It isn’t your turn.' ? waiting : mine.why}</b>{exploring ? <span class="soft">The arrows come back when you can move again.</span> : mine.turn ? <button class="primary" onClick={() => void tell({ do: 'end-turn', id: mine.id })}>End my turn</button> : <span class="soft">The controls appear on your turn.</span>}</div>
-          : <><div class="feet">{exploring ? <p data-tip="No fight is on, so nobody counts feet or turns. Walls and closed doors still stop you."><b>Exploring</b> <span class="soft">move freely</span></p> : <p data-tip="What’s left of your speed this turn. Blue squares are as far as you can get. A small number on an arrow is what that step costs, when it isn’t 5 feet."><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>}{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
+      {!mine ? <p class="mapwait"><b>{r.out ? 'You’re out, and watching the rest.' : r.here.length ? 'You aren’t on the map yet.' : 'You’re watching.'}</b> {r.out ? (r.active ? `${r.active.name} is acting.` : '') : r.here.length ? 'The DM puts you there.' : 'This is what the whole party can see.'}<TimeLeft v={r} /></p>
+        : !can ? <div class="mapwait"><b>{mine.why === 'It isn’t your turn.' ? waiting : mine.why}</b><TimeLeft v={r} mine={mine.turn} />{exploring ? <span class="soft">The arrows come back when you can move again.</span> : mine.turn ? <button class="primary" onClick={() => void tell({ do: 'end-turn', id: mine.id })}>End my turn</button> : <span class="soft">The controls appear on your turn.</span>}</div>
+          : <><div class="feet">{exploring ? <p data-tip="No fight is on, so nobody counts feet or turns. Walls and closed doors still stop you."><b>Exploring</b> <span class="soft">move freely</span></p> : <p data-tip="What’s left of your speed this turn. Blue squares are as far as you can get. A small number on an arrow is what that step costs, when it isn’t 5 feet."><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>}<TimeLeft v={r} mine={mine.turn} plain />{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
             <div class="pad" role="group" aria-label="Move one square">{[0, 1, 2, 3, null, 4, 5, 6, 7].map((i) => { if (i === null) return <button key="me" class="padme" onClick={() => find()} aria-label="Find me on the map"><Icon n="target" /></button>; const [dx, dy, name] = DIRS[i]; const s = steps[i]; const ok = s.ok && (free || s.cost <= feet); return <button key={name} class={`d${i}`} aria-disabled={!ok} aria-label={`Move ${name}${ok ? `, ${s.cost} feet` : ', not possible'}`} onClick={() => step(dx, dy)}><Icon n="up" />{ok && !exploring && s.cost !== 5 && <small>{s.cost}</small>}</button>; })}</div>
             <div class="mapacts">
               <button disabled={!mine.back || plan.length > 0} data-tip="Go back one square and get the feet back. Not possible once a step has shown you something new." onClick={() => void send({ m: 'back', id: mine.id })}><Icon n="undo" />Undo step</button>
               {mine.prone && <button data-tip="Costs half your speed. Crawling costs 5 extra feet for every square." onClick={() => void send({ m: 'stand', id: mine.id })}>Stand up{!free && ` (${standing} ft)`}</button>}
               {doors.map((d) => <button key={d.edge} data-tip="A door beside you. You can also tap it on the map. Some are locked." onClick={() => void send({ m: 'door', edge: d.edge, to: d.kind === 'open' ? 'door' : 'open', id: mine.id })}>{d.kind === 'open' ? 'Close' : 'Open'} door{doors.length > 1 && ` (${d.side})`}</button>)}
+              {loose.length > 0 && <button data-tip="Something beside you. It costs nothing." onClick={() => (loose.length > 1 ? setItems('take') : move('take', loose[0]))}>Pick up {loose.length > 1 ? `(${loose.length})` : loose[0].name}</button>}
+              {carried.length > 0 && <button data-tip="It stays on this square, and anyone can pick it up." onClick={() => (carried.length > 1 ? setItems('leave') : move('leave', carried[0]))}>Put down {carried.length > 1 ? `(${carried.length})` : carried[0].name}</button>}
               {!free && mine.dash < 3 && <button data-tip={mine.dash ? 'Only if something lets you dash again, such as a rogue’s Cunning Action.' : 'Uses your action. You can move that much farther this turn.'} onClick={() => void send({ m: 'dash', id: mine.id })}>{mine.dash ? 'Dash again' : `Dash (+${mine.speed} ft)`}</button>}
               {mine.turn && <button class="primary" data-tip="Asks for a second tap, so you can’t end it by accident." onClick={() => { if (ending) { setEnding(false); void tell({ do: 'end-turn', id: mine.id }); } else setEnding(true); }}>{ending ? 'Tap again to end' : 'End my turn'}</button>}
             </div></>}
     </section>
     {mine && <p class="mapsays" role="status" aria-live="polite">{says && <span class="says_">{says}</span>}<span class="sr">{can && !says && spoken}</span></p>}
-    {list && <Dialog title="In view" onClose={() => setList(false)}><ul class="inview">{tokens.map((k) => <li key={k.id}><button onClick={() => { setList(false); setLook(k.id); board.current?.show(k.x + k.size / 2, k.y + k.size / 2, true); }}><span class="grow"><b>{k.name}</b>{k.mine ? ' (you)' : k.mate ? ' (ally)' : ''}{k.active && <span class="st here">Now</span>}<small class="block">{[k.hp ? `${k.hp} HP` : k.health && HEALTH[k.health], ...k.tags].filter(Boolean).join(', ')}</small></span><span>{away(k)}</span></button></li>)}{!tokens.length && <li>Nobody.</li>}</ul>
+    {items && <Dialog title={items === 'take' ? 'Pick up' : 'Put down'} onClose={() => setItems(null)}><ul class="inview">{(items === 'take' ? loose : carried).map((x) => <li key={x.id}><button onClick={() => move(items, x)}><i class="swatch gem" style={{ background: x.color }} /><span class="grow"><b>{x.name}</b></span>{x.worth ? <span>worth {x.worth}</span> : null}</button></li>)}</ul></Dialog>}
+    {list && <Dialog title="In view" onClose={() => setList(false)}><ul class="inview">{tokens.map((k) => <li key={k.id}><button onClick={() => { setList(false); setLook(k.id); board.current?.show(k.x + k.size / 2, k.y + k.size / 2, true); }}><span class="grow"><b>{k.name}</b>{k.mine ? ' (you)' : k.mate ? ' (ally)' : ''}{k.active && <span class="st here">Now</span>}<small class="block">{[k.hp ? `${k.hp} HP` : k.health && HEALTH[k.health], k.height && `${k.height} ft up`, ...(k.counts ?? []), ...k.tags].filter(Boolean).join(', ')}</small></span><span>{away(k)}</span></button></li>)}{!tokens.length && <li>Nobody.</li>}</ul>
       <div class="row between"><span>Controls for</span><Segmented label="Controls for" value={left ? 'left' : 'right'} onSet={(h) => { setLeft(h === 'left'); localStorage.setItem('mapHand', h); }} options={[{ id: 'left', name: 'Left hand' }, { id: 'right', name: 'Right hand' }]} /></div>
       <p class="soft">Drag to look around and pinch to zoom. Touching the map never moves you, but tapping a door beside you opens or closes it. On a keyboard, use the arrow keys, and Q, E, Z and C for diagonals.</p></Dialog>}
   </div>;
@@ -205,7 +214,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
 function Card({ k, away, suggest, tell, onClose }: { k: SeenToken; away: string; suggest: boolean; tell: (n: number) => void; onClose: () => void }) {
   const [n, setN] = useState('');
   return <div class="mapcard" role="group" aria-label={k.name}><div class="row between"><b>{k.name}</b><button class="iconbtn" aria-label="Close" onClick={onClose}><Icon n="close" /></button></div>
-    <p>{[k.hp ? `${k.hp} HP` : k.health && HEALTH[k.health], k.ac !== undefined && `AC ${k.ac}`, away].filter(Boolean).join(' · ')}</p>
+    <p>{[k.hp ? `${k.hp} HP` : k.health && HEALTH[k.health], k.ac !== undefined && `AC ${k.ac}`, k.height && `${k.height} ft up`, ...(k.counts ?? []), away].filter(Boolean).join(' · ')}</p>
     {k.tags.length > 0 && <span class="tags_">{k.tags.map((t) => <span class="tag_" key={t} data-tip={CONDITION[t]}>{t}</span>)}</span>}
     {suggest && <form class="row" onSubmit={(e) => { e.preventDefault(); if (Number(n)) tell(Number(n)); }}><input class="num" inputMode="numeric" placeholder="0" aria-label={`Damage to ${k.name}`} value={n} onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))} /><button disabled={!Number(n)}>Suggest damage</button></form>}</div>;
 }
