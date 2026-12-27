@@ -8,16 +8,17 @@ import { crText, initOf, saveOf, type Difficulty } from '../../shared/monsters.t
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Content, type Monster } from '../../shared/types.ts';
 import { api, loadContent } from '../api.ts';
 import { EntryForm, unfinished } from '../editor.tsx';
-import type { BattleMap } from '../../shared/map.ts';
+import type { BattleMap, MapOp } from '../../shared/map.ts';
 import { clock, useFresh, useNews, useSeconds } from '../live.ts';
 import { DmMap, Invite } from './dmmap.tsx';
+import { backTo, PickBack, PutBack } from './startpoint.tsx';
 import { PicturePick, StatBlock } from '../statblock.tsx';
 import { CONDITION } from '../tips.tsx';
 import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, keepInView, Note, NumberInput, Segmented, typing, useApp, useMedia, useTitle } from '../ui.tsx';
 
 interface Full { e: Encounter; people: Record<string, Person>; hard: Difficulty; suggestions: Suggestion[]; undo: string | null; shown: boolean; settings: TableSettings; notes: string[]; now: number }
 type Do = (op: Op) => Promise<boolean>;
-type Ask = 'add' | 'tag' | 'start' | 'keys' | 'notes' | 'rename' | 'init' | 'block' | 'clear' | 'end' | 'stats' | 'log' | 'reset' | 'invite' | null;
+type Ask = 'add' | 'tag' | 'start' | 'keys' | 'notes' | 'rename' | 'init' | 'block' | 'clear' | 'end' | 'stats' | 'log' | 'reset' | 'back' | 'invite' | null;
 const vital = (c: Combatant, p?: Person) => (p ? { hp: p.hp, max: p.max, temp: p.temp, ac: p.ac } : { hp: c.hp, max: c.max, temp: c.temp, ac: c.block?.ac ?? 0 });
 const HEALTH = { healthy: 'Healthy', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' };
 const COLORS = [['', 'None'], ['#c0392b', 'Red'], ['#d98324', 'Orange'], ['#b59a1c', 'Yellow'], ['#3c8d4f', 'Green'], ['#2f7fb5', 'Blue'], ['#7d56b3', 'Purple'], ['#6d7a80', 'Gray']] as const;
@@ -48,7 +49,8 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
   const seconds = useSeconds(full?.e.running ? full.e.turnAt : undefined, full?.now);
   const active = full?.e.active;
   // the selection follows the turn, so the right stat block is always open
-  useEffect(() => { if (active) { setPicked([active]); setHalf([]); setTimeout(() => document.querySelector('.fighter.now')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60); } }, [active]);
+  useEffect(() => { if (active && onMap && !wide) setPicked([]); // a phone needs the room for the map
+    else if (active) { setPicked([active]); setHalf([]); setTimeout(() => document.querySelector('.fighter.now')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60); } }, [active]);
   const send = async (url: string, body: unknown) => { try { const r = await api<Full>('POST', `fights/${id}/${url}`, body); f.set(r); r.notes.forEach((n) => say(n)); return true; } catch (e) { say(errorText(e), true); return false; } };
   const act: Do = async (op) => { if (op.do !== 'map') return send('do', op); try { asked.current++; const r = await api('POST', `fights/${id}/do`, op); asked.current++; place(r); return true; } catch (e) { say(errorText(e), true); return false; } };
   const undo = () => send('undo', {});
@@ -91,30 +93,33 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
   };
   const detail = main && <Detail key={main.id} {...{ c: main, full, act, setAmount: (n) => setAmount(String(n)) }} onEdit={() => setAsk('block')} />;
 
+  /** on the map of a wide screen the turn has no bar of its own */
+  const oneRow = onMap && wide && e.running;
+  const turns = <><div class="grow"><b>Round {e.round}</b><span class="soft"><Icon n="clock" />{clock(seconds)}</span></div><button onClick={() => void act({ do: 'previous' })} aria-label="Previous turn"><Icon n="back" /></button><button class="primary" onClick={() => void act({ do: 'next' })}>Next turn<Icon n="right" /></button></>;
   return <div class={`fight${onMap ? ' onmap' : ''}`}>
     <div class="pagehead"><div><p><a href={e.place ? '#/dm/maps' : '#/dm'}>{e.place ? 'Maps' : 'Encounters'}</a></p><h1>{e.name}</h1><p class="row" style={{ gap: '.3rem .8rem' }}><Edition_ e={e.edition} />{(!e.place || e.combatants.some((c) => c.block)) && <Hard d={full.hard} />}</p></div>
-      <div class="row"><nav class="seg" aria-label="View"><a href={`#/dm/fight/${id}`} class={onMap ? '' : 'on'} aria-current={onMap ? undefined : 'page'}>List</a><a href={`#/dm/fight/${id}/map`} class={onMap ? 'on' : ''} aria-current={onMap ? 'page' : undefined}><Icon n="map" />Map</a></nav><button onClick={() => setAsk('invite')}><Icon n="qr" />Invite</button><button disabled={!full.undo} onClick={() => void undo()} data-tip={full.undo ? `Undo: ${full.undo}` : undefined}><Icon n="undo" />Undo</button><button onClick={() => setAsk('add')}><Icon n="plus" />Add</button>
+      <div class="row"><nav class="seg" aria-label="View"><a href={`#/dm/fight/${id}`} class={onMap ? '' : 'on'} aria-current={onMap ? undefined : 'page'}>List</a><a href={`#/dm/fight/${id}/map`} class={onMap ? 'on' : ''} aria-current={onMap ? 'page' : undefined}><Icon n="map" />Map</a></nav>{onMap && e.map ? <Players {...{ full, act }} again={f.again} invite={() => setAsk('invite')} /> : <button onClick={() => setAsk('invite')}><Icon n="qr" />Invite</button>}<button class={onMap ? 'iconbtn' : ''} disabled={!full.undo} onClick={() => void undo()} aria-label="Undo" data-tip={full.undo ? `Undo: ${full.undo}` : undefined}><Icon n="undo" />{!onMap && 'Undo'}</button>{!onMap && <button onClick={() => setAsk('add')}><Icon n="plus" />Add</button>}
         <More items={[
-          [e.running ? 'Roll initiative again' : 'Roll everyone’s initiative', () => void act({ do: 'roll-initiative' })], ['Clear away the fallen', () => void act({ do: 'clean' })], ['Party to full hit points', () => void act({ do: 'restore-party' })], ['Reset, to run it again', () => setAsk('reset')], ['Name, folder and notes', () => setAsk('notes')], ['Log', () => setAsk('log')], ...(e.stats ? [['Last fight’s times', () => setAsk('stats')] as [string, () => void]] : []),
+          ...(onMap ? [['Add monsters or characters…', () => setAsk('add')]] as [string, () => void][] : []), ...(oneRow ? [['End the fight…', () => setAsk('end')]] as [string, () => void][] : []),
+          [e.running ? 'Roll initiative again' : 'Roll everyone’s initiative', () => void act({ do: 'roll-initiative' })], ['Clear away the fallen', () => void act({ do: 'clean' })], ['Party to full hit points', () => void act({ do: 'restore-party' })], ['Reset the encounter…', () => setAsk('reset')], ...(e.map ? [['Put the map back…', () => setAsk('back')] as [string, () => void]] : []), ['Name, folder and notes', () => setAsk('notes')], ['Log', () => setAsk('log')], ...(e.stats ? [['Last fight’s times', () => setAsk('stats')] as [string, () => void]] : []),
           ...(map_ ? [] : [[full.shown ? 'Stop showing to players' : 'Show to players', async () => { try { await api('POST', 'table/show', { id: full.shown ? null : id }); f.again(); say(full.shown ? 'Players no longer see this encounter.' : 'This is the encounter players see now.'); } catch (x) { say(errorText(x), true); } }] as [string, () => void]]), ['Keyboard shortcuts', () => setAsk('keys')], ['Remove everyone', () => setAsk('clear')],
-        ]} />{!e.running && <button class="primary" onClick={begin}><Icon n="play" />Start combat</button>}</div></div>
+        ]} />{!e.running && <button class="primary" onClick={begin}><Icon n="play" />Start combat</button>}{oneRow && <div class="turns_">{turns}</div>}</div></div>
 
-    {e.running && <div class="turnbar"><div class="grow"><b>Round {e.round}</b><span class="soft"><Icon n="clock" />{clock(seconds)}</span></div><button onClick={() => void act({ do: 'previous' })} aria-label="Previous turn"><Icon n="back" /></button><button class="primary" onClick={() => void act({ do: 'next' })}>Next turn<Icon n="right" /></button><button class="quiet" onClick={() => setAsk('end')}>End fight</button></div>}
+    {e.running && !oneRow && <div class="turnbar">{turns}<button class="quiet" onClick={() => setAsk('end')}>End fight</button></div>}
     <Pending {...{ full, act, answer: (s, a) => void send(`suggestions/${s.id}`, { answer: a }) }} />
 
-    {onMap && e.map && !e.running && <Showing {...{ full, act }} again={f.again} />}
     {!e.combatants.length && !onMap ? <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>Nobody here yet</h2><p>Add monsters from the library and the characters who are playing. You can prepare a fight days before you run it.</p><button class="primary" onClick={() => setAsk('add')}>Add combatants</button></div>
-      : onMap ? <DmMap {...{ e, people, act, picked, setPicked }} detail={main && <details class="mapdetail"><summary>{who(main)}: details and stat block</summary>{detail}</details>} />
+      : onMap ? <DmMap {...{ e, people, act, picked, setPicked }} onAdd={() => setAsk('add')} detail={main && <details class="mapdetail"><summary>{who(main)}: details and stat block</summary>{detail}</details>} />
       : <div class="fightcols"><section aria-label="Combatants" class="stack tight">
         <ol class="fighters">{e.combatants.map((c) => <Fighter key={c.id} {...{ c, p: c.character ? people[c.character] : undefined, name: who(c), now: c.id === active, on: picked.includes(c.id), all: e.combatants, people }} onPick={(add) => { pick(c.id, add); if (!add && !wide) setSheetOpen(true); }} onInit={() => { setPicked([c.id]); setAsk('init'); }} />)}</ol>
         <DiceBox />
       </section>
         {wide && <aside class="stack tight" aria-label="Selected combatant">{detail ?? <div class="panel"><p class="soft">Select someone to see their stat block.</p></div>}</aside>}</div>}
 
-    {e.combatants.length > 0 && <div class="actbar" role="group" aria-label="Change the selected combatants"><div class="who_"><b>{many}</b>{sel.length > 1 && <small>{sel.map(who).join(', ')}</small>}</div>
+    {(onMap ? sel.length > 0 : e.combatants.length > 0) && <div class="actbar" role="group" aria-label="Change the selected combatants"><div class="who_"><b>{many}</b>{sel.length > 1 && <small>{sel.map(who).join(', ')}</small>}</div>
       <input ref={amountBox} class="num" inputMode="numeric" aria-label="Amount" placeholder="0" value={amount} onInput={(x) => setAmount(x.currentTarget.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(x) => { if (x.key === 'Enter') void hurt('damage'); if (x.key === 'Escape') x.currentTarget.blur(); }} />
       <button class="hurt" disabled={!ids.length} onClick={() => void hurt('damage')}>Damage</button><button class="mend" disabled={!ids.length} onClick={() => void hurt('heal')}>Heal</button><button disabled={!ids.length} onClick={() => void hurt('temp')}>Temp HP</button><button disabled={!ids.length} onClick={() => setAsk('tag')}>Condition</button>
-      <More label="More" items={main ? [[main.reaction ? 'Reaction is ready again' : 'Reaction used', () => put({ reaction: !main.reaction })], [main.hidden ? 'Show to players' : 'Hide from players', () => put({ hidden: !main.hidden })], [main.showAc ? 'Hide AC from players' : 'Show AC to players', () => put({ showAc: !main.showAc })], [sel.length > 1 ? 'Link initiative' : 'Unlink initiative', link], ['Rename', () => setAsk('rename')], ['Change initiative', () => setAsk('init')], ['Move up', () => void act({ do: 'move', id: main.id, by: -1 })], ['Move down', () => void act({ do: 'move', id: main.id, by: 1 })], [main.side === 'foe' ? 'Make an ally' : 'Make an enemy', () => put({ side: main.side === 'foe' ? 'ally' : 'foe' })], ...(e.running ? [['Give them the turn', () => void act({ do: 'turn', id: main.id })], main.out ? ['Join the fight', () => void act({ do: 'fight', ids, on: true })] : ['Leave the fight, stay on the map', () => void act({ do: 'fight', ids, on: false })]] as [string, () => void][] : []), ['Duplicate', () => void act({ do: 'duplicate', ids })], ['Remove', () => void act({ do: 'remove', ids })]] : []} />
+      <More label="More" items={main ? [[main.reaction ? 'Reaction is ready again' : 'Reaction used', () => put({ reaction: !main.reaction })], [main.hidden ? 'Show to players' : 'Hide from players', () => put({ hidden: !main.hidden })], [main.showAc ? 'Hide AC from players' : 'Show AC to players', () => put({ showAc: !main.showAc })], [sel.length > 1 ? 'Link initiative' : 'Unlink initiative', link], ['Rename', () => setAsk('rename')], ['Change initiative', () => setAsk('init')], ['Move up', () => void act({ do: 'move', id: main.id, by: -1 })], ['Move down', () => void act({ do: 'move', id: main.id, by: 1 })], [main.side === 'foe' ? 'Make an ally' : 'Make an enemy', () => put({ side: main.side === 'foe' ? 'ally' : 'foe' })], ...(e.running ? [['Give them the turn', () => void act({ do: 'turn', id: main.id })], main.out ? ['Join the fight', () => void act({ do: 'fight', ids, on: true })] : ['Leave the fight, stay on the map', () => void act({ do: 'fight', ids, on: false })]] as [string, () => void][] : []), ['Duplicate', () => void act({ do: 'duplicate', ids })], ['Remove', () => void act({ do: 'remove', ids })]] : []} />{onMap && <button class="iconbtn quiet" aria-label="Select nobody" onClick={() => setPicked([])}><Icon n="close" /></button>}
       {sel.length > 1 && Number(amount) > 0 && <fieldset class="halves"><legend>Made the save (half damage)</legend>{sel.map((c) => <label class="check" key={c.id}><input type="checkbox" checked={half.includes(c.id)} onChange={() => setHalf(half.includes(c.id) ? half.filter((x) => x !== c.id) : [...half, c.id])} />{who(c)}</label>)}</fieldset>}</div>}
 
     {!wide && !onMap && sheetOpen && main && !ask && <Dialog wide title={who(main)} onClose={() => setSheetOpen(false)}>{detail}</Dialog>}
@@ -130,20 +135,23 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
     {ask === 'stats' && e.stats && <Dialog title="How long everyone took" onClose={() => setAsk(null)}><StatsView s={e.stats} /></Dialog>}
     {ask === 'keys' && <Dialog title="Keyboard shortcuts" onClose={() => setAsk(null)}><dl class="keys">{KEYS.map(([k, t]) => <div key={k}><dt>{k.split(', ').map((x, i) => <>{i > 0 && ' '}<kbd>{x}</kbd></>)}</dt><dd>{t}</dd></div>)}</dl><p class="soft">These work while you aren’t typing in a box.</p></Dialog>}
     {ask === 'end' && <Confirm title="End the fight?" yes="End the fight" onClose={() => setAsk(null)} onYes={async () => { if (await act({ do: 'end' }) && full.settings.stats !== 'none') setAsk('stats'); }}><p>Initiative and timed conditions are cleared. Hit points stay as they are.{e.map && !e.map.off && ' The map stays open, and players can move freely on it again.'}</p></Confirm>}
-    {ask === 'reset' && <Confirm title="Reset the encounter?" yes="Reset" onClose={() => setAsk(null)} onYes={() => void act({ do: 'reset' })}><p>Monsters go back to full hit points without conditions, and initiative, rounds and the log are cleared. Characters stay as they are.</p></Confirm>}
+    {ask === 'reset' && <Reset {...{ full, act }} onClose={() => setAsk(null)} />}
+    {ask === 'back' && <PutBack e={e} op={(map) => act({ do: 'map', map })} onClose={() => setAsk(null)} />}
     {ask === 'clear' && <Confirm title="Remove everyone?" yes="Remove everyone" onClose={() => setAsk(null)} onYes={() => void act({ do: 'clear' })}><p>The encounter stays, but empty. You can undo this.</p></Confirm>}
   </div>;
 }
 
 /** A menu for what isn't needed every turn. */
-export function More({ items, label = 'More' }: { items: [string, () => void][]; label?: string }) {
+/** A button whose panel opens beside it and stays on the screen. */
+export function Pop({ label, children, disabled, class: cls = '', tip }: { label: ComponentChildren; children: (close: () => void) => ComponentChildren; disabled?: boolean; class?: string; tip?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => (open && menu.current && ref.current ? keepInView(menu.current, ref.current) : undefined), [open]);
   useEffect(() => { if (!open) return; const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus(); } }; addEventListener('pointerdown', away); addEventListener('keydown', esc); return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc); }; }, [open]);
-  return <div class="more_" ref={ref}><button aria-expanded={open} disabled={!items.length} onClick={() => setOpen(!open)}>{label}<Icon n="down" /></button>{open && <div class="menu" ref={menu} popover="manual">{items.map(([t, g]) => <button key={t} class="quiet" onClick={() => { setOpen(false); g(); }}>{t}</button>)}</div>}</div>;
+  return <div class="more_" ref={ref}><button aria-expanded={open} disabled={disabled} data-tip={open ? undefined : tip} onClick={() => setOpen(!open)}>{label}<Icon n="down" /></button>{open && <div class={`menu ${cls}`} ref={menu} popover="manual">{children(() => setOpen(false))}</div>}</div>;
 }
+export const More = ({ items, label = 'More' }: { items: [string, () => void][]; label?: string }) => <Pop label={label} disabled={!items.length}>{(close) => items.map(([t, g]) => <button key={t} class="quiet" onClick={() => { close(); g(); }}>{t}</button>)}</Pop>;
 
 export function Hard({ d }: { d: Difficulty }) {
   if (!d.xp) return null;
@@ -290,22 +298,39 @@ function Start({ full, act, onAdd, onClose }: { full: Full; act: Do; onAdd: () =
     {open && <div class="note stack tight"><p>Players are on <b>{open.name}</b> now. This encounter has no map of its own.</p><button type="button" onClick={() => void there()}><Icon n="map" />Fight there instead</button></div>}
     {!e.combatants.some((c) => c.block) && <div class="note stack tight"><p>There are no monsters here yet.</p><button type="button" onClick={onAdd}><Icon n="plus" />Add monsters or a prepared encounter</button></div>}{chars.length > 0 && <section><h3>Characters</h3>{chars.map(row)}</section>}{others.length > 0 && <section><h3>Monsters and others</h3>{others.map(row)}</section>}<div class="row end"><button type="button" onClick={onClose}>Cancel</button><button class="primary" disabled={gone.length === e.combatants.length}>Start combat</button></div></form></Dialog>;
 }
-/** Above a map while no fight is on: whether players are on it, and what they would find. */
-function Showing({ full, act, again }: { full: Full; act: Do; again: () => void }) {
+/** Everything a reset does is said, and the map only changes when asked. */
+function Reset({ full, act, onClose }: { full: Full; act: Do; onClose: () => void }) {
+  const { e } = full;
+  const m = e.map;
+  const [v, setV] = useState(() => backTo(e));
+  const [map, setMap] = useState(!!m?.start);
+  const seen = !!m && full.shown && (e.running ? !m.off : !!m.open);
+  const [close, setClose] = useState(seen);
+  return <Dialog title="Reset the encounter?" onClose={onClose}><p>Monsters go back to full hit points without conditions, and initiative, rounds and the log are cleared. Characters keep their hit points and conditions.</p>
+    {m && <section class="stack tight"><h3>The map</h3>{m.start || m.home ? <><Segmented label="The map" value={map ? 'back' : 'stay'} onSet={(x) => setMap(x === 'back')} options={[{ id: 'stay', name: 'Leave it as it is' }, { id: 'back', name: 'Put it back' }]} />{map && <PickBack {...{ e, v }} onSet={setV} />}</> : <p>It stays as it is. To be able to put it back, save a starting point under <b>Setup</b> on the map.</p>}
+      {seen && <label class="check"><input type="checkbox" checked={close} onChange={() => setClose(!close)} />Stop showing it to players</label>}</section>}
+    <div class="row end"><button onClick={onClose}>Cancel</button><button class="primary" onClick={async () => { if (await act({ do: 'reset', ...(map && v.what.length ? { map: v } : {}), ...(close ? { close } : {}) })) onClose(); }}>Reset</button></div></Dialog>;
+}
+/** Everything about what players see of this map and may do on it, behind one button that says how it is now. */
+function Players({ full, act, again, invite }: { full: Full; act: Do; again: () => void; invite: () => void }) {
   const { say } = useApp();
   const { e, people } = full;
   const m = e.map!;
-  const open = full.shown && !!m.open;
+  const run = e.running;
+  const open = full.shown && (run ? !m.off : !!m.open);
   const plain = e.combatants.filter((c) => !c.character && c.side === 'foe' && !c.hidden && m.tokens[c.id]);
   const off = e.combatants.filter((c) => c.character && !m.tokens[c.id]);
-  const show = async (on: boolean) => { try { await api('POST', 'table/show', on ? { id: e.id, open: true } : { id: null }); again(); say(on ? 'Players see this map now.' : 'Players no longer see this map.'); } catch (x) { say(errorText(x), true); } };
+  const set = (put: Extract<MapOp, { m: 'set' }>['put']) => void act({ do: 'map', map: { m: 'set', put } });
+  const show = async (on: boolean) => { if (run) { set({ off: !on }); return; } try { await api('POST', 'table/show', on ? { id: e.id, open: true } : { id: null }); again(); say(on ? 'Players see this map now.' : 'Players no longer see this map.'); } catch (x) { say(errorText(x), true); } };
   const list = (l: Combatant[]) => (l.length > 3 ? `${l.slice(0, 2).map((c) => nameOf(c, people)).join(', ')} and ${l.length - 2} more` : l.map((c) => nameOf(c, people)).join(', '));
-  return <section class={`panel showing${open ? ' on' : ''}`} aria-label="Players and this map">
-    <div class="grow"><b><Icon n={open ? 'eye' : 'hide'} /> {open ? 'Players are exploring this map' : 'Only you see this map'}</b><p class="soft">{open ? 'There are no turns. Starting combat switches to turns by itself.' : 'Show it, and players can walk around on it without a fight.'}</p>
-      {off.length > 0 && <p>{open ? 'Not on the map yet' : 'Still to place'}: <b>{list(off)}</b>. Place them on the Move tab.</p>}
-      {plain.length > 0 && <p>Players notice <b>{list(plain)}</b> as soon as they come into view. <button class="aslink" onClick={() => void act({ do: 'set', ids: plain.map((c) => c.id), put: { hidden: true } })}>Hide {plain.length > 1 ? 'them all' : 'them'}</button></p>}</div>
-    {open && <div><b>Players may move</b><Segmented label="Players may move" value={m.roam ?? 'free'} onSet={(roam) => void act({ do: 'map', map: { m: 'set', put: { roam } } })} options={[{ id: 'free', name: 'Freely', tip: 'Everyone can move at any time. Walls and closed doors still stop them.' }, { id: 'locked', name: 'Not now', tip: 'Nobody can move until you change this. You still can.' }]} /></div>}
-    <div class="row">{open ? <button onClick={() => void show(false)}><Icon n="hide" />Stop showing</button> : <button class="primary" onClick={() => void show(true)}><Icon n="eye" />Show to players</button>}</div></section>;
+  const moves = run ? m.moves : m.roam ?? 'free';
+  const now = !open ? 'Only you see this' : moves === 'locked' ? 'Players: paused' : run ? (moves === 'turns' ? 'Players: by turns' : 'Players: moving freely') : 'Players: exploring';
+  return <Pop class="players_" tip="What players see of this map, whether they may move, and inviting them" label={<><Icon n={open ? 'eye' : 'hide'} />{now}</>}>{(close) => <div class="stack tight">
+    <p>{open ? (run ? 'Players see this map in the fight.' : 'Players are exploring this map. Starting combat switches to turns by itself.') : run ? 'The map is hidden. Players get the plain turn order.' : 'Show it, and players can walk around on it without a fight.'}</p>
+    {!run && plain.length > 0 && <p>{open ? 'Players notice' : 'They will notice'} <b>{list(plain)}</b> on coming into view. <button class="aslink" onClick={() => void act({ do: 'set', ids: plain.map((c) => c.id), put: { hidden: true } })}>Hide {plain.length > 1 ? 'them all' : 'them'}</button></p>}
+    {off.length > 0 && <p>Not on the map yet: <b>{list(off)}</b>. Place them on the Move tab.</p>}
+    {open && <div><b class="block">Players may move</b><Segmented<'turns' | 'free' | 'locked'> label="Players may move" value={moves} onSet={(v) => set(run ? { moves: v } : { roam: v === 'locked' ? 'locked' : 'free' })} options={[...(run ? [{ id: 'turns' as const, name: 'On their turn', tip: 'Each player moves on their own turn, up to their speed' }] : []), { id: 'free', name: 'Freely', tip: 'Everyone can move at any time. Walls and closed doors still stop them.' }, { id: 'locked', name: 'Not now', tip: 'Nobody can move until you change this. You still can.' }]} /></div>}
+    <div class="row">{open ? <button onClick={() => void show(false)}><Icon n="hide" />{run ? 'Hide the map' : 'Stop showing'}</button> : <button class="primary" onClick={() => void show(true)}><Icon n="eye" />Show to players</button>}<button onClick={() => { close(); invite(); }}><Icon n="qr" />Invite</button></div></div>}</Pop>;
 }
 
 function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () => void }) {

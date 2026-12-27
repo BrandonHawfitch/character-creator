@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as K from '../shared/combat.ts';
 import { compute } from '../shared/engine.ts';
 import { act, newEncounter, NoMove, personOf, playerView, SETTINGS, stuck, type Encounter, type Op, type Person, type World } from '../shared/encounter.ts';
-import { at, beside, canSee, feetLeft, newMap, pack, reach, sights, spots, stepTo, unpack, type BattleMap, type MapOp, type Walker } from '../shared/map.ts';
+import { at, beside, canSee, changedSince, feetLeft, newMap, pack, reach, sights, spots, stepTo, unpack, type BattleMap, type MapOp, type Walker } from '../shared/map.ts';
 import { checkEncounter } from '../shared/schema.ts';
 import type { Character } from '../shared/types.ts';
 import { c14, make } from './helpers.ts';
@@ -240,9 +240,41 @@ describe('moving', () => {
     expect(() => t.map({ m: 'step', id, dx: 1, dy: 0, from: [0, 0] })).toThrow(/moved/);
     t.do({ do: 'next' }).do({ do: 'next' }).do({ do: 'next' });
     expect(left()).toBe(30);
-    // running the encounter again puts everyone, and the door, back
+    // running the encounter again leaves the map alone, unless asked to put it back to when the fight began
+    const seen = t.e.map!.seen;
     t.do({ do: 'reset' });
-    expect([t.tok('Aria').x, t.e.map!.walls['5,5,v'], t.e.map!.seen]).toEqual([2, 'door', {}]);
+    expect([t.tok('Aria').x, t.e.map!.walls['5,5,v'], t.e.map!.seen, t.e.map!.open]).toEqual([5, 'open', seen, true]);
+    t.do({ do: 'reset', map: { to: 'fight', what: ['places', 'doors', 'seen'] }, close: true });
+    expect([t.tok('Aria').x, t.e.map!.walls['5,5,v'], t.e.map!.seen, t.e.map!.open]).toEqual([2, 'door', {}, undefined]);
+  });
+  it('only the DM’s own starting point is the starting point, and each part goes back by itself', () => {
+    const t = table();
+    const [a, b, g] = ['Aria', 'Bo', 'Goblin'].map(t.id);
+    const m = () => t.e.map!;
+    expect(() => t.map({ m: 'return', to: 'start', what: ['places'] })).toThrow(/nothing saved/);
+    t.map({ m: 'walls', set: { '5,5,v': 'secret', '9,1,v': 'wall' } }).map({ m: 'place', at: { [a]: [2, 5], [b]: [3, 5] } }).map({ m: 'token', ids: [a], put: { lamp: [20, 40] } }).map({ m: 'keep' });
+    const start = m().start!;
+    // two fights and some drawing later, it is still the same
+    for (let i = 0; i < 2; i++) t.map({ m: 'place', at: { [a]: [7 + i, 7] } }).do({ do: 'start', rolls: { [a]: 20 } }).do({ do: 'end' });
+    t.map({ m: 'place', at: { [g]: [12, 2] } }).map({ m: 'walls', set: { '5,5,v': 'open', '14,1,v': 'wall', '9,1,v': '', '15,1,v': 'door' } }).map({ m: 'team', ids: [b], to: 'two' }).map({ m: 'brush', who: 'all', at: [0], to: '-' }).map({ m: 'set', put: { light: 'dark' } });
+    expect(m().start).toEqual(start);
+    expect(m().home!.tokens[a]).toMatchObject({ x: 8 });
+    expect(changedSince(t.e, start)).toMatchObject({ places: 1, doors: 1, fog: 1, groups: 1, build: 4 });
+    // doors go back without losing what was drawn since
+    t.map({ m: 'return', to: 'start', what: ['doors'] });
+    expect(m().walls).toEqual({ '5,5,v': 'secret', '14,1,v': 'wall', '15,1,v': 'door' });
+    expect(t.tok('Aria').x).toBe(8);
+    t.map({ m: 'return', to: 'start', what: ['places', 'seen', 'fog', 'groups'] });
+    expect([t.tok('Aria'), t.tok('Goblin'), m().brush, m().teams, m().light]).toEqual([{ x: 2, y: 5, lamp: [20, 40] }, { x: 12, y: 2 }, {}, {}, 'dark']);
+    t.map({ m: 'return', to: 'start', what: ['build'] });
+    expect([m().walls, m().light]).toEqual([{ '5,5,v': 'secret', '9,1,v': 'wall' }, 'bright']);
+    expect(Object.values(changedSince(t.e, start)).every((n) => !n)).toBe(true);
+    // it follows the map's size, and someone who has left isn't brought back
+    t.map({ m: 'size', cols: 8, rows: 8 });
+    expect(m().start!.walls).toEqual({ '5,5,v': 'secret' });
+    t.do({ do: 'remove', ids: [b] }).map({ m: 'return', to: 'start', what: ['places'] });
+    expect(Object.keys(m().tokens)).toEqual([a]);
+    expect(t.map({ m: 'keep', clear: true }).e.map!.start).toBeUndefined();
   });
   it('nobody ends a turn in someone else’s space, and speed comes from the sheet', () => {
     const t = table([hero('Aria', 'ann'), hero('Bo', 'ben')]);

@@ -132,7 +132,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
 
 ### 3.13 Battle map
-- **F13.1 (P)** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied, undone and reset with the encounter, and can be copied into another one.
+- **F13.1 (P)** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied and undone with the encounter, and can be copied into another one.
 - **F13.2 (P)** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share sight and position, position only, or nothing, as the DM chooses. Explored squares stay visible but dimmed, without creatures.
 - **F13.3 (P)** The DM can show or hide any square for everyone, a group or one person. Separately from that, they can see the map exactly as any of them does, with the reason a square is seen or not.
 - **F13.4 (P)** The DM sets alliances during play, and sight changes at once.
@@ -141,6 +141,8 @@ Status: **P** = in this prototype, **L** = later.
 - **F13.7 (P)** Players join with a QR code or a six-letter code, choosing a profile and character.
 - **F13.8 (P)** The DM can show a map without a fight. Players then explore it together, without turns or counted feet, and the DM can pause movement. What players do while exploring is not taken back by the DM's undo.
 - **F13.9 (P)** Starting combat on a shown map switches to turns by itself, with whoever the DM picks taking part, and keeps positions and explored squares. Ending it goes back to exploring.
+- **F13.10 (P)** Only the DM decides a map's starting point, by saving it. Nothing else changes it, and the map goes back to it, or to when combat last started, only when asked and only in the parts chosen. Resetting an encounter leaves the map alone by default and says what it will do.
+- **F13.11 (P)** The DM's map page shows only what is needed now: controls for a creature while one is selected, hints while they apply, rarer settings folded away.
 
 ### 3.14 Table tools
 - **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.

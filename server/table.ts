@@ -19,8 +19,8 @@ interface Step { was: Encounter; chars: { before: Character; after: Character }[
 interface Listener { res: ServerResponse; me: Profile | null }
 
 const d = (sides: number) => randomInt(1, sides + 1);
-const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', start: 'starting the fight', fight: 'who is in the fight', end: 'ending the fight', initiative: 'initiative', 'roll-initiative': 'initiative' };
-const MAP_NAMES: Record<string, string> = { new: 'new map', size: 'map size', drop: 'removing the map', load: 'the map', set: 'map settings', walls: 'walls', ground: 'ground', lamps: 'lights', place: 'moving on the map', lift: 'taking off the map', team: 'alliances', brush: 'fog', forget: 'fog', step: 'movement', back: 'movement', dash: 'dash', door: 'door' };
+const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', start: 'starting the fight', fight: 'who is in the fight', end: 'ending the fight', reset: 'the reset', initiative: 'initiative', 'roll-initiative': 'initiative' };
+const MAP_NAMES: Record<string, string> = { new: 'new map', size: 'map size', drop: 'removing the map', keep: 'the starting point', return: 'putting the map back', load: 'the map', set: 'map settings', walls: 'walls', ground: 'ground', lamps: 'lights', place: 'moving on the map', lift: 'taking off the map', team: 'alliances', brush: 'fog', forget: 'fog', step: 'movement', back: 'movement', dash: 'dash', door: 'door' };
 /** Short enough to type, without letters that look alike. */
 const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 const picOf = (image: string) => createHash('sha256').update(image).digest('base64url').slice(0, 24);
@@ -250,7 +250,9 @@ export class Table {
         const at = new Date().toISOString();
         let e = from ? { ...from, id: nid, rev: 0, created: at, name: (b.copy ? `${from.name} (copy)` : from.name).slice(0, 200) } : { ...newEncounter(nid, String(b.name ?? '').trim().slice(0, 200) || (b.place ? 'New map' : 'New encounter'), b.edition), ...(b.place ? { place: true } : {}) };
         // a copy starts fresh. Resetting must not touch the characters, who may be in the middle of the original
-        if (from) e = act({ ...e, running: false, active: null, turnAt: undefined, checks: [], combatants: b.encounter ? e.combatants.filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition) : e.combatants }, { do: 'reset' }, this.world([])).e;
+        const m = from?.map; const to = m?.start ? 'start' as const : from?.running && m?.home ? 'fight' as const : undefined;
+        if (from) e = act({ ...e, running: false, active: null, turnAt: undefined, checks: [], combatants: b.encounter ? e.combatants.filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition) : e.combatants }, { do: 'reset', close: true, ...(to ? { map: { to, what: ['places', 'doors', 'seen', 'fog', 'groups'] } } : {}) }, this.world([])).e;
+        if (e.map) e = { ...e, map: { ...e.map, home: undefined, ...(to ? {} : { seen: {} }) } };
         if (e.map?.image && !this.pictures.has(e.map.image.id, 'squares')) e = { ...e, map: { ...e.map, image: undefined } };
         if (b.folder) e = { ...e, folder: String(b.folder).slice(0, 200) };
         await this.store.lock(`f/${nid}`, () => this.store.putEncounter(e));

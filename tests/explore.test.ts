@@ -72,6 +72,7 @@ it('a map without a fight: free exploring, turns once combat starts, and explori
   expect((await step(ben, B, 6, 5)).body.error).toMatch(/turn/);
   expect((await step(ann, A, 3, 5)).status).toBe(200);
   expect((await see(ann)).map.mine[0]).toMatchObject({ left: 25, turn: true });
+  expect(JSON.stringify(await see(ann))).not.toMatch(/"(start|home)"/);
   const order = [];
   for (let i = 0; i < 4; i++) { order.push((await e()).active); await act({ do: 'next' }); }
   expect(order).toEqual([A, B, G, A]);
@@ -98,6 +99,16 @@ it('a prepared encounter keeps its map to itself, and maps can be copied', async
   await call('POST', 'table/show', { id }, dm); // shown as a fight to come
   expect((await call('GET', 'table/map', undefined, ann)).body).toMatchObject({ map: null, has: true });
   expect((await call('GET', 'table', undefined, ann)).body).toMatchObject({ exploring: false, map: false });
+  // a copy begins at the starting point, wherever the original is now
+  const at = async (f: string) => (await call('GET', `fights/${f}`, undefined, dm)).body.e;
+  const g = (await at(id)).combatants[0].id;
+  const doing = (map: unknown) => call('POST', `fights/${id}/do`, { do: 'map', map }, dm);
+  await doing({ m: 'place', at: { [g]: [3, 3] } }); await doing({ m: 'keep' }); await doing({ m: 'place', at: { [g]: [9, 9] } });
+  expect((await at(id)).map.start.at).toBeGreaterThan(1e12);
+  const twin = await at((await call('POST', 'fights', { copy: id }, dm)).body.id);
+  expect([twin.map.tokens[g], (await at(id)).map.tokens[g]]).toEqual([{ x: 3, y: 3 }, { x: 9, y: 9 }]);
+  expect((await call('POST', `fights/${id}/undo`, {}, dm)).status).toBe(200);
+  expect((await at(id)).map.tokens[g]).toEqual({ x: 3, y: 3 });
   await call('POST', 'table/show', { id: null }, dm);
 });
 

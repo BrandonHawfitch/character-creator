@@ -149,6 +149,7 @@ An encounter with a battle map has `map`:
 - `seen`: squares each combatant has explored, four to a character.
 - `image`: the picture's id in `data/maps/`, and how the grid lies on it.
 - `open`: players may see it without a fight. `roam` is then `free` or `locked`; in a fight `moves` counts instead.
+- `start`: the starting point the DM saved, and `home`: the same, kept by itself when combat last started. Each has `at` (time), `tokens`, `walls`, `ground`, `lamps`, `light`, `teams`, `brush` and `seen` as they were. Both are optional, and older files have only `tokens` and `walls` in `home`.
 
 `place: true` marks a map that stands on its own. A combatant with `out: true` is on the map but not in the fight.
 

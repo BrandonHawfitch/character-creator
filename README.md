@@ -81,19 +81,24 @@ Players' suggestions and the undo history are lost when the server restarts. Fig
 
 Make one under **DM screen > Maps**, or open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares, or copy one of your maps.
 
-**Exploring.** Press **Show to players** and everyone walks around together: no turns, no counted feet. **Players may move: Not now** pauses them. **Undo** takes back your own changes, never the players' steps.
+**What players see** is behind one button at the top, which also says how it is now, such as **Only you see this** or **Players: exploring**. It holds showing or hiding the map, when players may move, and **Invite**.
+
+**Exploring.** Press **Show to players** there and everyone walks around together: no turns, no counted feet. **Players may move: Not now** pauses them. **Undo** takes back your own changes, never the players' steps.
 
 **Fighting.** Press **Start combat** on the same map. Tick who takes part, and from then on players move on their own turn; positions and explored squares stay. **Add** brings in a prepared encounter. Ending the fight goes back to exploring.
 
-- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. You also set when players may move, give movement back, and give someone a torch.
+- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. Select someone to give movement back, change their size or give them a torch.
 - **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
 - **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. **Fog for** chooses whose fog you change, and **Painted now** lists all of it. Point at a square to read who sees it, or why not.
-- **Alliances:** who is in a group with whom. **Setup > Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
-- **See as**, under the map, shows you exactly what one person, a group or the shared screen sees. It changes nothing for the players.
+- **Alliances:** who is in a group with whom. **Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
+- **Setup:** the starting point (below), light, picture and size, and rules.
+- **See as**, on the map at the top left, shows you exactly what one person, a group or the shared screen sees. It changes nothing for the players. The arrow beside it hides the tools, for a larger map.
+
+**The starting point** is the state you want to be able to go back to. Save it under **Setup** when the map is ready to play. Only you change it; starting or ending combat never does. **Put the map back…** then lets you tick what goes back: positions, doors, explored squares, painted fog, groups, or walls, terrain and lights. You can also go back to when combat last started. **More > Reset the encounter…** heals the monsters and clears initiative, and leaves the map as it is unless you choose otherwise. A copy of an encounter begins at its starting point.
 
 Players open the **Map** tab once you show a map or start a fight on it. Dragging and pinching only moves the view; the arrow pad moves the character, and in a fight only on their own turn and within their speed. Tapping a door beside the character opens or closes it, and tapping the right piece of wall opens a secret door. Either way the character has to be standing right beside it; from farther away a secret door gives the same answer as a plain wall. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the shared screen shows only what every character can see.
 
-**Invite players** with the QR code under **Invite**. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
+**Invite players** with the QR code under **Invite**, in the players button on a map. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
 
 Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
 

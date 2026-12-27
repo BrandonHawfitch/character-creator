@@ -1,7 +1,7 @@
 /** Running a fight. Every change is one action applied to the whole encounter, so the server can apply them in order whoever sends them. */
 import * as K from './combat.ts';
 import { initOf, usesOf, xpOf, difficulty, crText, type Difficulty } from './monsters.ts';
-import { mapShown, over, actMap, again, begun, NoMove, remember, rested, sharing, sizeOf, bodies, teamOf, tidy, type BattleMap, type MapOp } from './map.ts';
+import { mapShown, over, actMap, begun, restore, type Part, NoMove, remember, rested, sharing, sizeOf, bodies, teamOf, tidy, type BattleMap, type MapOp } from './map.ts';
 import type { Character, Edition, Monster, Sheet } from './types.ts';
 
 export type Until = 'start' | 'end';
@@ -105,7 +105,8 @@ export type Op =
   | { do: 'add-characters'; ids: string[] }
   | { do: 'add-quick'; name: string; hp: number; ac: number; init: number; side: Combatant['side']; qty?: number }
   | { do: 'add-from'; combatants: Combatant[] }
-  | { do: 'remove'; ids: string[] } | { do: 'duplicate'; ids: string[] } | { do: 'clean' } | { do: 'clear' } | { do: 'reset' }
+  | { do: 'remove'; ids: string[] } | { do: 'duplicate'; ids: string[] } | { do: 'clean' } | { do: 'clear' }
+  | { do: 'reset'; /** the map stays as it is unless told otherwise */ map?: { to: 'start' | 'fight'; what: Part[] }; /** players stop seeing the map */ close?: boolean }
   | { do: 'start'; rolls?: Record<string, number>; /** who stays out of it */ out?: string[] } | { do: 'fight'; ids: string[]; on: boolean } | { do: 'end' } | { do: 'next' } | { do: 'previous' } | { do: 'turn'; id: string }
   | { do: 'initiative'; set: Record<string, number | null> } | { do: 'roll-initiative'; ids?: string[] }
   | { do: 'link'; ids: string[] } | { do: 'unlink'; ids: string[] } | { do: 'move'; id: string; by: 1 | -1 }
@@ -271,7 +272,14 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'duplicate': for (const id of op.ids) { const c = by(id); if (!c?.block) continue; const n = numbered(e.combatants, c.name); if (!c.number) put(id, (x) => ({ ...x, number: 1 })); enter([{ ...c, id: w.id(), alias: undefined, number: n + 1, hp: c.max, temp: 0, tags: [], concentration: undefined, used: {}, rounds: 0, ms: 0 }]); } break;
     case 'clean': { const gone = e.combatants.filter((c) => !c.character && isDown(c)).map((c) => c.id); if (!gone.length) notes.push('Nobody is down.'); else { say(`Cleared away ${names(gone)}.`); leave(gone); } break; }
     case 'clear': stop(); leave(e.combatants.map((c) => c.id)); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined }; break;
-    case 'reset': stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })), ...(e.map ? { map: again(e.map) } : {}) }; break;
+    case 'reset': {
+      let map = e.map && (e.running ? over(e.map) : e.map);
+      const kept = op.map && map && (op.map.to === 'start' ? map.start : map.home);
+      if (map && op.map && !kept) throw new NoMove('There is nothing saved to put the map back to.');
+      if (map && op.map && kept) map = tidy(restore(map, kept, op.map.what, e.combatants), e.combatants);
+      if (map && op.close) map = { ...map, open: undefined };
+      stop(); e = { ...e, round: 0, ms: 0, dmMs: 0, log: [], stats: undefined, combatants: e.combatants.map((c) => ({ ...calm(c), hp: c.character ? 0 : c.max, temp: 0, tags: [], concentration: undefined, used: {} })), ...(map ? { map } : {}) }; break;
+    }
     case 'start': {
       if (!e.combatants.length) { notes.push('Add someone first.'); break; }
       if (e.running) break;
@@ -281,7 +289,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       for (const [id, n] of Object.entries(op.rolls ?? {})) if (by(id) && !out.has(id)) setInit(id, n);
       rollFor(inIt().filter((c) => c.initiative === null));
       e = sort({ ...e, running: true, round: 1, ms: 0, dmMs: 0, turnAt: w.now(), stats: undefined, combatants: e.combatants.map((c) => ({ ...c, rounds: 0, ms: 0 })) }, w, true);
-      if (e.map) e = { ...e, map: begun(e.map) };
+      if (e.map) e = { ...e, map: begun(e.map, w.now()) };
       say('The fight began.');
       const first = (e.combatants.find((c) => !skip(c)) ?? inIt()[0]).id;
       for (const c of inIt()) if (c.id !== first) ready(c);
@@ -417,7 +425,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'restore-party': for (const c of e.combatants) charDo(c, (ch) => ({ ...ch, play: { ...ch.play, hp: null, death: { success: 0, fail: 0 } } })); say('The party is back to full hit points.'); break;
     case 'say': say(op.text.slice(0, 500)); break;
     case 'map': {
-      const r = actMap(e, op.map, w.people);
+      const r = actMap(e, op.map, w.people, w.now());
       const { map: _, ...rest } = e;
       e = r.map ? { ...rest, map: r.map } : rest;
       if (r.said) say(r.said);

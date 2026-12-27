@@ -243,7 +243,7 @@ dialog::backdrop { background: #0a0f11b8; }
 .dialog-body > * { min-width: 0; }
 @media (max-width: 560px) { dialog { margin: auto 0 0; width: 100vw; } .dialog { border-radius: 14px 14px 0 0; } }
 
-.toasts { position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; z-index: 20; display: grid; gap: .5rem; justify-items: end; max-width: calc(100vw - 2rem); }
+.toasts { pointer-events: none; position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; z-index: 20; display: grid; gap: .5rem; justify-items: end; max-width: calc(100vw - 2rem); }
 .toast { background: var(--ink); color: var(--bg); border-radius: 10px; padding: .6rem 1rem; box-shadow: var(--shadow); max-width: 26rem; animation: rise .18s ease-out; }
 .toast.rolled { display: grid; grid-template-columns: auto 1fr; gap: 0 .9rem; align-items: center; }
 .toast.rolled b { font: 600 2.7rem/1 var(--display); grid-row: span 2; min-width: 2.6rem; text-align: center; }
@@ -589,17 +589,15 @@ body:has(.mapview) .toasts { inset: 4rem 1rem auto auto; }
 /* the DM's map */
 nav.seg a { display: inline-flex; align-items: center; gap: .4rem; min-height: 42px; padding: 0 .9rem; color: var(--ink); text-decoration: none; font-weight: 700; } nav.seg a.on { background: var(--accent); color: var(--accent-ink); }
 .dmmap { display: grid; gap: .6rem; min-height: 0; }
-.mapmain { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.mapmain { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--panel); }
 .mapmain .board { min-height: 58dvh; }
-.mapfoot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; padding: .3rem .8rem; } .mapfoot label { display: flex; align-items: center; gap: .5rem; font-weight: 700; } .mapfoot select { width: auto; max-width: 14rem; }
-.mapflag { top: .5rem; left: .5rem; padding: .2rem .7rem; border-radius: 8px; background: var(--bad); color: var(--bg); font-weight: 800; }
 .mapside { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
 .maptabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; } .maptabs button { flex: 1 0 auto; border: 0; border-radius: 0; background: none; padding: 0 .55rem; border-bottom: 3px solid transparent; } .maptabs [aria-pressed=true] { border-color: var(--accent); background: var(--tint); }
 .mapsidein { padding: .7rem .8rem 1rem; overflow: auto; align-content: start; grid-auto-rows: max-content; } .mapsidein > * { min-width: 0; } .mapsidein .seg label { padding: 0 .65rem; }
 .toolgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; } .toolgrid button { padding: .2rem; } .toolgrid [aria-pressed=true], .mapsidein .row > [aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .slim { display: grid; gap: .2rem; } .slim li { display: flex; gap: .3rem; } .slim li > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; padding: .1rem .6rem; gap: .5rem; font-weight: 400; background: none; border-color: var(--line); text-align: left; } .slim .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .slim .ini_ { min-width: 1.6rem; font: 600 1.25rem/1 var(--display); }
 .slim .on > button:first-child { background: var(--tint); border-color: var(--accent); } .slim .now > button:first-child { outline: 2px solid var(--accent); outline-offset: -1px; } .slim .down b { text-decoration: line-through; color: var(--soft); }
-.tokset { padding: .6rem .8rem; } .two_ > * { flex: 1 1 8rem; min-width: 0; }
+ .two_ > * { flex: 1 1 8rem; min-width: 0; }
 .mapdetail > summary { min-height: 44px; } .mapdetail .fdetail { border: 0; padding: 0; }
 .legend_ { display: flex; flex-wrap: wrap; gap: .3rem 1rem; } .legend_ span { display: inline-flex; align-items: center; gap: .4rem; } .legend_ i { width: 1.1rem; height: 1.1rem; border-radius: 4px; border: 1px solid var(--edge); }
 .layview { display: block; touch-action: none; cursor: grab; border-radius: 8px; background: #0e1315; }
@@ -611,9 +609,7 @@ nav.seg a { display: inline-flex; align-items: center; gap: .4rem; min-height: 4
 }
 @media (max-width: 999px) { .mapmain { order: -1; } }
 .mapsidein > div > b:first-child { display: block; margin-bottom: .2rem; } .mapsidein > div > small { display: block; margin-top: .2rem; }
-.seeing { top: .5rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .8rem; padding: .3rem .4rem .3rem .9rem; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); white-space: nowrap; } .seeing button { min-height: 36px; padding: 0 .7rem; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .painted { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; } .painted li { display: flex; gap: .4rem; align-items: stretch; } .painted li > button:first-child { text-align: left; flex: 1; border: 1px solid var(--line); display: block; } .painted .on { background: var(--tint); border-color: var(--accent); }
-.mapfoot > p { flex: 1 1 18rem; min-height: 4.2em; margin: 0; display: grid; align-content: center; } .mapfoot > .row { flex-wrap: nowrap; } @media (max-width: 640px) { .mapfoot > .row { flex-wrap: wrap; } .seeing { white-space: normal; width: max-content; max-width: calc(100% - 1rem); } } .mapfoot .check { min-height: 40px; }
 
 /* ---- table tools: cards that slide in, the inbox, and the DM's panel */
 .inboxbtn { position: relative; } .badge { position: absolute; top: 1px; right: 1px; min-width: 1.3rem; height: 1.3rem; padding: 0 .3rem; border-radius: 1rem; background: var(--accent); color: var(--accent-ink); font: 800 .85rem/1.3rem var(--body); text-align: center; }
@@ -646,7 +642,6 @@ body:has(.mapview) .postbar_ { right: .5rem; } body:has(.mapview) .postcard { ma
 @media (max-width: 640px) { body:has(.mapview) .top .brand { display: none; } body:has(.mapview) .top nav a { padding: 0 .45rem; } }
 
 /* a map outside a fight */
-.showing { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: center; } .showing > .grow { flex: 1 1 18rem; display: grid; gap: .2rem; } .showing.on { border-color: var(--accent); }
 .order.plain_ .seen { grid-template-columns: 1fr; } .order.plain_ .body { padding-left: .9rem; }
 
 /* what the DM puts on the table screen */
@@ -675,4 +670,24 @@ body:has(.mapview) .postbar_ { right: .5rem; } body:has(.mapview) .postcard { ma
 .bigdie b, .bigdie span { position: relative; z-index: 1; }
 /* so that whatever is scrolled to doesn't end up under the bar at the bottom */
 @media (max-width: 999px), (max-height: 560px) { html:has(.actbar) { scroll-padding-bottom: 10rem; } }
-.showing .seg { margin-left: .5rem; } @media (max-width: 640px) { .showing .seg { margin-left: 0; } }
+.startpoint { padding-bottom: .9rem; margin-bottom: .3rem; border-bottom: 1px solid var(--line); }
+/* the DM's map: one row on top, and on the map itself only what matters now */
+.mapmain .mapbtns { top: .5rem; bottom: auto; }
+.maptop { top: .5rem; left: .5rem; right: 10rem; display: grid; gap: .4rem; justify-items: start; pointer-events: none; } .maptop > * { margin: 0; } .maptop :is(button, label) { pointer-events: auto; } .maptop .row { gap: .4rem; }
+.maptop button, .seeas { background: var(--panel); border-color: var(--edge); box-shadow: 0 1px 4px #0006; } .seeas { display: flex; align-items: center; gap: .3rem; padding-left: .6rem; border: 1px solid var(--edge); border-radius: 8px; } .seeas select { width: auto; max-width: 12rem; min-height: 42px; border: 0; background-color: transparent; } .seeas.on { background: var(--tint); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pill_ { max-width: 30rem; padding: .35rem .8rem; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 4px #0006; }
+.menu.players_ { width: 23rem; padding: .8rem 1rem; } .players_ > div { width: 100%; } .players_ .seg label { padding: 0 .65rem; } .players_ .aslink { display: inline; width: auto; min-height: 0; padding: 0; }
+.fold { border-top: 1px solid var(--line); } .fold > div { padding: .2rem 0 .8rem; }
+.fight:has(.dmmap[data-edit]) .actbar { display: none; }
+@media (min-width: 1000px) {
+  .onmap .pagehead { align-items: center; gap: .4rem 1rem; } .turns_ { display: flex; align-items: center; gap: .4rem; } .turns_ .grow { display: grid; line-height: 1.1; padding: 0 .4rem; } .turns_ .grow b { font: 600 1.25rem/1.1 var(--display); }
+  .onmap .dmmap.slim_ { grid-template-columns: minmax(0, 1fr); } .slim_ .mapside { display: none; } .onmap:has(.dmmap) { padding-bottom: .6rem; }
+  /* lies over the map, so selecting someone never moves the map under the mouse */
+  .onmap:has(.dmmap) .actbar { position: fixed; bottom: 1.2rem; left: calc(23rem + 2.4rem); right: 1.8rem; margin: 0 auto; max-width: 56rem; border-radius: 12px; } .onmap:has(.slim_) .actbar { left: 1.8rem; }
+}
+@media (max-width: 999px) { .hidepanel { display: none; } .maptop { right: 9.6rem; } .maptop .pill_ { max-width: calc(100vw - 3rem); width: max-content; } .seeas select { max-width: 9rem; } }
+.board > .mapsay { left: .5rem; bottom: .5rem; margin: 0; pointer-events: none; }
+@media (min-width: 1000px) { .fight:has(.actbar) .dmmap:not([data-edit]) .mapsay { bottom: 5rem; } }
+@media (max-width: 999px) { .onmap:has(.dmmap) .pagehead p.row { display: none; } .board > .mapsay { max-width: calc(100% - 1rem); } }
+@media (max-width: 999px) { .onlywide { display: none; } }
+@media (max-width: 640px) { .onmap .pagehead .row { gap: .35rem; } .onmap .pagehead .row > * > button, .onmap .pagehead .row > button, .onmap .pagehead .seg a { padding-inline: .65rem; } }

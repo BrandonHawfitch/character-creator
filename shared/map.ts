@@ -54,9 +54,16 @@ export interface BattleMap extends Grid {
   open?: boolean;
   /** whether they may move while exploring; freely unless set */
   roam?: 'free' | 'locked';
-  /** how it stood when the fight began */
-  home?: { tokens: Record<string, Token>; walls: Record<string, WallKind> };
+  /** its starting point. Only the DM saves it */
+  start?: Kept;
+  /** how it stood when combat last started. Kept by itself, only used when asked for */
+  home?: Kept;
 }
+/** A map at some moment. Those from before starting points have only the first two. */
+export interface Kept extends Partial<Pick<BattleMap, 'ground' | 'lamps' | 'light' | 'teams' | 'brush' | 'seen'>> { at?: number; tokens: Record<string, Token>; walls: Record<string, WallKind> }
+/** What can be put back separately. */
+export const PARTS = ['places', 'doors', 'seen', 'fog', 'groups', 'build'] as const;
+export type Part = (typeof PARTS)[number];
 /** Whether players can see the map now: in a fight unless hidden, otherwise only once the DM has opened it. */
 export const mapShown = <E extends Pick<Encounter, 'running' | 'map'>>(e: E): e is E & { map: BattleMap } => !!e.map && (e.running ? !e.map.off : !!e.map.open);
 /** Who may move now. Turns only count in a fight. */
@@ -393,6 +400,7 @@ export type MapOp =
   | { m: 'walls'; set: Record<string, WallKind | ''> } | { m: 'ground'; at: number[]; to: Ground } | { m: 'lamps'; lamps: Lamp[] }
   | { m: 'place'; at: Record<string, [number, number]> } | { m: 'lift'; ids: string[] } | { m: 'token'; ids: string[]; put: { size?: number | null; lamp?: [number, number] | null } }
   | { m: 'feet'; ids: string[]; extra?: number }
+  | { /** saves the starting point */ m: 'keep'; clear?: boolean } | { m: 'return'; to: 'start' | 'fight'; what: Part[] }
   | { m: 'team'; ids: string[]; to: string }
   | { m: 'brush'; who: string; at: number[] | 'all'; to: '+' | '-' | '.' } | { m: 'forget'; who: string; at: number[] | 'all' }
   | { m: 'step'; id: string; dx: number; dy: number; from: [number, number] } | { m: 'back'; id: string } | { m: 'dash'; id: string } | { m: 'stand'; id: string } | { m: 'door'; edge: string; to: 'open' | 'door' | 'locked'; id?: string };
@@ -406,10 +414,40 @@ const fresh = (t: Token): Token => { const { moved, dash, extra, diag, path, ...
 export const rested = (m: BattleMap, id: string): BattleMap => (m.tokens[id] ? { ...m, tokens: { ...m.tokens, [id]: fresh(m.tokens[id]) } } : m);
 const calmed = (m: BattleMap) => Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, fresh(t)]));
 /** A fight always begins by turns. What was explored before it stays known. */
-export const begun = (m: BattleMap): BattleMap => { const tokens = calmed(m); return { ...m, moves: 'turns', tokens, seen: m.open ? m.seen : {}, home: { tokens, walls: m.walls } }; };
+export const begun = (m: BattleMap, now?: number): BattleMap => { const next: BattleMap = { ...m, moves: 'turns', tokens: calmed(m), seen: m.open ? m.seen : {} }; return { ...next, home: keep(next, now) }; };
 /** After a fight, whoever could see the map can go on exploring it. */
 export const over = (m: BattleMap): BattleMap => ({ ...m, tokens: calmed(m), open: !m.off || undefined, off: undefined });
-export const again = (m: BattleMap): BattleMap => { const { home, open, ...rest } = m; return { ...rest, seen: {}, tokens: home?.tokens ?? calmed(m), walls: home?.walls ?? m.walls }; };
+export const keep = (m: BattleMap, at?: number): Kept => ({ ...(at ? { at } : {}), tokens: calmed(m), walls: m.walls, ground: m.ground, lamps: m.lamps, light: m.light, teams: m.teams, brush: m.brush, seen: m.seen });
+const DOORS: (WallKind | undefined)[] = ['door', 'open', 'locked', 'secret'];
+/** Puts the chosen parts back. Whoever wasn't on the map then stays where they are, and doors drawn since stay too. */
+export function restore(m: BattleMap, k: Kept, what: readonly Part[], combatants: Pick<Combatant, 'id'>[]): BattleMap {
+  const has = (p: Part) => what.includes(p);
+  const here = (r: Record<string, Token>) => Object.fromEntries(Object.entries(r).filter(([id]) => combatants.some((c) => c.id === id)));
+  let walls = has('build') ? k.walls : m.walls;
+  if (has('doors') !== has('build')) {
+    // with "build" alone, doors that are still there stay as they are now
+    const from = has('doors') ? k.walls : m.walls;
+    walls = Object.fromEntries(Object.entries(walls).map(([e, w]) => [e, DOORS.includes(w) && DOORS.includes(from[e]) ? from[e] : w]));
+  }
+  return { ...m, walls, ...(has('places') ? { tokens: { ...calmed(m), ...here(k.tokens) } } : {}), ...(has('seen') ? { seen: k.seen ?? {} } : {}), ...(has('fog') && k.brush ? { brush: k.brush } : {}), ...(has('groups') && k.teams ? { teams: k.teams } : {}), ...(has('build') ? { ground: k.ground ?? m.ground, lamps: k.lamps ?? m.lamps, light: k.light ?? m.light } : {}) };
+}
+/** How many things of each kind would change by going back. */
+export function changedSince(e: Pick<Encounter, 'combatants' | 'map'>, k: Kept): Partial<Record<Part, number>> {
+  const m = e.map!;
+  const edges = [...new Set([...Object.keys(m.walls), ...Object.keys(k.walls)])];
+  const isDoor = (x: string) => DOORS.includes(m.walls[x]) && DOORS.includes(k.walls[x]);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const who = (f: (c: Combatant) => boolean) => e.combatants.filter(f).length;
+  const blank = (v?: string) => !v || /^[0.]*$/.test(v);
+  return {
+    places: who((c) => { const [a, b] = [m.tokens[c.id], k.tokens[c.id]]; return !!b && (!a || a.x !== b.x || a.y !== b.y || a.size !== b.size || !same(a.lamp, b.lamp)); }),
+    doors: edges.filter((x) => isDoor(x) && m.walls[x] !== k.walls[x]).length,
+    seen: who((c) => { const [a, b] = [m.seen[c.id], k.seen?.[c.id]]; return a !== b && !(blank(a) && blank(b)); }),
+    fog: k.brush ? [...new Set([...Object.keys(m.brush), ...Object.keys(k.brush)])].filter((x) => m.brush[x] !== k.brush![x] && !(blank(m.brush[x]) && blank(k.brush![x]))).length : 0,
+    groups: k.teams ? who((c) => teamOf(m, c) !== teamOf({ ...m, teams: k.teams! }, c)) : 0,
+    build: edges.filter((x) => !isDoor(x) && m.walls[x] !== k.walls[x]).length + (k.ground && k.ground !== m.ground ? 1 : 0) + (k.lamps && !same(k.lamps, m.lamps) ? 1 : 0) + (k.light && k.light !== m.light ? 1 : 0),
+  };
+}
 /** Nobody who has left keeps a place on it. */
 export function tidy(m: BattleMap, combatants: Combatant[]): BattleMap {
   const here = new Set(combatants.map((c) => c.id));
@@ -442,9 +480,9 @@ const some = (n: number, l: number[] | 'all') => (l === 'all' ? Array.from({ len
 function dab(s: string, squares: number[], to: string) { const l = [...s]; for (const i of squares) l[i] = to; return l.join(''); }
 
 /** Applies one change. Throws NoMove when the rules say no. */
-export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
+export function actMap(e: Encounter, op: MapOp, people: People, now?: number): MapResult {
   if (op.m === 'new') return { map: newMap(op.cols, op.rows) };
-  if (op.m === 'load') { const { home, open, off, seen, tokens, teams, brush, ...rest } = op.map; return { map: { ...rest, moves: 'turns', tokens: {}, teams: {}, seen: {}, brush: Object.fromEntries(Object.entries(brush).filter(([k]) => !k.startsWith('c:'))) } }; }
+  if (op.m === 'load') { const { home, start, open, off, seen, tokens, teams, brush, ...rest } = op.map.start ? restore(op.map, op.map.start, ['doors', 'fog'], []) : op.map; return { map: { ...rest, moves: 'turns', tokens: {}, teams: {}, seen: {}, brush: Object.fromEntries(Object.entries(brush).filter(([k]) => !k.startsWith('c:'))) } }; }
   if (!e.map) throw new NoMove('This encounter has no map yet.');
   const m = e.map;
   const n = m.cols * m.rows;
@@ -470,14 +508,18 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
   };
   switch (op.m) {
     case 'drop': return {};
+    case 'keep': return { map: { ...m, start: op.clear ? undefined : keep(remember(s, people), now) } };
+    case 'return': { const k = op.to === 'start' ? m.start : m.home; if (!k) throw new NoMove('There is nothing saved to go back to.'); return { map: tidy(restore(m, k, op.what, e.combatants), e.combatants) }; }
     case 'size': {
       const move = (str: string, blank: string) => Array.from({ length: op.cols * op.rows }, (_, i) => { const x = i % op.cols; const y = Math.floor(i / op.cols); return x < m.cols && y < m.rows ? str[at(m, x, y)] : blank; }).join('');
       const grid = { cols: op.cols, rows: op.rows };
       const repack = (v: string) => { const bits = unpack(v, n); return pack(Uint8Array.from({ length: op.cols * op.rows }, (_, i) => { const x = i % op.cols; const y = Math.floor(i / op.cols); return x < m.cols && y < m.rows ? bits[at(m, x, y)] : 0; })); };
-      const keep = (r: Record<string, WallKind>) => Object.fromEntries(Object.entries(r).filter(([k]) => onEdge(grid, k)));
+      const within = (r: Record<string, WallKind>) => Object.fromEntries(Object.entries(r).filter(([k]) => onEdge(grid, k)));
       const fit = (r: Record<string, Token>) => Object.fromEntries(Object.entries(r).filter(([, t]) => inside(grid, t.x, t.y)));
+      const all = (r: Record<string, string>, f: (v: string) => string) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, f(v)]));
+      const refit = (k: Kept): Kept => ({ ...k, tokens: fit(k.tokens), walls: within(k.walls), ...(k.ground ? { ground: move(k.ground, '.') } : {}), ...(k.lamps ? { lamps: k.lamps.filter((l) => inside(grid, l.x, l.y)) } : {}), ...(k.brush ? { brush: all(k.brush, (v) => move(v, '.')) } : {}), ...(k.seen ? { seen: all(k.seen, repack) } : {}) });
       // the picture is cut to the old squares, so it has to be laid again
-      return { map: { ...m, ...grid, ...(op.cols === m.cols && op.rows === m.rows ? {} : { image: undefined }), ground: move(m.ground, '.'), walls: keep(m.walls), lamps: m.lamps.filter((l) => inside(grid, l.x, l.y)), tokens: fit(m.tokens), brush: Object.fromEntries(Object.entries(m.brush).map(([k, v]) => [k, move(v, '.')])), seen: Object.fromEntries(Object.entries(m.seen).map(([k, v]) => [k, repack(v)])), ...(m.home ? { home: { tokens: fit(m.home.tokens), walls: keep(m.home.walls) } } : {}) } };
+      return { map: { ...m, ...grid, ...(op.cols === m.cols && op.rows === m.rows ? {} : { image: undefined }), ground: move(m.ground, '.'), walls: within(m.walls), lamps: m.lamps.filter((l) => inside(grid, l.x, l.y)), tokens: fit(m.tokens), brush: Object.fromEntries(Object.entries(m.brush).map(([k, v]) => [k, move(v, '.')])), seen: Object.fromEntries(Object.entries(m.seen).map(([k, v]) => [k, repack(v)])), ...(m.home ? { home: refit(m.home) } : {}), ...(m.start ? { start: refit(m.start) } : {}) } };
     }
     case 'set': { const { image, ...rest } = op.put; return { map: { ...m, ...rest, ...(image !== undefined ? { image: image ?? undefined } : {}), off: ('off' in rest ? rest.off : m.off) || undefined, open: ('open' in rest ? rest.open : m.open) || undefined } }; }
     case 'walls': { const walls = { ...m.walls }; for (const [k, v] of Object.entries(op.set)) { if (!onEdge(m, k)) continue; if (v) walls[k] = v; else delete walls[k]; } return { map: { ...m, walls } }; }
