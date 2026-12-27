@@ -3,7 +3,9 @@
  * Nothing here is stored, so a rules fix corrects every existing character.
  */
 import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
+import { learnable, renamed, spellFinder, withSpells } from './spells.ts';
 import {
+  type Subclass,
   ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type ActiveFeature, type Attack, type Buff, type Caster, type Character, type Choice,
   type Content, type Effect, type Feature, type InventoryEntry, type Item, type Option, type Part, type Sheet, type SkillStat, type Slot, type Stat, type Spellcasting,
 } from './types.ts';
@@ -27,7 +29,7 @@ function ownCasterLevel(p: Spellcasting['progression'], level: number): number {
     case 'half': return level < 2 ? 0 : Math.ceil(level / 2);
     case 'half-up': return Math.ceil(level / 2);
     case 'third': return level < 3 ? 0 : Math.ceil(level / 3);
-    case 'pact': return 0;
+    case 'pact': case 'third-pact': return 0;
   }
 }
 /** What a class adds to the shared table when multiclassed. */
@@ -37,7 +39,7 @@ function sharedCasterLevel(p: Spellcasting['progression'], level: number): numbe
     case 'half': return Math.floor(level / 2);
     case 'half-up': return Math.ceil(level / 2);
     case 'third': return Math.floor(level / 3);
-    case 'pact': return 0;
+    case 'pact': case 'third-pact': return 0;
   }
 }
 export const pactSlots = (level: number) => ({ count: level >= 17 ? 4 : level >= 11 ? 3 : level >= 2 ? 2 : 1, level: Math.min(5, Math.ceil(level / 2)) });
@@ -496,6 +498,7 @@ export function compute(c: Character, content: Content): Sheet {
   const casters: Caster[] = [];
   const progressions: { p: Spellcasting['progression']; level: number }[] = [];
   let pact: Sheet['pact'] = null;
+  let pactLevel = 0;
   for (const [id, lv] of Object.entries(byClass)) {
     const cls = content.classes[id];
     const sub = content.subclasses[c.build.choices[`${id}/subclass`]?.[0] ?? ''];
@@ -503,19 +506,30 @@ export function compute(c: Character, content: Content): Sheet {
     if (!sc) continue;
     const own = ownCasterLevel(sc.progression, lv);
     const v = localEnv(lv);
-    const isPact = sc.progression === 'pact';
-    if (isPact) pact = pactSlots(lv);
+    const isPact = sc.progression === 'pact' || sc.progression === 'third-pact';
+    // slots from two kinds of pact magic add up as if the levels were one class's
+    if (isPact) { pactLevel += sc.progression === 'pact' ? lv : Math.ceil(lv / 3); pact = pactSlots(pactLevel); }
     else progressions.push({ p: sc.progression, level: lv });
     const cantrips = Math.floor(evalNumber(sc.cantrips, v));
     if (!isPact && !own && !cantrips) continue;
-    const parts = (b: Part[]): Part[] => [{ label: ABILITY_NAMES[sc.ability], value: mods[sc.ability] }, { label: 'Proficiency', value: prof }, ...b];
+    const ability = sc.or && evalBool(sc.or.when, v) ? sc.or.ability : sc.ability;
+    const parts = (b: Part[]): Part[] => [{ label: ABILITY_NAMES[ability], value: mods[ability] }, { label: 'Proficiency', value: prof }, ...b];
     casters.push({
-      id, classId: id, name: cls!.name, ability: sc.ability, mode: sc.mode, list: sc.list, classLevel: lv, pact: isPact,
+      id, classId: id, name: cls!.name, ability, mode: sc.mode, list: sc.list, classLevel: lv, pact: isPact,
       dc: finish(`dc.${id}`, [{ label: 'Base', value: 8 }, ...parts(bonuses('spell-dc'))]),
       attack: finish(`spell-attack.${id}`, parts(bonuses('spell-attack', 'attack.spell'))),
       cantrips, count: Math.max(own || isPact ? 1 : 0, Math.floor(evalNumber(sc.count, v))),
-      maxSpellLevel: isPact ? pact!.level : SLOTS[own].length,
+      maxSpellLevel: isPact ? pactSlots(sc.progression === 'pact' ? lv : Math.ceil(lv / 3)).level : SLOTS[own].length, extra: {}, lists: [], missing: [],
     });
+  }
+  // spells that patrons, dragonmarks and the like add to the list to pick from
+  for (const { e, label: from, classId } of active) if (e.type === 'spell-list') for (const k of casters) {
+    // “added by The Fathomless” says more than the name of the feature that holds the list
+    const sub = content.subclasses[c.build.choices[`${classId}/subclass`]?.[0] ?? ''];
+    const label = sub?.features.some((f) => f.name === from) ? sub.name : from;
+    if (classId && k.classId !== classId && casters.some((x) => x.classId === classId)) continue;
+    for (const s of e.spells ?? []) if (!content.spells[s]) { if (!k.missing.some((m) => m.id === s)) k.missing.push({ id: s, source: label }); } else if (!content.spells[s].classes.includes(k.list)) k.extra[s] ??= label;
+    for (const l of e.lists ?? []) if (l !== k.list && !k.lists.some((x) => x.id === l)) k.lists.push({ id: l, source: label });
   }
   const casterLevel = progressions.length === 1 ? ownCasterLevel(progressions[0].p, progressions[0].level) : progressions.reduce((n, x) => n + sharedCasterLevel(x.p, x.level), 0);
   const slots = pad9(SLOTS[Math.min(20, casterLevel)]);
@@ -667,8 +681,10 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
     case 'spell': {
       const lists = Array.isArray(choice.from) ? choice.from : choice.from ? [choice.from] : null;
       const max = choice.maxSpellLevel ? evalNumber(choice.maxSpellLevel, env) : 9;
+      // "from the warlock spell list" includes what the patron added to it
+      const own = sheet.casters.filter((k) => lists?.includes(k.list));
       return Object.values(content.spells)
-        .filter((s) => (!lists || lists.some((l) => s.classes.includes(l))) && (choice.spellLevel === undefined ? s.level > 0 && s.level <= max : s.level === choice.spellLevel))
+        .filter((s) => (!lists || lists.some((l) => s.classes.includes(l)) || own.some((k) => learnable(s, k))) && (choice.spellLevel === undefined ? s.level > 0 && s.level <= max : s.level === choice.spellLevel))
         .map((s) => ({ id: s.id, name: s.name, text: `${s.level ? `Level ${s.level}` : 'Cantrip'} ${s.school.toLowerCase()}. ${s.text}`, locked: !mine.has(s.id) && sheet.granted.some((g) => g.spell === s.id) ? 'Already known' : undefined }))
         .sort(byName);
     }
@@ -713,6 +729,7 @@ export function levelUp(c: Character, classId: string, hp: 'max' | 'avg' | numbe
 }
 export const levelDown = (c: Character, content: Content): Character => prune({ ...c, build: { ...c.build, levels: c.build.levels.slice(0, -1) } }, content);
 
+const ENTRY_LISTS = ['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats'] as const;
 /** Merge packs into one lookup. Later packs win where ids repeat; option lists are combined. */
 export function mergePacks(edition: Content['edition'], packs: import('./types.ts').Pack[]): Content {
   const out: Content = { edition, classes: {}, subclasses: {}, species: {}, subspecies: {}, backgrounds: {}, feats: {}, spells: {}, items: {}, optionSets: {}, buffs: {}, monsters: {} };
@@ -727,6 +744,15 @@ export function mergePacks(edition: Content['edition'], packs: import('./types.t
       out.optionSets[s.id] = have && !p.id.startsWith('homebrew-') ? { ...have, options: [...have.options.filter((o) => !s.options.some((n) => n.id === o.id)), ...s.options] } : s;
     }
   }
+  // spells go by several names, and books say in words which ones a feature adds to a class's list
+  const find = spellFinder(out.spells);
+  const edited = new Set(packs.filter((p) => p.id.startsWith('homebrew-') && p.id !== 'homebrew-now').flatMap((p) => ENTRY_LISTS.flatMap((l) => (p[l] ?? []).map((e) => `${l}/${e.id}`))));
+  for (const l of ENTRY_LISTS) for (const [id, e] of Object.entries(out[l])) {
+    // what the DM changed by hand is left as they made it
+    const read = edited.has(`${l}/${id}`) ? e : withSpells(e, l, find, l === 'subclasses' && !!out.classes[(e as Subclass).classId]?.spellcasting);
+    (out[l] as Record<string, unknown>)[id] = renamed(read, out.spells, find);
+  }
+  for (const l of ['optionSets', 'items'] as const) for (const [id, e] of Object.entries(out[l])) (out[l] as Record<string, unknown>)[id] = renamed(e, out.spells, find);
   return out;
 }
 

@@ -1,6 +1,6 @@
 /** "Work it out from the text": the importer's reading of one feature, option, feat or item, for the editor. */
 import type { Content, Feature, Mechanics, Choice } from '../types.ts';
-import { slug } from '../util.ts';
+import { spellFinder } from '../spells.ts';
 import { fromMarkdown } from './blocks.ts';
 import { noTerms } from './effects.ts';
 import { libraryOf } from './index.ts';
@@ -10,7 +10,7 @@ import { termsOf } from './recognise.ts';
 
 export type Rules = Mechanics & { choices?: Choice[]; note?: string; base?: string[]; bonus?: number; attunement?: boolean; attuneText?: string };
 export function readRules(kind: 'feature' | 'item', x: { id: string; name: string; text: string; level?: number }, content: Content, classId?: string): Rules {
-  const spellId = (n: string) => { const id = slug(n); return content.spells[id] ? id : undefined; };
+  const spellId = spellFinder(content.spells);
   if (kind === 'item') return itemMechanics(x.id, x.name, x.text, Object.values(content.items), spellId).mechanics;
   const lib = libraryOf(content);
   const cls = classId ? content.classes[classId] : undefined;

@@ -17,6 +17,8 @@ import { fetchPage } from './fetch-page.ts';
 import { HttpError, readBody, readJson, send, sendKept, sendJson } from './http.ts';
 import { Pictures } from './pictures.ts';
 import { newId, Store, withoutMonsters } from './store.ts';
+import { Posts } from './posts.ts';
+import { Stage } from './stage.ts';
 import { Table } from './table.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -31,6 +33,9 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const trashed = fs.readdirSync(path.join(opts.data, 'trash')).filter((f) => f.startsWith('encounters-')).map((f) => fs.readFileSync(path.join(opts.data, 'trash', f), 'utf8'));
   if (!store.problems.some((p) => p.startsWith('encounters/'))) pictures.tidy((id) => [...store.encounters.values()].some((e) => e.map?.image?.id === id || e.map?.image?.source === id) || trashed.some((t) => t.includes(`"${id}"`)));
   const table = new Table(store, opts.data, pictures);
+  const stage = new Stage(store, opts.data, { party: () => table.partyView(), tell: (what, data, phones) => table.tell(what, data, (l) => !l.me || l.me.role === 'dm' || phones) });
+  table.partyChanged = () => stage.partyChanged();
+  const posts = new Posts(store, opts.data, { profiles: () => auth.list(), people: () => table.playing(), person: (x) => table.person(x), online: (x) => table.online(x), tell: (who) => table.tell('posts', {}, (l) => who(l.me)) });
   const books = new Books(store, opts.fetcher);
   const dist = opts.dist ?? path.join(root, 'dist');
   table.build = () => { try { return /assets\/(index-[\w-]+)\.js/.exec(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'))?.[1] ?? ''; } catch { return ''; } };
@@ -65,7 +70,9 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
     // ---- the shared screen: whoever has its link, no profile needed
     if (a === 'screen') {
       table.checkToken(id);
-      if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : table.view());
+      if (m === 'GET' && sub === 'handout') { const p = await posts.picture(subId ?? '', null); return bytes(p.body, p.type); }
+      if (m === 'GET' && sub === 'scene') { const p = await stage.picture(subId ?? '', null); return bytes(p.body, p.type); }
+      if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : sub === 'posts' ? posts.view() : sub === 'stage' ? stage.view() : table.view());
       if (m === 'POST' && sub === 'squares') return bytes(await table.squares(await readJson(req)));
       throw new HttpError(404, 'Not found.');
     }
@@ -93,6 +100,20 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
 
     if (a === 'live' && m === 'GET') return table.listen(res, me);
     if (a === 'table' && id === 'squares' && m === 'POST') return bytes(await table.squares(await readJson(req), me));
+    if (a === 'posts') {
+      if (id === 'picture' && m === 'POST') { dmOnly(); return ok(await posts.addPicture(await file(12_000_000))); }
+      if (id === 'handout' && m === 'GET') { const p = await posts.picture(sub ?? '', me); return bytes(p.body, p.type); }
+      if (!id && m === 'GET') return ok(posts.view(me));
+      if (!id && m === 'POST') return ok(await posts.handle(me, await readJson(req)));
+      throw new HttpError(404, 'Not found.');
+    }
+    if (a === 'stage') {
+      if (id === 'picture' && m === 'POST') { dmOnly(); return ok(await stage.addPicture(await file(12_000_000))); }
+      if (id === 'scene' && m === 'GET') { const p = await stage.picture(sub ?? '', me); return bytes(p.body, p.type); }
+      if (!id && m === 'GET') return ok(stage.view(me));
+      if (!id && m === 'POST') return ok(await stage.handle(me, await readJson(req)));
+      throw new HttpError(404, 'Not found.');
+    }
     if (a === 'maps') {
       dmOnly();
       if (!id && m === 'POST') { const b = await file(25_000_000); const made = newId(); await pictures.addSource(made, b); return ok({ id: made }); }
@@ -249,7 +270,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
       sendJson(req, res, status, { error: status === 500 ? 'Something went wrong on the server.' : (e as Error).message, ...(e instanceof HttpError ? e.extra : {}) });
     }
   });
-  return { server, store, auth, ai };
+  return { server, store, auth, ai, posts };
 }
 export type { Profile };
 

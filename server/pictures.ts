@@ -14,7 +14,7 @@ interface Cut { head: Head; at: Map<number, Buffer> }
 const TYPES = ['image/webp', 'image/jpeg', 'image/png'];
 const ID = /^[A-Za-z0-9]{1,40}$/;
 
-const pictureType = (b: Buffer) => (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? TYPES[0] : b[0] === 0xff && b[1] === 0xd8 ? TYPES[1] : b.subarray(1, 4).toString('latin1') === 'PNG' ? TYPES[2] : '');
+export const pictureType = (b: Buffer) => (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? TYPES[0] : b[0] === 0xff && b[1] === 0xd8 ? TYPES[1] : b.subarray(1, 4).toString('latin1') === 'PNG' ? TYPES[2] : '');
 export function unbundle(b: Buffer): Cut {
   const bad = () => new HttpError(400, 'Those map squares couldn’t be read.');
   if (b.length < 4) throw bad();

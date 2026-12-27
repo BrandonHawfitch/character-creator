@@ -4,6 +4,7 @@
  */
 import { deriveActions } from '../actions.ts';
 import { ABILITIES, ABILITY_NAMES, type Ability, type Buff, type Choice, type Effect, type Feature, type Formula, type NamedValue, type Option } from '../types.ts';
+import { withWidening } from '../spells.ts';
 import { slug } from '../util.ts';
 import type { Block } from './blocks.ts';
 import { DAMAGE, dropLead, HOW_MANY, inferEffects, ordinals, sentencesOf, type InferOptions, type Terms } from './effects.ts';
@@ -196,8 +197,8 @@ export function interpret(raw: { id: string; name: string; level: number }, bloc
     else resources.splice(0, resources.length, { id: slug(c.name), name: c.name, max: steps(c.values), reset: /short/i.test(/(short or long|short|long) rest/i.exec(plain)?.[1] ?? 'long') ? 'short' : 'long' });
   }
 
-  return {
+  return withWidening({
     id, name, level, text, ...(effects.length ? { effects } : {}), ...(resources.length ? { resources } : {}), ...(buffs.length ? { buffs } : {}), ...(values.length ? { values } : {}),
     ...(choices.length || found.choices.length ? { choices: [...choices, ...found.choices] } : {}),
-  };
+  }, r.spellId ?? (() => undefined));
 }

@@ -1,8 +1,9 @@
 /** The controls for making decisions: one ChoiceBox per open choice, plus ability scores and spells. */
 import { useMemo, useState } from 'preact/hooks';
 import { featPicks, hpForLevel, mod, picksFor, prune, signed, type Pick } from '../shared/engine.ts';
+import { learnable, spellTitle } from '../shared/spells.ts';
 import { ABILITIES, ABILITY_NAMES, type Ability, type Caster, type Character, type Content, type Sheet, type Slot, type Spell } from '../shared/types.ts';
-import { Chips, Dialog, Icon, Note, NumberInput, PickList, Prose, Segmented } from './ui.tsx';
+import { Chips, Dialog, Icon, Note, NumberInput, PickList, Prose, Segmented, useApp } from './ui.tsx';
 
 export interface Editing { c: Character; content: Content; sheet: Sheet; /** change the build; choices that no longer apply are dropped */ set: (f: (c: Character) => Character) => void }
 export const setBuild = (c: Character, b: Partial<Character['build']>): Character => ({ ...c, build: { ...c.build, ...b } });
@@ -143,14 +144,15 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
   const { content, c, sheet } = e;
   const mine = c.spells[k.id] ?? { known: [], prepared: [] };
   const n = spellCounts(c, k, content);
+  const dm = useApp().me.role === 'dm';
   const [q, setQ] = useState('');
   const [level, setLevel] = useState('');
   const [only, setOnly] = useState('all');
   const [open, setOpen] = useState<Spell | null>(null);
   const granted = new Set(sheet.granted.map((g) => g.spell));
-  const list = useMemo(() => Object.values(content.spells).filter((s) => (only === 'any' || s.classes.includes(k.list)) && s.level <= k.maxSpellLevel && (s.level > 0 || k.cantrips > 0) || mine.known.includes(s.id) || mine.prepared.includes(s.id)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)), [content, k.list, k.maxSpellLevel, k.cantrips, only]);
+  const list = useMemo(() => Object.values(content.spells).filter((s) => (only === 'any' || learnable(s, k) !== undefined) && s.level <= k.maxSpellLevel && (s.level > 0 || k.cantrips > 0) || mine.known.includes(s.id) || mine.prepared.includes(s.id)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)), [content, sheet, k.maxSpellLevel, k.cantrips, only]);
   const has = (s: Spell) => mine.known.includes(s.id) || mine.prepared.includes(s.id);
-  const shown = list.filter((s) => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (level === '' || s.level === Number(level)) && (only === 'all' || only === 'any' || (only === 'mine' ? has(s) || granted.has(s.id) : only === 'ritual' ? s.ritual : only === 'conc' ? s.concentration : !s.concentration)));
+  const shown = list.filter((s) => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (level === '' || s.level === Number(level)) && (only === 'all' || only === 'any' || (only === 'mine' ? has(s) || granted.has(s.id) : only === 'added' ? !!learnable(s, k) : only === 'ritual' ? s.ritual : only === 'conc' ? s.concentration : !s.concentration)));
   const put = (f: (s: { known: string[]; prepared: string[] }) => { known: string[]; prepared: string[] }) => e.set((x) => ({ ...x, spells: { ...x.spells, [k.id]: f(x.spells[k.id] ?? { known: [], prepared: [] }) } }));
   const flip = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
   const known = (id: string) => put((s) => { const on = s.known.includes(id); return { known: flip(s.known, id), prepared: on ? s.prepared.filter((x) => x !== id) : s.prepared }; });
@@ -162,7 +164,8 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
     <div class="row" aria-live="polite" style={{ gap: '.3rem 1.4rem' }}>{k.cantrips > 0 && count('cantrips', n.cantrips, k.cantrips)}{k.mode === 'spellbook' && <span><b>{n.book}</b> in spellbook ({bookSize(k)} from levels, plus any you copy)</span>}{count(k.mode === 'known' ? 'spells known' : 'prepared', n.spells, k.count)}</div>
     <div class="filters"><input type="search" placeholder="Search spells" aria-label="Search spells" value={q} onInput={(ev) => setQ(ev.currentTarget.value)} />
       <select aria-label="Spell level" value={level} onChange={(ev) => setLevel(ev.currentTarget.value)}><option value="">All levels</option>{Array.from({ length: k.maxSpellLevel + 1 }, (_, i) => (i || k.cantrips) ? <option key={i} value={i}>{levelName(i)}</option> : null)}</select>
-      <select aria-label="Show" value={only} onChange={(ev) => setOnly(ev.currentTarget.value)}><option value="all">All spells</option><option value="mine">Mine</option><option value="ritual">Rituals</option><option value="conc">Concentration</option><option value="free">No concentration</option><option value="any">Every class’s spells</option></select></div>
+      <select aria-label="Show" value={only} onChange={(ev) => setOnly(ev.currentTarget.value)}><option value="all">All spells</option>{(Object.keys(k.extra).length > 0 || k.lists.length > 0) && <option value="added">Added by features</option>}<option value="mine">Mine</option><option value="ritual">Rituals</option><option value="conc">Concentration</option><option value="free">No concentration</option><option value="any">Every class’s spells</option></select></div>
+    {k.missing.length > 0 && <Note><b>{k.missing.map((m) => spellTitle(m.id)).join(', ')}</b> {k.missing.length === 1 ? 'is' : 'are'} also on your list ({[...new Set(k.missing.map((m) => m.source))].join(', ')}), but not in the library yet. {dm ? <a href="#/workshop/import">Import {k.missing.length === 1 ? 'it' : 'them'}</a> : `Ask your DM to import ${k.missing.length === 1 ? 'it' : 'them'}.`}</Note>}
     {!list.length && <Note>The library has no spells marked for this class. Choose “Every class’s spells” above to pick by hand, or import some.</Note>}
     <ul>{top.map((s) => {
       const head = s.level !== last;
@@ -171,8 +174,8 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
       const on = mine.known.includes(s.id);
       const ready = mine.prepared.includes(s.id);
       const full = s.level === 0 ? n.cantrips >= k.cantrips : n.spells >= k.count;
-      const outside = !s.classes.includes(k.list);
-      return <li key={s.id}>{head && <h4 style={{ margin: '1rem 0 .3rem' }}>{levelName(s.level)}</h4>}<div class="spell"><button class="rowname" onClick={() => setOpen(s)}><b>{s.name}</b><small>{spellLine(s)}{outside && ' · from another list'}</small></button>
+      const why = learnable(s, k);
+      return <li key={s.id}>{head && <h4 style={{ margin: '1rem 0 .3rem' }}>{levelName(s.level)}</h4>}<div class="spell"><button class="rowname" onClick={() => setOpen(s)}><b>{s.name}</b><small>{spellLine(s)}{why === undefined ? ' · from another list' : why && <> · <span class="added">added by {why}</span></>}</small></button>
         <div class="row tight">{auto ? <small>Always ready</small>
           : s.level === 0 || k.mode === 'known' ? <button class="chip" aria-pressed={on} aria-label={`${on ? 'Forget' : 'Learn'} ${s.name}`} disabled={!on && full} onClick={() => known(s.id)}>{on ? <><Icon n="check" />Known</> : 'Learn'}</button>
             : <>{k.mode === 'spellbook' && <button class="chip" aria-pressed={on} aria-label={`${on ? 'Remove from' : 'Add to'} spellbook: ${s.name}`} onClick={() => known(s.id)}>{on ? 'In book' : 'Add'}</button>}
@@ -198,7 +201,7 @@ export function todo(c: Character, sheet: Sheet, content: Content): { step: Step
   for (const s of sheet.slotsToFill) out.push({ step: s.group, text: `${s.choice.label} (${s.source})` });
   for (const k of sheet.casters) {
     const n = spellCounts(c, k, content);
-    const some = (l: (s: Spell) => boolean) => Object.values(content.spells).some((s) => s.classes.includes(k.list) && l(s));
+    const some = (l: (s: Spell) => boolean) => Object.values(content.spells).some((s) => learnable(s, k) !== undefined && l(s));
     const need = (now: number, max: number, what: string) => { if (now < max) out.push({ step: 'spells', text: `${k.name}: ${max - now} more ${what}` }); };
     if (some((s) => s.level === 0)) need(n.cantrips, k.cantrips, k.cantrips - n.cantrips === 1 ? 'cantrip' : 'cantrips');
     if (!some((s) => s.level > 0)) continue;

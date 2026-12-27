@@ -39,7 +39,7 @@ export function MapPage() {
   if (!r) return f.error ? <Note bad>{errorText(f.error)}</Note> : <p>Loading…</p>;
   if (me.role !== 'dm' && r.fight && !r.here.length) return <Join code={code ?? ''} r={r} done={f.set} />;
   if (r.map) return <Play r={r} v={r.map} set={f.set} again={f.again} />;
-  const [title, text] = !r.fight ? ['No game open right now', 'The map appears here by itself when the DM starts a fight.'] : !r.has ? ['No map for this fight', 'The DM is running this one without a map. The turn order is on the Table page.'] : ['The DM is getting the map ready', 'It appears here by itself when the fight starts.'];
+  const [title, text] = !r.fight ? ['No map open right now', 'It appears here by itself when the DM opens one.'] : !r.has ? ['No map for this fight', 'The DM is running this one without a map. The turn order is on the Table page.'] : ['The DM is getting the map ready', 'It appears here by itself when they open it.'];
   return <div class="stack"><h1>Map</h1><div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>{title}</h2><p>{text}</p>{r.fight && <a class="btn" href="#/table">Open the turn order</a>}</div></div>;
 }
 
@@ -71,6 +71,10 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const moved = ahead?.moved ?? mine?.moved ?? 0;
   const feet = mine ? Math.max(0, mine.total - moved) : 0;
   const free = v.moves === 'free';
+  const exploring = !!v.exploring;
+  // a fight that starts while you were walking about
+  const was = useRef(exploring);
+  useEffect(() => { if (was.current === exploring) return; was.current = exploring; queue.current = []; setPlan([]); setNote(exploring ? free ? 'The fight is over. You can move freely again.' : 'The fight is over.' : 'A fight has started! From now on you move on your turn.'); buzz([80, 60, 80]); }, [exploring]);
   const grid: Grid = useMemo(() => ({ cols: v.cols, rows: v.rows, ground: v.ground, walls: Object.fromEntries(v.walls.map(([k, w]) => [k, w === 'far' ? 'door' : w])) as Record<string, WallKind> }), [v]);
   const others: Body[] = useMemo(() => tokens.map((k) => ({ id: k.id, x: k.x, y: k.y, size: k.size, foe: k.foe, down: k.down })), [tokens]);
   const walker = token && mine && { id: token.id, x: token.x, y: token.y, size: token.size, foe: token.foe, crawling: mine.prone, diag: ahead?.diag ?? mine.diag };
@@ -163,8 +167,8 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
     if (news.length) { setNote(`${news.length > 2 ? `${news[0]} and ${news.length - 1} others` : news.join(' and ')} came into view.`); buzz([30, 40, 30]); }
   }, [v]);
   useEffect(() => { if (!note) return; const x = setTimeout(() => setNote(''), 5000); return () => clearTimeout(x); }, [note]);
-  const says = note || (on && can ? 'You’re in someone’s space. Keep moving; you can’t stop here.' : '');
-  const spoken = !mine ? '' : `${feet} feet left.`;
+  const says = note || (on && can && !exploring ? 'You’re in someone’s space. Keep moving; you can’t stop here.' : '');
+  const spoken = !mine || exploring ? '' : `${feet} feet left.`;
   const doors = can && walker ? doorsBy(grid, walker).filter((d) => v.walls.some(([k, w]) => k === d.edge && w !== 'far')) : [];
   const checks = t.v?.checks ?? [];
   const waiting = r.next ? `${r.active ? `${r.active.name} is acting. ` : ''}You’re next.` : r.active ? `${r.active.name} is acting.` : 'Something you can’t see is acting.';
@@ -179,9 +183,9 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
       {checks.length > 0 && <div class="mapchecks"><Checks list={checks} tell={tell} /></div>}
       {v.mine.length > 1 && <Segmented label="Your characters" value={mine!.id} onSet={(id) => { if (!queue.current.length) setChosen(id); }} options={v.mine.map((m) => ({ id: m.id, name: m.name }))} />}
       {!mine ? <p class="mapwait"><b>{r.here.length ? 'You aren’t on the map yet.' : 'You’re watching.'}</b> {r.here.length ? 'The DM puts you there.' : 'This is what the whole party can see.'}</p>
-        : !can ? <div class="mapwait"><b>{mine.why === 'It isn’t your turn.' ? waiting : mine.why}</b>{mine.turn ? <button class="primary" onClick={() => void tell({ do: 'end-turn', id: mine.id })}>End my turn</button> : <span class="soft">The controls appear on your turn.</span>}</div>
-          : <><div class="feet"><p data-tip="What’s left of your speed this turn. Blue squares are as far as you can get. A small number on an arrow is what that step costs, when it isn’t 5 feet."><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
-            <div class="pad" role="group" aria-label="Move one square">{[0, 1, 2, 3, null, 4, 5, 6, 7].map((i) => { if (i === null) return <button key="me" class="padme" onClick={() => find()} aria-label="Find me on the map"><Icon n="target" /></button>; const [dx, dy, name] = DIRS[i]; const s = steps[i]; const ok = s.ok && (free || s.cost <= feet); return <button key={name} class={`d${i}`} aria-disabled={!ok} aria-label={`Move ${name}${ok ? `, ${s.cost} feet` : ', not possible'}`} onClick={() => step(dx, dy)}><Icon n="up" />{ok && s.cost !== 5 && <small>{s.cost}</small>}</button>; })}</div>
+        : !can ? <div class="mapwait"><b>{mine.why === 'It isn’t your turn.' ? waiting : mine.why}</b>{exploring ? <span class="soft">The arrows come back when you can move again.</span> : mine.turn ? <button class="primary" onClick={() => void tell({ do: 'end-turn', id: mine.id })}>End my turn</button> : <span class="soft">The controls appear on your turn.</span>}</div>
+          : <><div class="feet">{exploring ? <p data-tip="No fight is on, so nobody counts feet or turns. Walls and closed doors still stop you."><b>Exploring</b> <span class="soft">move freely</span></p> : <p data-tip="What’s left of your speed this turn. Blue squares are as far as you can get. A small number on an arrow is what that step costs, when it isn’t 5 feet."><b class="feetn">{free ? moved : feet}</b> {free ? 'ft moved' : `of ${mine.total} ft left`}</p>}{!free && <div class="feetbar" aria-hidden="true"><i style={{ width: `${mine.total ? (feet / mine.total) * 100 : 0}%` }} /></div>}</div>
+            <div class="pad" role="group" aria-label="Move one square">{[0, 1, 2, 3, null, 4, 5, 6, 7].map((i) => { if (i === null) return <button key="me" class="padme" onClick={() => find()} aria-label="Find me on the map"><Icon n="target" /></button>; const [dx, dy, name] = DIRS[i]; const s = steps[i]; const ok = s.ok && (free || s.cost <= feet); return <button key={name} class={`d${i}`} aria-disabled={!ok} aria-label={`Move ${name}${ok ? `, ${s.cost} feet` : ', not possible'}`} onClick={() => step(dx, dy)}><Icon n="up" />{ok && !exploring && s.cost !== 5 && <small>{s.cost}</small>}</button>; })}</div>
             <div class="mapacts">
               <button disabled={!mine.back || plan.length > 0} data-tip="Go back one square and get the feet back. Not possible once a step has shown you something new." onClick={() => void send({ m: 'back', id: mine.id })}><Icon n="undo" />Undo step</button>
               {mine.prone && <button data-tip="Costs half your speed. Crawling costs 5 extra feet for every square." onClick={() => void send({ m: 'stand', id: mine.id })}>Stand up{!free && ` (${standing} ft)`}</button>}

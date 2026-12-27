@@ -6,6 +6,7 @@ import { compute, levelUp, picksFor, prune } from '../engine.ts';
 import { deriveActions, type Derived } from '../actions.ts';
 import { newCharacter, type Character, type ClassDef, type Content, type Effect, type Feature, type Item, type Option, type OptionSet, type Sheet, type Species, type Subclass, type Subspecies } from '../types.ts';
 import { describeEffect, describeFormula, inferEffects, sentencesOf } from './effects.ts';
+import { spellTitle } from '../spells.ts';
 import type { Kind } from './recognise.ts';
 
 /** auto: everything found is applied. partial: some of it. manual: none of it. text: nothing to calculate. */
@@ -139,8 +140,8 @@ export function checkEntry(kind: Kind, entry: { id: string; name?: string }, lib
     const empty = e.features.filter((f) => !f.text.trim() && !f.choices?.length).map((f) => f.name);
     t('Every feature has a description', !empty.length, empty.join(', ') || 'Yes', true);
   }
-  const spells = features.length ? [...((e.features ?? []) as Any[]), ...(kind === 'feat' ? [entry as Option] : [])].flatMap((f) => (f.effects ?? []).flatMap((x) => (x.type === 'spell' && !content.spells[x.spell] ? [x.spell] : []))) : [];
-  if (spells.length) t('Spells it grants', false, `Not in the library: ${[...new Set(spells)].join(', ')}`, true);
+  const spells = features.length ? [...((e.features ?? []) as Any[]), ...(kind === 'feat' ? [entry as Option] : [])].flatMap((f) => (f.effects ?? []).flatMap((x) => (x.type === 'spell' ? [x.spell] : x.type === 'spell-list' ? x.spells ?? [] : []).filter((s) => !content.spells[s]))) : [];
+  if (spells.length) t('Its spells', false, `Not in the library: ${[...new Set(spells)].map(spellTitle).join(', ')}`, true);
   if (kind === 'options') t('Options', (e.options?.length ?? 0) > 1, `${e.options?.length ?? 0} to pick from`);
   const counts: Report['counts'] = { auto: 0, partial: 0, manual: 0, text: 0 };
   for (const f of features) counts[f.status]++;

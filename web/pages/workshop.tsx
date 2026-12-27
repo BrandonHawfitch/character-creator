@@ -9,6 +9,7 @@ import { blank, EntryForm, ONE, unfinished } from '../editor.tsx';
 import { ReportView, TestDrive, useReport } from '../report.tsx';
 import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
 import { Books } from './books.tsx';
+import { ToolSwitches } from './dmtools.tsx';
 import { ImportPage } from './import.tsx';
 import { LISTS } from './library.tsx';
 
@@ -22,10 +23,10 @@ export function Workshop({ path }: { path: string[] }) {
   useTitle('DM workshop');
   if (me.role !== 'dm') return <div class="stack"><h1>DM workshop</h1><Note>Only a DM can create, import or change content. A DM can change your role under their name, at the top right.</Note><div><a class="btn" href="#/library">Open the library</a></div></div>;
   if (tab === 'edit' && EDITIONS.includes(a as Edition) && PACK_LISTS.includes(b as PackList)) return <EditPage key={path.join('/')} edition={a as Edition} list={b as PackList} id={decodeURIComponent(c ?? 'new')} />;
-  const now = tab === 'import' || tab === 'books' || tab === 'packs' ? tab : 'create';
+  const now = tab === 'import' || tab === 'books' || tab === 'packs' || tab === 'tools' ? tab : 'create';
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM workshop</h1></div>
-    <nav class="tabs plain" aria-label="Workshop">{([['create', 'Create and edit', ''], ['books', 'Books', 'books'], ['import', 'Import', 'import'], ['packs', 'Packs', 'packs']] as const).map(([k, n, h]) => <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
-    {now === 'create' ? <Create /> : now === 'books' ? <Books /> : now === 'import' ? <ImportPage /> : <Packs />}</div>;
+    <nav class="tabs plain" aria-label="Workshop">{([['create', 'Create and edit', ''], ['books', 'Books', 'books'], ['import', 'Import', 'import'], ['packs', 'Packs', 'packs'], ['tools', 'Table tools', 'tools']] as const).map(([k, n, h]) => <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
+    {now === 'create' ? <Create /> : now === 'books' ? <Books /> : now === 'import' ? <ImportPage /> : now === 'tools' ? <ToolSwitches /> : <Packs />}</div>;
 }
 const usePacks = (edition: Edition) => {
   const { say } = useApp();

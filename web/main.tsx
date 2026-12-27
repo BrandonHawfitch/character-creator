@@ -7,6 +7,8 @@ import { api, contentChanged, flushAll, forget, heard, loadContent, openCharacte
 import { connect, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage, TablePage } from './pages/table.tsx';
+import { ShowingBar } from './stage.tsx';
+import { InboxButton, InboxPage, PostBar, PostsProvider } from './posts.tsx';
 import { JoinPage, MapPage } from './pages/map.tsx';
 import type { Step } from './choices.tsx';
 import { AppContext, CharContext, Dialog, errorText, hue, Icon, modeFor, Note, rollD20, rollDice, type AppCtx, type Roll } from './ui.tsx';
@@ -53,15 +55,17 @@ function App() {
     dice: (expr, label, crit) => { const r = rollDice(expr, label, crit); toast({ roll: r }, 9000); return r; },
   };
   const [a, id, sub, step] = route;
-  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'map' ? <MapPage /> : a === 'join' && id ? <JoinPage code={id.toUpperCase()} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
+  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'map' ? <MapPage /> : a === 'inbox' && state.me.role !== 'dm' ? <InboxPage /> : a === 'join' && id ? <JoinPage code={id.toUpperCase()} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
   const nav = (h: string, t: string, on: boolean) => <a href={h} aria-current={on ? 'page' : undefined}>{t}</a>;
-  return <AppContext.Provider value={ctx}>
+  return <AppContext.Provider value={ctx}><PostsProvider key={`${state.me.id} ${state.me.role}`}>
     <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : <>{nav('#/table', 'Table', a === 'table')}{nav('#/map', 'Map', a === 'map' || a === 'join')}</>}</nav>
-      <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
+      <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><InboxButton /><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
+    <PostBar page={a} />
+    <ShowingBar page={a} />
     <main><Catch key={a === 'library' ? 'library' : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>
     <Toasts list={toasts} />
     <TipLayer />
-  </AppContext.Provider>;
+  </PostsProvider></AppContext.Provider>;
 }
 function Toasts({ list }: { list: Toast[] }) {
   // a popover sits above open dialogs, which ordinary elements can't

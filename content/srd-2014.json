@@ -5490,7 +5490,24 @@
      "id": "fiend-expanded-spells",
      "name": "Expanded Spell List",
      "level": 1,
-     "text": "You can also choose these as warlock spells: burning hands, command, blindness deafness, scorching ray, fireball, stinking cloud, fire shield, wall of fire, flame strike, hallow."
+     "text": "You can also choose these as warlock spells: burning hands, command, blindness deafness, scorching ray, fireball, stinking cloud, fire shield, wall of fire, flame strike, hallow.",
+     "effects": [
+      {
+       "type": "spell-list",
+       "spells": [
+        "burning-hands",
+        "command",
+        "blindness-deafness",
+        "scorching-ray",
+        "fireball",
+        "stinking-cloud",
+        "fire-shield",
+        "wall-of-fire",
+        "flame-strike",
+        "hallow"
+       ]
+      }
+     ]
     },
     {
      "id": "dark-ones-blessing",

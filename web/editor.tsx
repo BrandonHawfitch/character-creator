@@ -1,5 +1,5 @@
 /** Forms for every kind of library entry. Used by the DM workshop and to correct an import before saving it. */
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { INSTRUMENTS, LANGUAGES, signed, TOOLS } from '../shared/engine.ts';
 import { checkFormula } from '../shared/formula.ts';
@@ -8,6 +8,7 @@ import { DAMAGE, describeEffect, describeFormula } from '../shared/import/effect
 import { parseGear } from '../shared/import/gear.ts';
 import { readRules, RULE_KEYS } from '../shared/import/reread.ts';
 import { ABILITIES, ABILITY_NAMES, POWER_LISTS, SKILLS, type Action, type Buff, type Choice, type Content, type Effect, type Feature, type GearChoice, type Option, type PackList, type Power, type Resource, type Spellcasting } from '../shared/types.ts';
+import { spellFinder, spellTitle } from '../shared/spells.ts';
 import { slug } from '../shared/util.ts';
 import { crText, readPower } from '../shared/monsters.ts';
 import { PicturePick } from './statblock.tsx';
@@ -68,11 +69,19 @@ const clean = (o: Any): Any => Object.fromEntries(Object.entries(o).filter(([k, 
 const NEED: Record<string, unknown> = { text: '', name: '', effects: [], features: [], options: [], label: '', saves: [], armor: [], weapons: [], skills: [], classes: [], target: '', on: '', value: '', spell: '', size: '', type: '', speed: '' };
 const merge = (e: Any, p: Any, need: string[]) => { const o = clean({ ...e, ...p }); for (const k of need) if (o[k] === undefined) o[k] = NEED[k]; return o; };
 
+/** Spells by name, comma separated. Any name the spell goes by will do; one that isn't here yet is kept for later. */
+function SpellNames({ v = [], set, content }: { v?: string[]; set: (s: string[]) => void; content: Content }) {
+  const [t, setT] = useState<string | null>(null);
+  const find = useMemo(() => spellFinder(content.spells), [content]);
+  const lacking = v.filter((s) => !content.spells[s]);
+  return <F label="These spells" hint={lacking.length ? `Not in the library yet: ${lacking.map(spellTitle).join(', ')}` : 'Names, separated by commas. They still have to be learned or prepared.'}><textarea rows={3} value={t ?? v.map((s) => content.spells[s]?.name ?? spellTitle(s)).join(', ')} onInput={(e) => { const x = e.currentTarget.value; setT(x); set([...new Set(x.split(',').map((s) => s.trim()).filter(Boolean).map((s) => find(s) ?? slug(s)).filter(Boolean))]); }} onBlur={() => setT(null)} /></F>;
+}
+
 // ---------------------------------------------------------------- effects
 
 const TYPES: [Effect['type'], string, Any][] = [
   ['bonus', 'Bonus or penalty to a number', { target: 'ac', value: '1' }], ['set', 'Set a number (if higher)', { target: 'speed.fly', value: '30' }], ['ac', 'Another way to work out AC', { formula: '13 + dex' }],
-  ['ability', 'Raise an ability score', { ability: 'str', value: 1 }], ['proficiency', 'Proficiency', { kind: 'skill', value: 'perception' }], ['spell', 'A spell that’s always ready', { spell: '' }], ['sense', 'Sense', { name: 'Darkvision', range: 60 }],
+  ['ability', 'Raise an ability score', { ability: 'str', value: 1 }], ['proficiency', 'Proficiency', { kind: 'skill', value: 'perception' }], ['spell', 'A spell that’s always ready', { spell: '' }], ['spell-list', 'More spells to pick from', { spells: [] }], ['sense', 'Sense', { name: 'Darkvision', range: 60 }],
   ['defense', 'Resistance or immunity', { kind: 'resistance', value: 'fire' }], ['advantage', 'Advantage or disadvantage', { on: 'save' }], ['attacks', 'Extra attacks', { count: '2' }], ['crit', 'Wider critical range', { range: 19 }], ['unarmed', 'Unarmed strike', { die: '4' }],
 ];
 const TARGETS: [string, string][] = [['ac', 'Armor Class'], ['hp', 'Maximum HP'], ['speed', 'Speed'], ['initiative', 'Initiative'], ['attack', 'All attack rolls'], ['attack.melee', 'Melee attack rolls'], ['attack.ranged', 'Ranged attack rolls'], ['attack.this', 'Attacks with this weapon'], ['damage', 'All weapon damage'], ['damage.melee', 'Melee damage'], ['damage.ranged', 'Ranged damage'], ['damage.onehanded', 'One-handed melee damage'], ['damage.unarmed', 'Unarmed damage'], ['damage.this', 'Damage with this weapon'], ['spell-attack', 'Spell attacks'], ['spell-dc', 'Spell save DC'], ['save', 'All saving throws'], ...abil.map(([k, n]): [string, string] => [`save.${k}`, `${n} saves`]), ['check', 'All ability checks'], ...abil.map(([k, n]): [string, string] => [`check.${k}`, `${n} checks`]), ...skills.map(([k, n]): [string, string] => [`skill.${k}`, n]), ['passive-perception', 'Passive Perception']];
@@ -95,6 +104,7 @@ function EffectForm({ e, put, content, forms }: { e: Any; put: Set_; content: Co
         {PROF[e.kind] ? <Sel label="In" v={e.value} set={(value) => put({ value })} options={PROF[e.kind]!} /> : e.kind === 'weapon' ? <Sel label="With" v={e.value} set={(value) => put({ value })} options={[['simple', 'Simple weapons'], ['martial', 'Martial weapons'], ...byName(content.items).filter(([id]) => content.items[id].kind === 'weapon')]} /> : <Txt label="Which" v={e.value} set={(value) => put({ value })} list={e.kind === 'tool' ? 'ed-tools' : 'ed-langs'} />}
         <Sel label="How well" v={e.level ?? 'full'} set={(v) => put({ level: v === 'full' ? undefined : v })} options={[['half', 'Half'], ['full', 'Proficient'], ['expertise', 'Expertise']]} /></>}
       {type === 'spell' && <><Sel label="Spell" v={e.spell} set={(spell) => put({ spell })} empty="Choose…" options={byName(content.spells)} /><Sel label="Cast with" v={e.ability} set={(v) => put({ ability: orNone(v) })} empty="The class’s ability" options={abil} /><Txt label="Note" v={e.note} set={(note) => put({ note })} ph="once per long rest" /></>}
+      {type === 'spell-list' && <><SpellNames v={e.spells} set={(spells) => put({ spells })} content={content} /><Pickers label="Every spell of" v={e.lists} set={(lists) => put({ lists })} options={byName(content.classes).filter(([id]) => content.classes[id].spellcasting)} /></>}
       {type === 'sense' && <><Txt label="Sense" v={e.name} set={(name) => put({ name })} /><Num label="Range in feet" v={e.range} set={(range) => put({ range: range ?? 0 })} min={0} /></>}
       {type === 'defense' && <><Sel label="Kind" v={e.kind} set={(kind) => put({ kind })} options={[['resistance', 'Resistance to'], ['immunity', 'Immunity to'], ['vulnerability', 'Vulnerability to'], ['condition', 'Can’t be (condition)']]} /><Txt label="What" v={e.value} set={(value) => put({ value })} list={e.kind === 'condition' ? 'ed-conds' : 'ed-damage'} /></>}
       {type === 'advantage' && <><Sel label="Which" v={e.dis ? 'dis' : 'adv'} set={(v) => put({ dis: v === 'dis' || undefined })} options={[['adv', 'Advantage'], ['dis', 'Disadvantage']]} /><Sel label="On" v={e.on} set={(on) => put({ on })} options={ONS} /><Txt label="Only for (shown as a reminder)" v={e.note} set={(note) => put({ note })} ph="against poison" /></>}
@@ -168,7 +178,7 @@ function Features({ rows, set, content, classId, levels = true }: { rows: Featur
 function Casting({ v, set, content, self }: { v?: Spellcasting; set: (s: Spellcasting | undefined) => void; content: Content; self: string }) {
   const put = (p: Partial<Spellcasting>) => set({ ...v!, ...p });
   return <div class="edrows"><Tick label="Casts spells" v={!!v} set={(b) => set(b ? { ability: 'int', progression: 'full', mode: 'prepared', cantrips: '3', count: 'max(1, classLevel + int)', list: self } : undefined)} />
-    {v && <div class="edgrid"><Sel label="Ability" v={v.ability} set={(a) => put({ ability: a as 'int' })} options={abil} /><Sel label="Spell slots" v={v.progression} set={(p) => put({ progression: p as 'full' })} options={[['full', 'Full caster (wizard)'], ['half', 'Half caster (paladin)'], ['half-up', 'Half caster from level 1 (artificer)'], ['third', 'Third caster (eldritch knight)'], ['pact', 'Pact magic (warlock)']]} /><Sel label="Method" v={v.mode} set={(m) => put({ mode: m as 'known' })} options={[['known', 'Knows a fixed set'], ['prepared', 'Prepares from the whole list'], ['spellbook', 'Prepares from a spellbook']]} /><Calc label="Cantrips known" v={v.cantrips} set={(cantrips) => put({ cantrips })} /><Calc label={v.mode === 'known' ? 'Spells known' : 'Spells prepared'} v={v.count} set={(count) => put({ count })} /><Sel label="Uses the spell list of" v={v.list} set={(list) => put({ list })} options={[[self, 'This class'], ...byName(content.classes).filter(([id]) => id !== self && content.classes[id].spellcasting)]} /></div>}</div>;
+    {v && <div class="edgrid"><Sel label="Ability" v={v.ability} set={(a) => put({ ability: a as 'int' })} options={abil} /><Sel label="Spell slots" v={v.progression} set={(p) => put({ progression: p as 'full' })} options={[['full', 'Full caster (wizard)'], ['half', 'Half caster (paladin)'], ['half-up', 'Half caster from level 1 (artificer)'], ['third', 'Third caster (eldritch knight)'], ['pact', 'Pact magic (warlock)'], ['third-pact', 'Pact magic at a third of the pace (profane soul)']]} /><Sel label="Method" v={v.mode} set={(m) => put({ mode: m as 'known' })} options={[['known', 'Knows a fixed set'], ['prepared', 'Prepares from the whole list'], ['spellbook', 'Prepares from a spellbook']]} /><Calc label="Cantrips known" v={v.cantrips} set={(cantrips) => put({ cantrips })} /><Calc label={v.mode === 'known' ? 'Spells known' : 'Spells prepared'} v={v.count} set={(count) => put({ count })} /><Sel label="Uses the spell list of" v={v.list} set={(list) => put({ list })} options={[[self, 'This class'], ...byName(content.classes).filter(([id]) => id !== self && content.classes[id].spellcasting)]} /></div>}</div>;
 }
 function Gear({ rows = [], set, content }: { rows?: GearChoice[]; set: (g: GearChoice[]) => void; content: Content }) {
   const [t, setT] = useState('');

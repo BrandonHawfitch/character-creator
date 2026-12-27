@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { mergePacks } from '../../shared/engine.ts';
 import { KIND_LIST, type Draft, type ImportResult, type Kind, type PageLink } from '../../shared/import/index.ts';
+import { missingSpells, spellPage } from '../../shared/spells.ts';
 import { slug } from '../../shared/util.ts';
 import type { Content, Edition, Monster, Pack, PackList } from '../../shared/types.ts';
 import { api, contentChanged, loadContent } from '../api.ts';
@@ -65,21 +66,27 @@ export function ImportPage() {
     setBusy('');
   };
   /** The pages this one relies on, one after another, each knowing what was read before it. */
-  const follow = async () => {
+  const follow = async (what: 'pages' | 'spells') => {
     let now = rows;
     // option lists first: subclasses may use them
-    const queue = links.filter((l) => l.on && l.state !== 'done').sort((a, b) => Number(b.kind === 'options') - Number(a.kind === 'options'));
+    const queue = links.filter((l) => l.on && l.state !== 'done' && (l.kind === 'spell') === (what === 'spells')).sort((a, b) => Number(b.kind === 'options') - Number(a.kind === 'options'));
     for (const [i, l] of queue.entries()) {
       setBusy(`Reading ${l.label} (${i + 1} of ${queue.length})…`);
       let state = 'done';
+      let more: PageLink[] = [];
       try {
         const r = await api<Got>('POST', 'import', { edition, fetch: l.url, hint: l.kind, also: asLists(now.filter((x) => x.entry.id)) });
         const add = toRows(r).map((x) => ({ ...x, keep: !!x.entry.id }));
         now = [...now.filter((x) => !add.some((y) => y.kind === x.kind && y.entry.id === x.entry.id)), ...add];
         setRows(now);
+        more = r.links ?? [];
         if (!add.length) state = r.notes[0] ?? 'Nothing was recognized on that page.';
       } catch (e) { state = errorText(e); }
-      setLinks((all) => all.map((x) => (x.url === l.url ? { ...x, state } : x)));
+      // pages it needs in turn, such as the spells a subclass names
+      const known = new Set(now.filter((x) => x.kind === 'spell').map((x) => x.entry.id));
+      setLinks((all) => [...all.map((x) => (x.url === l.url ? { ...x, state } : x)), ...more.filter((x) => x.kind === 'spell' && !known.has(x.url.split(':').at(-1)!) && !all.some((y) => y.url === x.url)).map((x) => ({ ...x, on: false }))]);
+      // one page at a time, with a pause: it's somebody else's site
+      if (i < queue.length - 1) await new Promise((r) => setTimeout(r, 400));
     }
     setBusy('');
   };
@@ -120,7 +127,10 @@ export function ImportPage() {
   };
   const edit = (n: number, p: Partial<Row>) => setRows((l) => l.map((r) => (r.n === n ? { ...r, ...p } : r)));
   const shown = rows.filter((r) => r.entry.name?.toLowerCase().includes(view.toLowerCase()));
-  const waiting = links.filter((l) => l.state !== 'done');
+  const waiting = links.filter((l) => l.state !== 'done' && l.kind !== 'spell');
+  const spells = links.filter((l) => l.state !== 'done' && l.kind === 'spell');
+  const lacking = useMemo(() => (lib ? missingSpells(lib.content) : []), [lib]);
+  const offerSpells = () => { take({ format: 'text', drafts: [], notes: [], title: 'Spells', links: [] } as Got); setLinks(lacking.map((s) => ({ url: spellPage(s.id, edition!), label: s.name, kind: 'spell' as Kind, on: true }))); };
   return <div class="stack">
     <section class="panel stack">
       <div class="cols"><div class="stack tight"><h2>1. Which rules is it for?</h2><div><Segmented label="Edition" value={edition ?? '' as Edition} onSet={(e) => { setEdition(e); setGot(null); setRows([]); }} options={[{ id: '2014', name: '2014 rules' }, { id: '2024', name: '2024 rules' }]} /></div></div>
@@ -131,6 +141,7 @@ export function ImportPage() {
       <div style={{ maxWidth: '20rem' }}><Field label="What is it?"><select value={hint} onChange={(e) => setHint(e.currentTarget.value)}><option value="">Work it out</option>{Object.entries(KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field></div>
       <div class="row"><button class="primary" disabled={!ready || !!busy} onClick={read}>{busy || 'Read it'}</button><button disabled={!edition} onClick={() => setAiOpen(true)}>AI helper for messy pages</button>{!edition && <small>Choose an edition first.</small>}</div>
     </section>
+    {lacking.length > 0 && !got && <section class="panel stack tight"><h2>Missing spells</h2><p>Your {edition} content names {lacking.length} {lacking.length === 1 ? 'spell that isn’t' : 'spells that aren’t'} in the library, so nobody can pick or cast {lacking.length === 1 ? 'it' : 'them'} yet: {lacking.slice(0, 8).map((s) => s.name).join(', ')}{lacking.length > 8 && ` and ${lacking.length - 8} more`}.</p><p><small>The free rules cover only part of each class’s list. For the rest, read a wiki’s list for the class, such as dnd5e.wikidot.com/spells:warlock, as a web page above.</small></p><div><button onClick={offerSpells}>Find these spells</button></div></section>}
     {error && <Note bad>{error}</Note>}
     {got && <section class="panel stack" id="review" tabIndex={-1}><h2>3. Review{rows.length > 0 && `: ${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} found`}</h2>
       {got.notes.length > 5 ? <details><summary>{got.notes.length} things to know about this import</summary><ul class="log">{got.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details> : got.notes.map((n, i) => <Note key={i}>{n}</Note>)}
@@ -139,7 +150,11 @@ export function ImportPage() {
         <div><button class="primary" disabled={!!busy || !lib} onClick={addWhole}>{busy || 'Add the whole file'}</button></div><p><small>Or choose entries yourself below.</small></p></div>}
       {waiting.length > 0 && <div class="linked stack tight"><h3>This page relies on others</h3><p>Subclasses and option lists on their own pages aren’t included until you read them.{waiting.some((l) => l.needed) && <> <b>{waiting.filter((l) => l.needed).map((l) => l.label).join(' and ')}</b> {waiting.filter((l) => l.needed).length === 1 ? 'is' : 'are'} needed for a choice on this page.</>}{waiting.some((l) => l.on && l.have) && ' Reading one again replaces your earlier import of it.'}</p><div class="chips">{waiting.map((l) => <button key={l.url} class="chip" aria-pressed={l.on} disabled={!!busy} onClick={() => setLinks(links.map((x) => (x === l ? { ...x, on: !x.on } : x)))}>{l.on && <Icon n="check" />}{l.label}{l.have && <small>in the library</small>}</button>)}</div>
         {waiting.filter((l) => l.state).map((l) => <Note bad key={l.url}>{l.label}: {l.state}</Note>)}
-        <div class="row"><button class="primary" disabled={!!busy || !waiting.some((l) => l.on)} onClick={follow}>{busy || 'Read the ticked pages too'}</button><button class="quiet" disabled={!!busy} onClick={() => setLinks(links.map((l) => ({ ...l, on: true })))}>Tick all</button></div></div>}
+        <div class="row"><button class="primary" disabled={!!busy || !waiting.some((l) => l.on)} onClick={() => follow('pages')}>{busy || 'Read the ticked pages too'}</button><button class="quiet" disabled={!!busy} onClick={() => setLinks(links.map((l) => (l.kind === 'spell' ? l : { ...l, on: true })))}>Tick all</button></div></div>}
+      {spells.length > 0 && <div class="linked stack tight"><h3>{spells.length} {spells.length === 1 ? 'spell isn’t' : 'spells aren’t'} in your library</h3><p>Nobody can pick {spells.length === 1 ? 'it' : 'them'} until {spells.length === 1 ? 'it’s' : 'they’re'} here. Tick what you want and Loreforge reads each spell’s own page, about one a second. You review them before anything is saved.</p>
+        <div class="chips many">{spells.map((l) => <button key={l.url} class="chip" aria-pressed={l.on} disabled={!!busy} onClick={() => setLinks(links.map((x) => (x === l ? { ...x, on: !x.on } : x)))}>{l.on && <Icon n="check" />}{l.label}</button>)}</div>
+        {spells.filter((l) => l.state).map((l) => <Note bad key={l.url}>{l.label}: {l.state}</Note>)}
+        <div class="row"><button class="primary" disabled={!!busy || !spells.some((l) => l.on)} onClick={() => follow('spells')}>{busy || `Read ${spells.filter((l) => l.on).length || ''} spell ${spells.filter((l) => l.on).length === 1 ? 'page' : 'pages'}`}</button><button class="quiet" disabled={!!busy} onClick={() => { const all = spells.every((l) => l.on); setLinks(links.map((l) => (l.kind === 'spell' ? { ...l, on: !all } : l))); }}>{spells.every((l) => l.on) ? 'Untick all' : 'Tick all'}</button></div></div>}
       {rows.length > 0 && <p>Nothing is saved yet. Open an entry to see what works, try it, or correct it. Untick what you don’t want.</p>}
       {rows.length > 3 && rows.some((r) => r.have && !r.keep) && <Note>Entries the library already has start unticked. Tick one to replace the version you have.</Note>}
       {rows.length > 12 && <div class="row"><input class="grow" type="search" aria-label="Find an entry" placeholder="Find an entry" value={view} onInput={(e) => setView(e.currentTarget.value)} /><button onClick={() => setRows(rows.map((r) => ({ ...r, keep: true })))}>All</button><button onClick={() => setRows(rows.map((r) => ({ ...r, keep: false })))}>None</button></div>}

@@ -1,5 +1,6 @@
 /** Finds game effects in rules text: "+1 bonus to AC", "resistance to fire damage", "a number of times equal to…". */
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type Choice, type Effect, type Feature, type Resource } from '../types.ts';
+import { spellTitle } from '../spells.ts';
 import { slug } from '../util.ts';
 
 const ability = (s = '') => ABILITIES.find((a) => ABILITY_NAMES[a].toLowerCase() === s.trim().toLowerCase());
@@ -237,6 +238,7 @@ export function describeEffect(e: Effect): string {
     case 'ability': return `+${e.value} ${ABILITY_LABEL(e.ability)}`;
     case 'proficiency': return `${e.level === 'expertise' ? 'Expertise' : e.level === 'half' ? 'Half proficiency' : 'Proficiency'}: ${e.kind === 'save' ? `${ABILITY_LABEL(e.value)} saves` : e.kind === 'skill' ? SKILLS[e.value]?.name ?? 'all skills' : e.kind === 'armor' ? (e.value === 'shield' ? 'shields' : `${e.value} armor`) : e.kind === 'weapon' ? (/simple|martial/.test(e.value) ? `${e.value} weapons` : e.value.replace(/-/g, ' ')) : e.value}`;
     case 'spell': return `Always has ${e.spell.replace(/-/g, ' ')}${e.note ? ` (${e.note})` : ''}${when}`;
+    case 'spell-list': return `Can also pick ${[...(e.lists ?? []).map((l) => `any ${l} spell`), ...(e.spells ?? []).map(spellTitle)].join(', ')}${when}`;
     case 'sense': return `${e.name} ${e.range} ft`;
     case 'defense': return `${e.kind === 'condition' ? 'Can’t be' : e.kind === 'immunity' ? 'Immune to' : e.kind === 'resistance' ? 'Resists' : 'Vulnerable to'} ${e.value}${when}`;
     case 'advantage': return `${e.dis ? 'Disadvantage' : 'Advantage'} on ${targetName(e.on)}${e.note ? ` ${e.note}` : ''}${when}`;

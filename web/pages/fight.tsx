@@ -1,6 +1,6 @@
 /** One encounter: preparing it and running it. Every change goes to the server, which applies it and tells the other screens. */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CONDITIONS } from '../../shared/combat.ts';
 import { signed } from '../../shared/engine.ts';
 import { healthOf, isDown, nameOf, tagsOf, type Check, type Combatant, type Encounter, type HpKind, type Op, type Person, type Stats, type Suggestion, type TableSettings, type Tag } from '../../shared/encounter.ts';
@@ -13,7 +13,7 @@ import { clock, useFresh, useNews, useSeconds } from '../live.ts';
 import { DmMap, Invite } from './dmmap.tsx';
 import { PicturePick, StatBlock } from '../statblock.tsx';
 import { CONDITION } from '../tips.tsx';
-import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, Note, NumberInput, Segmented, typing, useApp, useMedia, useTitle } from '../ui.tsx';
+import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, keepInView, Note, NumberInput, Segmented, typing, useApp, useMedia, useTitle } from '../ui.tsx';
 
 interface Full { e: Encounter; people: Record<string, Person>; hard: Difficulty; suggestions: Suggestion[]; undo: string | null; shown: boolean; settings: TableSettings; notes: string[]; now: number }
 type Do = (op: Op) => Promise<boolean>;
@@ -72,6 +72,7 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
   };
   const put = (p: Extract<Op, { do: 'set' }>['put']) => ids.length && void act({ do: 'set', ids, put: p });
   const link = () => { if (!main) return; if (sel.length > 1) void act({ do: 'link', ids }); else if (main.group) void act({ do: 'unlink', ids }); else say('Select two or more to link their initiative.'); };
+  const map_ = !!full.e.map;
   const begin = () => (e.combatants.length ? setAsk('start') : say('Add someone first.', true));
   const step = (by: number, add: boolean) => { const i = e.combatants.findIndex((c) => c.id === (by > 0 ? picked.at(-1) : picked[0])); const c = e.combatants[Math.max(0, Math.min(e.combatants.length - 1, i < 0 ? 0 : i + by))]; if (c) { if (add) setPicked([...new Set(by > 0 ? [...picked, c.id] : [c.id, ...picked])]); else pick(c.id, false); } };
   keys.current = (ev) => {
@@ -91,17 +92,18 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
   const detail = main && <Detail key={main.id} {...{ c: main, full, act, setAmount: (n) => setAmount(String(n)) }} onEdit={() => setAsk('block')} />;
 
   return <div class={`fight${onMap ? ' onmap' : ''}`}>
-    <div class="pagehead"><div><p><a href="#/dm">Encounters</a></p><h1>{e.name}</h1><p class="row" style={{ gap: '.3rem .8rem' }}><Edition_ e={e.edition} /><Hard d={full.hard} /></p></div>
+    <div class="pagehead"><div><p><a href={e.place ? '#/dm/maps' : '#/dm'}>{e.place ? 'Maps' : 'Encounters'}</a></p><h1>{e.name}</h1><p class="row" style={{ gap: '.3rem .8rem' }}><Edition_ e={e.edition} />{(!e.place || e.combatants.some((c) => c.block)) && <Hard d={full.hard} />}</p></div>
       <div class="row"><nav class="seg" aria-label="View"><a href={`#/dm/fight/${id}`} class={onMap ? '' : 'on'} aria-current={onMap ? undefined : 'page'}>List</a><a href={`#/dm/fight/${id}/map`} class={onMap ? 'on' : ''} aria-current={onMap ? 'page' : undefined}><Icon n="map" />Map</a></nav><button onClick={() => setAsk('invite')}><Icon n="qr" />Invite</button><button disabled={!full.undo} onClick={() => void undo()} data-tip={full.undo ? `Undo: ${full.undo}` : undefined}><Icon n="undo" />Undo</button><button onClick={() => setAsk('add')}><Icon n="plus" />Add</button>
         <More items={[
-          [e.running ? 'Roll initiative again' : 'Roll everyone’s initiative', () => void act({ do: 'roll-initiative' })], ['Clear away the fallen', () => void act({ do: 'clean' })], ['Party to full hit points', () => void act({ do: 'restore-party' })], ['Reset, to run it again', () => setAsk('reset')], ['Encounter name and notes', () => setAsk('notes')], ['Log', () => setAsk('log')], ...(e.stats ? [['Last fight’s times', () => setAsk('stats')] as [string, () => void]] : []),
-          [full.shown ? 'Stop showing to players' : 'Show to players', async () => { try { await api('POST', 'table/show', { id: full.shown ? null : id }); f.again(); say(full.shown ? 'Players no longer see this encounter.' : 'This is the encounter players see now.'); } catch (x) { say(errorText(x), true); } }], ['Keyboard shortcuts', () => setAsk('keys')], ['Remove everyone', () => setAsk('clear')],
-        ]} />{!e.running && <button class="primary" onClick={begin}><Icon n="play" />Start the fight</button>}</div></div>
+          [e.running ? 'Roll initiative again' : 'Roll everyone’s initiative', () => void act({ do: 'roll-initiative' })], ['Clear away the fallen', () => void act({ do: 'clean' })], ['Party to full hit points', () => void act({ do: 'restore-party' })], ['Reset, to run it again', () => setAsk('reset')], ['Name, folder and notes', () => setAsk('notes')], ['Log', () => setAsk('log')], ...(e.stats ? [['Last fight’s times', () => setAsk('stats')] as [string, () => void]] : []),
+          ...(map_ ? [] : [[full.shown ? 'Stop showing to players' : 'Show to players', async () => { try { await api('POST', 'table/show', { id: full.shown ? null : id }); f.again(); say(full.shown ? 'Players no longer see this encounter.' : 'This is the encounter players see now.'); } catch (x) { say(errorText(x), true); } }] as [string, () => void]]), ['Keyboard shortcuts', () => setAsk('keys')], ['Remove everyone', () => setAsk('clear')],
+        ]} />{!e.running && <button class="primary" onClick={begin}><Icon n="play" />Start combat</button>}</div></div>
 
     {e.running && <div class="turnbar"><div class="grow"><b>Round {e.round}</b><span class="soft"><Icon n="clock" />{clock(seconds)}</span></div><button onClick={() => void act({ do: 'previous' })} aria-label="Previous turn"><Icon n="back" /></button><button class="primary" onClick={() => void act({ do: 'next' })}>Next turn<Icon n="right" /></button><button class="quiet" onClick={() => setAsk('end')}>End fight</button></div>}
     <Pending {...{ full, act, answer: (s, a) => void send(`suggestions/${s.id}`, { answer: a }) }} />
 
-    {!e.combatants.length ? <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>Nobody here yet</h2><p>Add monsters from the library and the characters who are playing. You can prepare a fight days before you run it.</p><button class="primary" onClick={() => setAsk('add')}>Add combatants</button></div>
+    {onMap && e.map && !e.running && <Showing {...{ full, act }} again={f.again} />}
+    {!e.combatants.length && !onMap ? <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>Nobody here yet</h2><p>Add monsters from the library and the characters who are playing. You can prepare a fight days before you run it.</p><button class="primary" onClick={() => setAsk('add')}>Add combatants</button></div>
       : onMap ? <DmMap {...{ e, people, act, picked, setPicked }} detail={main && <details class="mapdetail"><summary>{who(main)}: details and stat block</summary>{detail}</details>} />
       : <div class="fightcols"><section aria-label="Combatants" class="stack tight">
         <ol class="fighters">{e.combatants.map((c) => <Fighter key={c.id} {...{ c, p: c.character ? people[c.character] : undefined, name: who(c), now: c.id === active, on: picked.includes(c.id), all: e.combatants, people }} onPick={(add) => { pick(c.id, add); if (!add && !wide) setSheetOpen(true); }} onInit={() => { setPicked([c.id]); setAsk('init'); }} />)}</ol>
@@ -112,22 +114,22 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
     {e.combatants.length > 0 && <div class="actbar" role="group" aria-label="Change the selected combatants"><div class="who_"><b>{many}</b>{sel.length > 1 && <small>{sel.map(who).join(', ')}</small>}</div>
       <input ref={amountBox} class="num" inputMode="numeric" aria-label="Amount" placeholder="0" value={amount} onInput={(x) => setAmount(x.currentTarget.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(x) => { if (x.key === 'Enter') void hurt('damage'); if (x.key === 'Escape') x.currentTarget.blur(); }} />
       <button class="hurt" disabled={!ids.length} onClick={() => void hurt('damage')}>Damage</button><button class="mend" disabled={!ids.length} onClick={() => void hurt('heal')}>Heal</button><button disabled={!ids.length} onClick={() => void hurt('temp')}>Temp HP</button><button disabled={!ids.length} onClick={() => setAsk('tag')}>Condition</button>
-      <More label="More" items={main ? [[main.reaction ? 'Reaction is ready again' : 'Reaction used', () => put({ reaction: !main.reaction })], [main.hidden ? 'Show to players' : 'Hide from players', () => put({ hidden: !main.hidden })], [main.showAc ? 'Hide AC from players' : 'Show AC to players', () => put({ showAc: !main.showAc })], [sel.length > 1 ? 'Link initiative' : 'Unlink initiative', link], ['Rename', () => setAsk('rename')], ['Change initiative', () => setAsk('init')], ['Move up', () => void act({ do: 'move', id: main.id, by: -1 })], ['Move down', () => void act({ do: 'move', id: main.id, by: 1 })], [main.side === 'foe' ? 'Make an ally' : 'Make an enemy', () => put({ side: main.side === 'foe' ? 'ally' : 'foe' })], ...(e.running ? [['Give them the turn', () => void act({ do: 'turn', id: main.id })] as [string, () => void]] : []), ['Duplicate', () => void act({ do: 'duplicate', ids })], ['Remove', () => void act({ do: 'remove', ids })]] : []} />
+      <More label="More" items={main ? [[main.reaction ? 'Reaction is ready again' : 'Reaction used', () => put({ reaction: !main.reaction })], [main.hidden ? 'Show to players' : 'Hide from players', () => put({ hidden: !main.hidden })], [main.showAc ? 'Hide AC from players' : 'Show AC to players', () => put({ showAc: !main.showAc })], [sel.length > 1 ? 'Link initiative' : 'Unlink initiative', link], ['Rename', () => setAsk('rename')], ['Change initiative', () => setAsk('init')], ['Move up', () => void act({ do: 'move', id: main.id, by: -1 })], ['Move down', () => void act({ do: 'move', id: main.id, by: 1 })], [main.side === 'foe' ? 'Make an ally' : 'Make an enemy', () => put({ side: main.side === 'foe' ? 'ally' : 'foe' })], ...(e.running ? [['Give them the turn', () => void act({ do: 'turn', id: main.id })], main.out ? ['Join the fight', () => void act({ do: 'fight', ids, on: true })] : ['Leave the fight, stay on the map', () => void act({ do: 'fight', ids, on: false })]] as [string, () => void][] : []), ['Duplicate', () => void act({ do: 'duplicate', ids })], ['Remove', () => void act({ do: 'remove', ids })]] : []} />
       {sel.length > 1 && Number(amount) > 0 && <fieldset class="halves"><legend>Made the save (half damage)</legend>{sel.map((c) => <label class="check" key={c.id}><input type="checkbox" checked={half.includes(c.id)} onChange={() => setHalf(half.includes(c.id) ? half.filter((x) => x !== c.id) : [...half, c.id])} />{who(c)}</label>)}</fieldset>}</div>}
 
     {!wide && !onMap && sheetOpen && main && !ask && <Dialog wide title={who(main)} onClose={() => setSheetOpen(false)}>{detail}</Dialog>}
     {ask === 'add' && <Add full={full} act={act} onClose={() => setAsk(null)} />}
     {ask === 'tag' && main && <TagDialog {...{ full, sel, act }} onClose={() => setAsk(null)} />}
-    {ask === 'start' && <Start {...{ full, act }} onClose={() => setAsk(null)} />}
+    {ask === 'start' && <Start {...{ full, act }} onAdd={() => setAsk('add')} onClose={() => setAsk(null)} />}
     {ask === 'rename' && main && <OneLine title={`Rename ${who(main)}`} label="Name" v={main.alias ?? ''} ph={who({ ...main, alias: undefined })} hint="Only for this encounter. Leave it empty to use the usual name." onClose={() => setAsk(null)} save={(alias) => act({ do: 'set', ids: [main.id], put: { alias } })} />}
     {ask === 'init' && main && <OneLine title={`Initiative: ${main.group ? 'linked group' : who(main)}`} label="Initiative" number v={String(main.initiative ?? '')} hint={`Their bonus is ${signed(main.character ? people[main.character]?.init ?? 0 : main.block ? initOf(main.block) : 0)}.`} extra={<button type="button" onClick={() => { void act({ do: 'roll-initiative', ids: [main.id] }); setAsk(null); }}><Icon n="d20" />Roll it</button>} onClose={() => setAsk(null)} save={(v) => act({ do: 'initiative', set: { [main.id]: v === '' ? null : Number(v) } })} />}
     {ask === 'block' && main?.block && <EditBlock c={main} name={who(main)} edition={e.edition} act={act} onClose={() => setAsk(null)} />}
-    {ask === 'invite' && <Invite fight={{ id, shown: full.shown }} onShown={f.again} onClose={() => setAsk(null)} />}
+    {ask === 'invite' && <Invite fight={{ id, shown: full.shown, map: map_ }} onShown={f.again} onClose={() => setAsk(null)} />}
     {ask === 'notes' && <About e={e} act={act} onClose={() => setAsk(null)} />}
     {ask === 'log' && <Dialog title="Log" onClose={() => setAsk(null)}><ul class="log">{e.log.map((l, i) => <li key={i}>{l.text} <small>{new Date(l.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small></li>)}{!e.log.length && <li class="soft">Nothing yet.</li>}</ul></Dialog>}
     {ask === 'stats' && e.stats && <Dialog title="How long everyone took" onClose={() => setAsk(null)}><StatsView s={e.stats} /></Dialog>}
     {ask === 'keys' && <Dialog title="Keyboard shortcuts" onClose={() => setAsk(null)}><dl class="keys">{KEYS.map(([k, t]) => <div key={k}><dt>{k.split(', ').map((x, i) => <>{i > 0 && ' '}<kbd>{x}</kbd></>)}</dt><dd>{t}</dd></div>)}</dl><p class="soft">These work while you aren’t typing in a box.</p></Dialog>}
-    {ask === 'end' && <Confirm title="End the fight?" yes="End the fight" onClose={() => setAsk(null)} onYes={async () => { if (await act({ do: 'end' }) && full.settings.stats !== 'none') setAsk('stats'); }}><p>Initiative and timed conditions are cleared. Hit points stay as they are.</p></Confirm>}
+    {ask === 'end' && <Confirm title="End the fight?" yes="End the fight" onClose={() => setAsk(null)} onYes={async () => { if (await act({ do: 'end' }) && full.settings.stats !== 'none') setAsk('stats'); }}><p>Initiative and timed conditions are cleared. Hit points stay as they are.{e.map && !e.map.off && ' The map stays open, and players can move freely on it again.'}</p></Confirm>}
     {ask === 'reset' && <Confirm title="Reset the encounter?" yes="Reset" onClose={() => setAsk(null)} onYes={() => void act({ do: 'reset' })}><p>Monsters go back to full hit points without conditions, and initiative, rounds and the log are cleared. Characters stay as they are.</p></Confirm>}
     {ask === 'clear' && <Confirm title="Remove everyone?" yes="Remove everyone" onClose={() => setAsk(null)} onYes={() => void act({ do: 'clear' })}><p>The encounter stays, but empty. You can undo this.</p></Confirm>}
   </div>;
@@ -137,8 +139,10 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
 export function More({ items, label = 'More' }: { items: [string, () => void][]; label?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (open && menu.current && ref.current ? keepInView(menu.current, ref.current) : undefined), [open]);
   useEffect(() => { if (!open) return; const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus(); } }; addEventListener('pointerdown', away); addEventListener('keydown', esc); return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc); }; }, [open]);
-  return <div class="more_" ref={ref}><button aria-expanded={open} disabled={!items.length} onClick={() => setOpen(!open)}>{label}<Icon n="down" /></button>{open && <div class="menu">{items.map(([t, g]) => <button key={t} class="quiet" onClick={() => { setOpen(false); g(); }}>{t}</button>)}</div>}</div>;
+  return <div class="more_" ref={ref}><button aria-expanded={open} disabled={!items.length} onClick={() => setOpen(!open)}>{label}<Icon n="down" /></button>{open && <div class="menu" ref={menu} popover="manual">{items.map(([t, g]) => <button key={t} class="quiet" onClick={() => { setOpen(false); g(); }}>{t}</button>)}</div>}</div>;
 }
 
 export function Hard({ d }: { d: Difficulty }) {
@@ -266,16 +270,42 @@ function TagDialog({ full, sel, act, onClose }: { full: Full; sel: Combatant[]; 
     <div class="row end"><button class="primary" disabled={!text.trim()}>Add</button></div></form></Dialog>;
 }
 
-function Start({ full, act, onClose }: { full: Full; act: Do; onClose: () => void }) {
+function Start({ full, act, onAdd, onClose }: { full: Full; act: Do; onAdd: () => void; onClose: () => void }) {
+  const { say } = useApp();
   const { e, people } = full;
+  const [out, setOut] = useState<string[]>([]);
+  const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
+  // players may already be standing on another map
+  useEffect(() => { if (!e.map) void api('GET', 'fights').then((l: { id: string; name: string; edition: string; open?: boolean; running: boolean }[]) => setOpen(l.find((x) => x.open && !x.running && x.id !== e.id && x.edition === e.edition) ?? null), () => undefined); }, []);
+  const there = async () => { try { await api('POST', `fights/${open!.id}/do`, { do: 'add-from', combatants: e.combatants }); say(`Everyone from ${e.name} is at ${open!.name}. Place them on the map, then start combat.`); onClose(); go(`#/dm/fight/${open!.id}/map`); } catch (x) { say(errorText(x), true); } };
   const seen = new Set<string>();
   const rows = e.combatants.filter((c) => { if (!c.group) return true; if (seen.has(c.group)) return false; seen.add(c.group); return true; });
   const [v, set] = useState<Record<string, string>>(Object.fromEntries(rows.filter((c) => c.initiative !== null).map((c) => [c.id, String(c.initiative)])));
   const bonus = (c: Combatant) => (c.character ? people[c.character]?.init ?? 0 : c.block ? initOf(c.block) : 0);
-  const row = (c: Combatant) => { const g = c.group ? e.combatants.filter((x) => x.group === c.group) : [c]; const n = g.map((x) => nameOf(x, people)).join(', '); return <label class="line" key={c.id}><span class="grow"><b>{n}</b> <small>{signed(bonus(c))}{c.character && people[c.character]?.adv && ', advantage'}</small></span><input class="num" inputMode="text" value={v[c.id] ?? ''} placeholder="Roll" aria-label={`Initiative for ${n}`} onInput={(x) => set({ ...v, [c.id]: x.currentTarget.value.replace(/[^\d-]/g, '').slice(0, 3) })} /></label>; };
+  const row = (c: Combatant) => { const g = c.group ? e.combatants.filter((x) => x.group === c.group) : [c]; const n = g.map((x) => nameOf(x, people)).join(', '); const off = out.includes(c.id); return <div class="line" key={c.id}><label class="check grow" data-tip="Untick anyone who isn’t part of this fight. They stay where they are and can join later."><input type="checkbox" checked={!off} aria-label={`${n} takes part`} onChange={() => setOut(off ? out.filter((x) => x !== c.id) : [...out, c.id])} /><span><b>{n}</b> <small>{signed(bonus(c))}{c.character && people[c.character]?.adv && ', advantage'}</small></span></label><input class="num" inputMode="text" disabled={off} value={off ? '' : v[c.id] ?? ''} placeholder="Roll" aria-label={`Initiative for ${n}`} onInput={(x) => set({ ...v, [c.id]: x.currentTarget.value.replace(/[^\d-]/g, '').slice(0, 3) })} /></div>; };
+  const gone = e.combatants.filter((c) => out.some((i) => i === c.id || (!!c.group && e.combatants.find((x) => x.id === i)?.group === c.group))).map((c) => c.id);
   const chars = rows.filter((c) => c.character); const others = rows.filter((c) => !c.character);
-  return <Dialog title="Roll for initiative" onClose={onClose}><form class="stack tight" onSubmit={async (x) => { x.preventDefault(); if (await act({ do: 'start', rolls: Object.fromEntries(Object.entries(v).filter(([, n]) => /^-?\d+$/.test(n)).map(([k, n]) => [k, Number(n)])) })) onClose(); }}>
-    <p>Type the totals your players call out. Everyone left empty is rolled for.{!full.shown && ' Players see this fight once it starts.'}</p>{chars.length > 0 && <section><h3>Characters</h3>{chars.map(row)}</section>}{others.length > 0 && <section><h3>Monsters and others</h3>{others.map(row)}</section>}<div class="row end"><button type="button" onClick={onClose}>Cancel</button><button class="primary">Start the fight</button></div></form></Dialog>;
+  return <Dialog title="Roll for initiative" onClose={onClose}><form class="stack tight" onSubmit={async (x) => { x.preventDefault(); if (await act({ do: 'start', ...(gone.length ? { out: gone } : {}), rolls: Object.fromEntries(Object.entries(v).filter(([, n]) => /^-?\d+$/.test(n)).map(([k, n]) => [k, Number(n)])) })) onClose(); }}>
+    <p>Type the totals your players call out. Everyone left empty is rolled for.{!full.shown && ' Players see this fight once it starts.'}{e.map && ' From then on, players move only on their own turn.'}</p>
+    {open && <div class="note stack tight"><p>Players are on <b>{open.name}</b> now. This encounter has no map of its own.</p><button type="button" onClick={() => void there()}><Icon n="map" />Fight there instead</button></div>}
+    {!e.combatants.some((c) => c.block) && <div class="note stack tight"><p>There are no monsters here yet.</p><button type="button" onClick={onAdd}><Icon n="plus" />Add monsters or a prepared encounter</button></div>}{chars.length > 0 && <section><h3>Characters</h3>{chars.map(row)}</section>}{others.length > 0 && <section><h3>Monsters and others</h3>{others.map(row)}</section>}<div class="row end"><button type="button" onClick={onClose}>Cancel</button><button class="primary" disabled={gone.length === e.combatants.length}>Start combat</button></div></form></Dialog>;
+}
+/** Above a map while no fight is on: whether players are on it, and what they would find. */
+function Showing({ full, act, again }: { full: Full; act: Do; again: () => void }) {
+  const { say } = useApp();
+  const { e, people } = full;
+  const m = e.map!;
+  const open = full.shown && !!m.open;
+  const plain = e.combatants.filter((c) => !c.character && c.side === 'foe' && !c.hidden && m.tokens[c.id]);
+  const off = e.combatants.filter((c) => c.character && !m.tokens[c.id]);
+  const show = async (on: boolean) => { try { await api('POST', 'table/show', on ? { id: e.id, open: true } : { id: null }); again(); say(on ? 'Players see this map now.' : 'Players no longer see this map.'); } catch (x) { say(errorText(x), true); } };
+  const list = (l: Combatant[]) => (l.length > 3 ? `${l.slice(0, 2).map((c) => nameOf(c, people)).join(', ')} and ${l.length - 2} more` : l.map((c) => nameOf(c, people)).join(', '));
+  return <section class={`panel showing${open ? ' on' : ''}`} aria-label="Players and this map">
+    <div class="grow"><b><Icon n={open ? 'eye' : 'hide'} /> {open ? 'Players are exploring this map' : 'Only you see this map'}</b><p class="soft">{open ? 'There are no turns. Starting combat switches to turns by itself.' : 'Show it, and players can walk around on it without a fight.'}</p>
+      {off.length > 0 && <p>{open ? 'Not on the map yet' : 'Still to place'}: <b>{list(off)}</b>. Place them on the Move tab.</p>}
+      {plain.length > 0 && <p>Players notice <b>{list(plain)}</b> as soon as they come into view. <button class="aslink" onClick={() => void act({ do: 'set', ids: plain.map((c) => c.id), put: { hidden: true } })}>Hide {plain.length > 1 ? 'them all' : 'them'}</button></p>}</div>
+    {open && <div><b>Players may move</b><Segmented label="Players may move" value={m.roam ?? 'free'} onSet={(roam) => void act({ do: 'map', map: { m: 'set', put: { roam } } })} options={[{ id: 'free', name: 'Freely', tip: 'Everyone can move at any time. Walls and closed doors still stop them.' }, { id: 'locked', name: 'Not now', tip: 'Nobody can move until you change this. You still can.' }]} /></div>}
+    <div class="row">{open ? <button onClick={() => void show(false)}><Icon n="hide" />Stop showing</button> : <button class="primary" onClick={() => void show(true)}><Icon n="eye" />Show to players</button>}</div></section>;
 }
 
 function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () => void }) {

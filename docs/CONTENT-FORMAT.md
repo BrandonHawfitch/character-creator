@@ -98,12 +98,15 @@ Attacks, damage, save DCs and limits are read from the words: `+5 to hit`, `Hit:
 | `ability` | `{ "type": "ability", "ability": "str", "value": 1 }` |
 | `proficiency` | `{ "type": "proficiency", "kind": "skill", "value": "stealth" }` |
 | `spell` | `{ "type": "spell", "spell": "fire-bolt", "ability": "int" }` |
+| `spell-list` | `{ "type": "spell-list", "spells": ["thunderwave"], "lists": ["cleric"] }` (adds to what may be chosen; use either or both) |
 | `sense` | `{ "type": "sense", "name": "Darkvision", "range": 60 }` |
 | `defense` | `{ "type": "defense", "kind": "immunity", "value": "poison" }` |
 | `advantage` | `{ "type": "advantage", "on": "save.dex", "note": "against traps" }` |
 | `attacks` | `{ "type": "attacks", "count": "2" }` |
 | `crit` | `{ "type": "crit", "range": 19 }` |
 | `unarmed` | `{ "type": "unarmed", "die": "6", "dex": true }` |
+
+A class or subclass casts spells through `spellcasting`. Its `progression` is `full`, `half`, `half-up` (half, rounded up), `third`, `pact` or `third-pact` (pact magic at a third of the level); `or` gives another ability under a condition: `{ "when": "…", "ability": "wis" }`.
 
 Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
 
@@ -145,3 +148,8 @@ An encounter with a battle map has `map`:
 - `brush`: the DM's fog for `all`, `t:<group>` or `c:<combatant id>`, one sign per square: `+` shown, `-` hidden, `.` automatic.
 - `seen`: squares each combatant has explored, four to a character.
 - `image`: the picture's id in `data/maps/`, and how the grid lies on it.
+- `open`: players may see it without a fight. `roam` is then `free` or `locked`; in a fight `moves` counts instead.
+
+`place: true` marks a map that stands on its own. A combatant with `out: true` is on the map but not in the fight.
+
+`data/stage.json` holds the table screen: what it shows (`mode`, `scene`, `mood`, `phones`) and the prepared `scenes`.

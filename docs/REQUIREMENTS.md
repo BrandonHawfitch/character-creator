@@ -37,7 +37,9 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D15 | What players see of monsters | Health in words by default. Hidden monsters, stat blocks and DM notes never leave the server for a player |
 | D16 | Fog of war | Automatic sight, plus the DM's brush, which always wins |
 | D17 | Alliances | Allies share all sight, including squares painted for one of them. The DM can limit this to position, or to nothing. After a break, each sees only through their own character |
-| D18 | Moving on the map | In a fight, by turns, with an on-screen arrow pad. The DM can move anyone |
+| D18 | Moving on the map | With an on-screen arrow pad: freely while exploring, by turns in a fight. The DM can move anyone |
+| D19 | Maps and fights | Separate. The DM can show a map without a fight, and starting combat switches it to turns by itself |
+| D20 | Table screen | The DM chooses what it shows. The same can appear on players' phones instead of, or as well as, a big screen |
 
 Choices made without asking, easy to revisit:
 
@@ -82,6 +84,7 @@ Status: **P** = in this prototype, **L** = later.
 ### 3.6 Spellbook
 - **F6.1 (P)** Per casting class: learn, prepare, search and filter, honouring each class's own method (known, prepared, wizard spellbook) and limits.
 - **F6.2 (P)** Always-prepared spells from subclasses and feats don't count towards limits.
+- **F6.3 (P)** Subclasses, species and features can add spells, or a whole class's list, to what a character may choose from. The picker names the source, and says which added spells are missing from the library.
 
 ### 3.7 Combat tracking
 - **F7.1 (P)** Damage, healing, temporary HP; death saves at 0 HP.
@@ -129,15 +132,31 @@ Status: **P** = in this prototype, **L** = later.
 - **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
 
 ### 3.13 Battle map
-- **F13.1 (P)** One map per encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied, undone and reset with the encounter.
+- **F13.1 (P)** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied, undone and reset with the encounter, and can be copied into another one.
 - **F13.2 (P)** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share sight and position, position only, or nothing, as the DM chooses. Explored squares stay visible but dimmed, without creatures.
 - **F13.3 (P)** The DM can show or hide any square for everyone, a group or one person. Separately from that, they can see the map exactly as any of them does, with the reason a square is seen or not.
 - **F13.4 (P)** The DM sets alliances during play, and sight changes at once.
-- **F13.5 (P)** Players move only with the arrow pad, never by touching the map: on their turn, within their speed, with the feet left always shown. A step can be undone until it reveals something. The DM can move anyone, and pause or free movement.
+- **F13.5 (P)** Players move only with the arrow pad, never by touching the map: freely while exploring; in a fight on their turn, within their speed, with the feet left always shown. A step can be undone until it reveals something. The DM can move anyone, and pause or free movement.
 - **F13.6 (P)** What a player may not see never leaves the server, including the map's picture, names and the turn order.
 - **F13.7 (P)** Players join with a QR code or a six-letter code, choosing a profile and character.
+- **F13.8 (P)** The DM can show a map without a fight. Players then explore it together, without turns or counted feet, and the DM can pause movement. What players do while exploring is not taken back by the DM's undo.
+- **F13.9 (P)** Starting combat on a shown map switches to turns by itself, with whoever the DM picks taking part, and keeps positions and explored squares. Ending it goes back to exploring.
 
-### 3.14 Later
+### 3.14 Table tools
+- **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.
+- **F14.2 (P)** Each tool has its own switch in the Workshop. Off takes effect at once for everyone.
+- **F14.3 (P)** What is sent slides in as a card on any page, without covering the map's controls, and stays in an inbox.
+- **F14.4 (P)** The DM always sees who voted for what, and chooses for each vote what players see and when. Players are told before voting.
+- **F14.5 (P)** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
+
+### 3.15 Table screen
+- **F15.1 (P)** The DM decides what the shared screen shows: the game, only the map, only the turn order, the party, a prepared scene, or nothing.
+- **F15.2 (P)** A scene is a picture, a title, text, and scores or tracks, in any combination. Scores change live, and single lines can be hidden.
+- **F15.3 (P)** Weather can lie over anything on the screen. One-off effects: lightning, shaking, confetti, a big die, big words, and picking one name by chance. Devices set to reduce motion get still versions, or none.
+- **F15.4 (P)** The same can appear on players' phones, on the Table page, when the DM turns that on.
+- **F15.5 (P)** Scenes that aren't being shown, their names for the DM and hidden lines never leave the server for anyone else.
+
+### 3.16 Later
 - **L1** DM screen extras: spell areas on the map, walls off the grid lines, custom colours or CSS for the table screen, changeable keyboard shortcuts.
 - **L2** Downloadable app. The first step is an installable web app, which needs HTTPS on the Pi.
 - **L3** 2014 to 2024 character conversion.
@@ -194,3 +213,4 @@ One JSON file holding classes, subclasses, species, backgrounds, feats, spells, 
 5. The rules engine's tests pass.
 6. The Blood Hunter page and its linked Lycan and Blood Curse pages import into a class whose choices, equipment and Play page work (`npm run check-import`).
 7. A fight runs from preparation to the end with two devices open: DM damage shows on the player's sheet, and the player's initiative and suggestions reach the DM.
+8. Players explore a map without a fight, combat switches it to turns, and ending the fight switches it back.

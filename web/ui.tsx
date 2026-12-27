@@ -41,6 +41,7 @@ export const hue = (cls?: string) => ({ '--hue': String(cls ? HUES[cls] ?? [...c
 // ---------------------------------------------------------------- small things
 
 const ICONS: Record<string, string> = {
+  mail: 'M3 6h18v12H3zM3 7l9 7 9-7', vote: 'M4 20h16M6 16V9M12 16V4M18 16v-5', ask: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
   map: 'M9 4 3.500 6.500v13L9 17l6 3 5.500-2.500v-13L15 7zM9 4v13M15 7v13',
   target: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 2v6M12 16v6M2 12h6M16 12h6', minus: 'M5 12h14', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
@@ -181,4 +182,31 @@ export function Chips({ picks, chosen, count, onChange, label }: { picks: Pick[]
     const full = !on && chosen.length >= count && count > 1;
     return <button key={p.id} class="chip" aria-pressed={on} disabled={!on && (!!p.locked || full)} data-tip={p.locked ?? (p.text ? plainText(p.text) : explain(p.name))} {...(p.locked ? {} : { 'data-tip-more': true })} onClick={() => onChange(on ? chosen.filter((x) => x !== p.id) : count === 1 ? [p.id] : [...chosen, p.id])}>{on && <Icon n="check" />}{p.name}{p.locked && !on && <small> {p.locked.toLowerCase()}</small>}</button>;
   })}</div>;
+}
+
+/** Places an open menu beside its button, wherever on the screen there is room for all of it. */
+export function keepInView(menu: HTMLElement, by: HTMLElement): () => void {
+  // above everything, so no scrolling box or bar can cut it off
+  try { menu.showPopover(); } catch { /* older browsers: shown in place, still fixed to the screen */ }
+  const put = () => {
+    const [w, h, gap] = [document.documentElement.clientWidth, window.innerHeight, 8];
+    const b = by.getBoundingClientRect();
+    menu.style.maxHeight = '';
+    menu.style.maxWidth = `${w - 2 * gap}px`;
+    const under = h - b.bottom - gap - 4;
+    const over = b.top - gap - 4;
+    const tall = menu.scrollHeight + 2;
+    const down = under >= Math.min(tall, 260) || under >= over;
+    const room = Math.max(120, down ? under : over);
+    menu.style.maxHeight = `${Math.min(room, h - 2 * gap)}px`;
+    const size = menu.getBoundingClientRect();
+    // lined up with the button's right edge when that fits, else its left, else against the side of the screen
+    const x = b.right - size.width >= gap ? b.right - size.width : b.left;
+    menu.style.left = `${Math.max(gap, Math.min(x, w - size.width - gap))}px`;
+    menu.style.top = `${Math.max(gap, Math.min(down ? b.bottom + 4 : b.top - size.height - 4, h - size.height - gap))}px`;
+  };
+  put();
+  addEventListener('resize', put);
+  addEventListener('scroll', put, true);
+  return () => { removeEventListener('resize', put); removeEventListener('scroll', put, true); };
 }

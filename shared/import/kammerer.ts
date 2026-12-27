@@ -5,6 +5,7 @@
  */
 import { toolName, toolsIn } from '../engine.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type Background, type Choice, type ClassDef, type Edition, type Effect, type Feat, type Feature, type Item, type Option, type OptionSet, type Pack, type Resource, type Species, type Spellcasting, type Subclass, type Subspecies } from '../types.ts';
+import { spellFinder, withSpells } from '../spells.ts';
 import { slug, title } from '../util.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -91,8 +92,8 @@ export function convertKammerer(data: J, meta: { id: string; name: string; editi
   /** running resource totals, as levels are read in order */
   const totals = new Map<string, Resource>();
   const squash = (x: string) => x.replace(/-/g, '').replace(/s$/, '');
-  const spellIds = new Map(Object.keys(meta.known?.spells ?? {}).map((id) => [squash(id), id]));
-  const spellId = (n: string) => spellIds.get(squash(slug(n))) ?? slug(n);
+  const find = spellFinder(Object.keys(meta.known?.spells ?? {}));
+  const spellId = (n: string) => find(n) ?? slug(n);
 
   function run(list: J, b: Bag, where: string, ctx: { classId?: string; menu?: string }, when?: string, depth = 0): void {
     if (depth > 6) return;
@@ -328,5 +329,6 @@ export function convertKammerer(data: J, meta: { id: string; name: string; editi
   for (const k of Object.keys(pack) as (keyof Pack)[]) if (Array.isArray(pack[k]) && !(pack[k] as unknown[]).length) delete pack[k];
 
   const notes = [...lost].map(([what, where]) => { const w = [...where]; return `Could not carry over ${what}: ${w.slice(0, 4).join('; ')}${w.length > 4 ? ` and ${w.length - 4} more` : ''}`; });
+  for (const l of ['subclasses', 'species', 'subspecies', 'backgrounds', 'feats'] as const) if (pack[l]) (pack as unknown as Record<string, unknown[]>)[l] = pack[l]!.map((e) => withSpells(e, l, find, true));
   return { pack, notes };
 }

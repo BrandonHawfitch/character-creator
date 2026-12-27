@@ -47,6 +47,8 @@ export type Effect =
   | { type: 'proficiency'; kind: 'skill' | 'save' | 'armor' | 'weapon' | 'tool' | 'language'; value: string; level?: 'half' | 'full' | 'expertise' }
   /** Grants a spell that is always ready and doesn't count towards limits. */
   | { type: 'spell'; spell: string; ability?: Ability; note?: string; when?: Formula }
+  /** Adds spells to the list you pick from, as a warlock's patron does. lists: a whole class's spells. They still have to be learned. */
+  | { type: 'spell-list'; spells?: string[]; lists?: string[]; when?: Formula }
   | { type: 'sense'; name: string; range: number }
   | { type: 'defense'; kind: 'resistance' | 'immunity' | 'vulnerability' | 'condition'; value: string; when?: Formula }
   /** on: save, save.dex, skill.stealth, check.str, attack, initiative, death */
@@ -162,7 +164,10 @@ export interface OptionSet { id: string; name: string; source?: string; url?: st
 
 export interface Spellcasting {
   ability: Ability;
-  progression: 'full' | 'half' | 'half-up' | 'third' | 'pact';
+  /** third-pact: warlock-style slots at a third of the pace, for subclasses such as the Profane Soul */
+  progression: 'full' | 'half' | 'half-up' | 'third' | 'pact' | 'third-pact';
+  /** another ability is used instead when an earlier choice says so */
+  or?: { ability: Ability; when: Formula };
   /** known: fixed list. prepared: from the whole class list. spellbook: prepared from a personal book */
   mode: 'known' | 'prepared' | 'spellbook';
   cantrips: Formula;
@@ -477,6 +482,8 @@ export interface Attack {
 export interface Caster {
   id: string; classId: string; name: string; ability: Ability; mode: Spellcasting['mode']; list: string; classLevel: number;
   dc: Stat; attack: Stat; cantrips: number; count: number; maxSpellLevel: number; pact: boolean;
+  /** spells that features add to the list, with the feature's name; whole lists added; and named spells the library doesn't have */
+  extra: Record<string, string>; lists: { id: string; source: string }[]; missing: { id: string; source: string }[];
 }
 
 export interface SkillStat extends Stat { ability: Ability; prof: 0 | 0.5 | 1 | 2; adv?: string[]; dis?: string[] }

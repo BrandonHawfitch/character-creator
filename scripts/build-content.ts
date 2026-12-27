@@ -231,7 +231,7 @@ function build(y: Edition): Pack {
       const effects = always.map((a): Effect => ({ type: 'spell', spell: a.spell, when: `classLevel >= ${a.level}` }));
       const host = features.find((f) => /-spells$/.test(f.id));
       // the Fiend's 2014 list only widens what a warlock may choose
-      if (s.index === 'fiend' && y === '2014') features.unshift({ id: 'fiend-expanded-spells', name: 'Expanded Spell List', level: 1, text: `You can also choose these as warlock spells: ${always.map((a) => a.spell.replace(/-/g, ' ')).join(', ')}.` });
+      if (s.index === 'fiend' && y === '2014') features.unshift({ id: 'fiend-expanded-spells', name: 'Expanded Spell List', level: 1, text: `You can also choose these as warlock spells: ${always.map((a) => a.spell.replace(/-/g, ' ')).join(', ')}.`, effects: [{ type: 'spell-list', spells: always.map((a) => a.spell) }] });
       else if (host) host.effects = effects;
       else features.unshift({ id: `${id}-spells`, name: 'Always-prepared spells', level: always[0].level, text: 'You always have these spells prepared, and they don’t count against the number you can prepare.', effects });
     }

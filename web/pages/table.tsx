@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CONDITIONS } from '../../shared/combat.ts';
 import type { Check, Health, Seen } from '../../shared/encounter.ts';
+import { ScreenPosts } from '../posts.tsx';
+import { Effects, SceneView, useStage, Weather } from '../stage.tsx';
 import { api, ApiError } from '../api.ts';
 import { clock, connect, useFresh, useSeconds, useTable, type SeenTable } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
@@ -13,14 +15,14 @@ import { MapButtons, sceneOf, useMap, useTiles, type MapAnswer } from './map.tsx
 const HEALTH: Record<Health, string> = { healthy: 'Healthy', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' };
 type View = NonNullable<SeenTable>;
 
-export function Order({ v, big, picked, onPick }: { v: View; big?: boolean; picked?: string[]; onPick?: (id: string) => void }) {
+export function Order({ v, big, plain, picked, onPick }: { v: View; big?: boolean; /** no initiative: nobody is fighting */ plain?: boolean; picked?: string[]; onPick?: (id: string) => void }) {
   const at = v.combatants.findIndex((c) => c.active);
   const list = v.activeFirst && at > 0 ? [...v.combatants.slice(at), ...v.combatants.slice(0, at)] : v.combatants;
   const seconds = useSeconds(v.timer ? v.turnAt : undefined, v.now);
   const row = (c: Seen) => <>{c.image && <img src={c.image} alt="" />}<span class="grow"><span class="nm"><b>{c.name}</b>{c.active && v.running && <span class="st here">{v.between ? 'Just went' : 'Now'}</span>}{c.reaction && <span class="flag_">Reaction used</span>}</span>{c.tags.length > 0 && <span class="tags_">{c.tags.map((t) => <span class="tag_" key={t.text} data-tip={CONDITION[t.text]}>{t.text}{t.left !== undefined && t.left > 1 && <small> {t.left} rounds</small>}</span>)}</span>}</span>
     <span class="seenhp">{c.hp !== undefined ? <b>{c.hp}{/^(−|0$)/.test(c.hp) ? '' : ' HP'}</b> : c.health && <b class={`h_${c.health}`}>{HEALTH[c.health]}</b>}{c.ac !== undefined && <small>AC {c.ac}</small>}</span></>;
-  return <div class={`order${big ? ' big' : ''}`}>{v.running && <div class="row between orderhead">{v.round !== undefined && <h2>Round {v.round}</h2>}{v.timer && <span class="soft"><Icon n="clock" />{clock(seconds)}</span>}</div>}{v.between && <Note>Something you can’t see is taking its turn.</Note>}
-    <ol>{list.map((c, i) => <li key={c.id} class={`seen${c.active && v.running ? ' now' : ''}${c.mine ? ' mine' : ''}${c.health === 'down' ? ' down' : ''}${v.activeFirst && at > 0 && i === v.combatants.length - at ? ' wrap' : ''}`} style={c.color ? { '--mark': c.color } as any : undefined}><span class="ini">{c.initiative ?? '–'}</span>{onPick ? <button class="body" aria-pressed={picked?.includes(c.id)} onClick={() => onPick(c.id)}>{row(c)}</button> : <div class="body">{row(c)}</div>}</li>)}</ol></div>;
+  return <div class={`order${big ? ' big' : ''}${plain ? ' plain_' : ''}`}>{v.running && <div class="row between orderhead">{v.round !== undefined && <h2>Round {v.round}</h2>}{v.timer && <span class="soft"><Icon n="clock" />{clock(seconds)}</span>}</div>}{v.between && <Note>Something you can’t see is taking its turn.</Note>}
+    <ol>{list.map((c, i) => <li key={c.id} class={`seen${c.active && v.running ? ' now' : ''}${c.mine ? ' mine' : ''}${c.health === 'down' ? ' down' : ''}${v.activeFirst && at > 0 && i === v.combatants.length - at ? ' wrap' : ''}`} style={c.color ? { '--mark': c.color } as any : undefined}>{!plain && <span class="ini">{c.initiative ?? '–'}</span>}{onPick ? <button class="body" aria-pressed={picked?.includes(c.id)} onClick={() => onPick(c.id)}>{row(c)}</button> : <div class="body">{row(c)}</div>}</li>)}</ol></div>;
 }
 
 export function useTell(after: () => void) {
@@ -29,7 +31,14 @@ export function useTell(after: () => void) {
 }
 export const Checks = ({ list, tell }: { list: Check[]; tell: (b: object) => unknown }) => <>{list.map((k) => <div class="note bad stack tight" role="alert" key={k.id}><p>You took damage. Make a <b>DC {k.dc} Constitution save</b> to keep <b>{k.spell}</b>.</p><div class="row"><button class="primary" onClick={() => tell({ do: 'check', check: k.id, roll: true })}><Icon n="d20" />Roll it for me</button><button onClick={() => tell({ do: 'check', check: k.id, kept: true })}>I made it</button><button onClick={() => tell({ do: 'check', check: k.id, kept: false })}>I failed</button></div></div>)}</>;
 
+/** The table, with whatever the DM is showing above it. */
 export function TablePage() {
+  const s = useStage();
+  const v = s.v?.phones ? s.v : undefined;
+  return <>{v && <><Weather mood={v.mood} /><Effects /></>}{v?.scene && <div class="panel onphone"><SceneView s={v.scene} pic={(id) => `/api/stage/scene/${id}`} /></div>}{v?.mode === 'party' && <section class="stack tight onphone"><h2>The party</h2><PartyBoard list={v.party ?? []} /></section>}<Fight quiet={!!v?.scene || v?.mode === 'party'} /></>;
+}
+const PartyBoard = ({ list, big }: { list: Seen[]; big?: boolean }) => <Order big={big} plain v={{ name: '', running: false, combatants: list, suggest: false, timer: false, activeFirst: false, checks: [], waiting: 0, now: 0, map: false, exploring: false, next: false }} />;
+function Fight({ quiet }: { /** something else is on: no need to say that nothing is */ quiet: boolean }) {
   const { me, say } = useApp();
   const t = useTable();
   const tell = useTell(t.again);
@@ -39,7 +48,9 @@ export function TablePage() {
   useTitle('Table');
   const v = t.v;
   if (v === undefined) return t.error ? <Note bad>{errorText(t.error)}</Note> : <p>Loading…</p>;
-  if (!v) return <div class="stack"><h1>Table</h1><div class="panel stack tight"><h2>No fight right now</h2><p>When the DM starts one, the turn order appears here by itself.{me.role === 'dm' && ' That happens when you start an encounter on the DM screen.'}</p></div></div>;
+  if (!v && quiet) return null;
+  if (!v) return <div class="stack"><h1>Table</h1><div class="panel stack tight"><h2>Nothing is open right now</h2><p>When the DM opens a map or starts a fight, it appears here by itself.{me.role === 'dm' && ' You do both on the DM screen.'}</p></div></div>;
+  if (v.exploring) return <div class="stack tablepage"><div class="pagehead" style={{ marginBottom: 0 }}><h1>Exploring</h1>{me.role === 'dm' && <a class="btn" href="#/dm">DM screen</a>}</div><Checks list={v.checks} tell={tell} /><div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>A map is open</h2><p>No fight is on, so there are no turns. Move around together, as far as the DM allows.</p><a class="btn primary" href="#/map"><Icon n="map" />Open the map</a></div>{v.combatants.length > 0 && <section class="stack tight"><h2>In view</h2><Order v={v} plain /></section>}{v.stats && <section class="panel stack tight"><h2>How long everyone took last fight</h2><StatsView s={v.stats} /></section>}</div>;
   const mine = v.combatants.filter((c) => c.mine);
   const turn = v.running && !v.between ? mine.find((c) => c.active) : undefined;
   const targets = v.combatants.filter((c) => on.includes(c.id));
@@ -69,6 +80,7 @@ export function AtTable({ id }: { id: string }) {
   const me = v?.combatants.find((c) => c.character === id);
   if (!v || !me?.mine) return null;
   const checks = v.checks.filter((k) => k.who === me.id);
+  if (v.exploring) return <><Checks list={checks} tell={tell} /><div class="panel row between attable"><b>The DM opened a map to explore</b><a class="btn primary" href="#/map"><Icon n="map" />Open the map</a></div></>;
   if (!v.running) return me.initiative === null ? <div class="panel row between attable"><b>The DM is setting up a fight</b><div class="row"><button class="primary" onClick={() => tell({ do: 'initiative', id: me.id, roll: true })}><Icon n="d20" />Roll initiative</button><a class="btn" href="#/table">Enter my roll</a></div></div> : null;
   const now = v.combatants.find((c) => c.active);
   const next = !me.active && v.next;
@@ -76,18 +88,30 @@ export function AtTable({ id }: { id: string }) {
   return <><Checks list={checks} tell={tell} /><div class={`panel row between attable${turn ? ' yourturn' : ''}`} role="status"><b>{v.round !== undefined && `Round ${v.round}: `}{turn ? 'it’s your turn' : v.between || !now ? 'someone you can’t see is acting' : `${now.name} is acting${next ? ', and you’re next' : ''}`}</b><div class="row">{v.map ? <a class="btn" href="#/map"><Icon n="map" />Map</a> : <a class="btn" href="#/table">Turn order</a>}{turn && <button class="primary" onClick={() => tell({ do: 'end-turn', id: me.id })}>End my turn</button>}</div></div></>;
 }
 /** Whether the DM is running turns for this character, so the sheet doesn't offer its own. */
-export const useInFight = (id: string) => { const t = useTable(); return !!t.v?.running && t.v.combatants.some((c) => c.character === id); };
+export function useFightFor(id: string) { const t = useTable(); const here = !!t.v?.combatants.some((c) => c.character === id); return { led: !!t.v?.running && here, /** a fight is on, without this character */ other: !!t.v?.running && !here }; }
 
 export function ScreenPage({ token }: { token: string }) {
   useEffect(() => connect(`/api/screen/${token}/live`, true), [token]);
   const t = useFresh<SeenTable>(() => api('GET', `screen/${token}`), (w) => w === 'table', token);
   const m = useMap(`screen/${token}`);
+  const st = useStage(`screen/${token}/stage`);
   useTitle('Table');
   if (t.error instanceof ApiError && t.error.status === 404) return <main class="gate"><Note bad>{t.error.message}</Note></main>;
-  if (!t.v) return <main class="gate"><h1>Loreforge</h1><p>{t.v === null ? 'Waiting for the next fight.' : t.error ? errorText(t.error) : 'Loading…'}</p></main>;
-  const now = t.v.running && !t.v.between ? t.v.combatants.find((c) => c.active) : undefined;
-  if (t.v.map && m.v?.map) return <main class="screen withmap"><ScreenMap r={m.v} token={token} /><div><Order v={t.v} /></div></main>;
-  return <main class="screen">{now?.image && <div class="portrait" key={now.id}><img src={now.image} alt="" /></div>}<div>{!t.v.running && <h1>{t.v.name}</h1>}<Order v={t.v} big />{t.v.stats && !t.v.running && <section class="panel stack tight"><StatsView s={t.v.stats} /></section>}</div></main>;
+  const g = st.v;
+  const mode = g?.mode ?? 'auto';
+  const extra = <><ScreenPosts token={token} />{g && <Weather mood={g.mood} />}<Effects /></>;
+  const wait = (text: string) => <main class="gate">{extra}<h1>Loreforge</h1><p>{text}</p></main>;
+  if (mode === 'blank') return <main class="blankscreen" aria-label="Nothing on the screen">{extra}</main>;
+  if (mode === 'scene' && g?.scene) return <main class="stagescreen">{extra}<SceneView big s={g.scene} pic={(id) => `/api/screen/${token}/scene/${id}`} /></main>;
+  if (mode === 'party') return <main class="screen">{extra}<div><h1>The party</h1><PartyBoard big list={g?.party ?? []} /></div></main>;
+  const v = t.v;
+  if (!v) return wait(v === null ? 'Waiting for the DM.' : t.error ? errorText(t.error) : 'Loading…');
+  const now = v.running && !v.between ? v.combatants.find((c) => c.active) : undefined;
+  const map = v.map && m.v?.map ? m.v : undefined;
+  if (mode === 'map' && !map) return wait('The map appears here when the DM opens one.');
+  // the map alone when that was asked for, and while exploring, when there is no turn order
+  if (map && mode !== 'order') return mode === 'map' || v.exploring ? <main class="screen maponly">{extra}<ScreenMap r={map} token={token} /></main> : <main class="screen withmap">{extra}<ScreenMap r={map} token={token} /><div><Order v={v} /></div></main>;
+  return <main class="screen">{extra}{now?.image && <div class="portrait" key={now.id}><img src={now.image} alt="" /></div>}<div>{!v.running && <h1>{v.name}</h1>}<Order v={v} big plain={v.exploring} />{v.stats && !v.running && <section class="panel stack tight"><StatsView s={v.stats} /></section>}</div></main>;
 }
 function ScreenMap({ r, token }: { r: MapAnswer; token: string }) {
   const v = r.map!;

@@ -1,6 +1,7 @@
 /** Recognises classes, subclasses, species, backgrounds, feats, spells and items in blocks of text. */
 import { toolsIn } from '../engine.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type Background, type Choice, type ClassDef, type Edition, type Feat, type Feature, type Item, type Option, type OptionSet, type Pack, type PackList, type Species, type Spell, type Spellcasting, type Subclass, type Subspecies } from '../types.ts';
+import { castingFrom, grantedByTable, spellFinder, spellTitle, type Finder } from '../spells.ts';
 import { slug, stepFormula, title as titleCase } from '../util.ts';
 import type { Block } from './blocks.ts';
 import { noTerms, weaponId, withInferred, type Terms } from './effects.ts';
@@ -126,7 +127,9 @@ function split(blocks: Block[], ctx: Context, name: string, complete: (b: Block[
   return [make(name || 'Unnamed', own, ctx)];
 }
 
-const inferOpts = (ctx: Context) => ({ spellId: (n: string) => (ctx.library.spells.has(slug(n)) ? slug(n) : undefined) });
+const finders = new WeakMap<object, Finder>();
+const finderOf = (ctx: Context): Finder => { const s = ctx.library.spells; if (!finders.has(s)) finders.set(s, spellFinder(s)); return finders.get(s)!; };
+const inferOpts = (ctx: Context) => ({ spellId: finderOf(ctx) });
 function feature(id: string, name: string, level: number, text: string, ctx: Context, notes: string[], always = false): Feature {
   const r = withInferred<Feature>({ id, name, level, text }, { ...inferOpts(ctx), always });
   notes.push(...r.notes.map((n) => `${name}: ${n}`));
@@ -284,7 +287,12 @@ function subclassDraft(blocks: Block[], ctx: Context, name: string): Draft {
   const id = slug(after);
   const { intro, parts } = sections(blocks);
   const features: { id: string; name: string; level: number; body: Block[] }[] = [];
-  let intros = bodyText(intro.filter((b) => !(b.t !== 'table' && /^source/i.test(strip(b.text)))));
+  // "Life Domain Spells" and spellcasting tables often stand above the first heading
+  const start = cls?.def?.subclassLevel ?? 1;
+  const spellTables = intro.filter((b) => b.t === 'table' && b.rows.slice(0, 2).some((r) => /level/i.test(r[0]) && r.slice(1).some((c) => /spells?\b/i.test(c))));
+  const casts = (b: Block) => b.t === 'table' && b.rows.slice(0, 2).some((r) => r.some((c) => /spells known/i.test(c)));
+  for (const t of spellTables) if (t.t === 'table' && !casts(t)) { const called = t.rows[0].length === 1 ? strip(t.rows[0][0]) : 'Bonus Spells'; features.push({ id: slug(called), name: called, level: start, body: [t] }); }
+  let intros = bodyText(intro.filter((b) => !spellTables.includes(b) && !(b.t !== 'table' && /^source/i.test(strip(b.text)))));
   let last: (typeof features)[number] | null = null;
   let lastLevel: number | undefined;
   let depth = 0;
@@ -293,9 +301,10 @@ function subclassDraft(blocks: Block[], ctx: Context, name: string): Draft {
     const lv = featureLevel(p.name, t);
     if (slug(lv.name) === id && !lv.level) { intros = t || intros; continue; }
     if (last && lv.level === undefined && p.level > depth) { last.body.push({ t: 'h', level: p.level, text: p.name }, ...p.body); continue; }
-    const level = lv.level ?? lastLevel;
+    // a list of spells has no level of its own: it comes with the subclass
+    const level = lv.level ?? lastLevel ?? (/spells?\b/i.test(p.name) && p.body.some((b) => b.t === 'table') || /added to (?:the|your)[^.]*spell list/i.test(t) ? start : undefined);
     if (level === undefined) { if (t) intros += `\n\n${t}`; continue; }
-    if (lv.level === undefined) notes.push(`${lv.name}: no level found, so level ${level} was assumed.`);
+    if (lv.level === undefined && !(lastLevel === undefined && level === start)) notes.push(`${lv.name}: no level found, so level ${level} was assumed.`);
     lastLevel = level;
     last = { id: slug(lv.name), name: lv.name, level, body: [...p.body] };
     depth = p.level;
@@ -305,23 +314,22 @@ function subclassDraft(blocks: Block[], ctx: Context, name: string): Draft {
   const done = features.map((raw) => {
     const out = interpret(raw, raw.body, r);
     const f = { ...raw, text: bodyText(raw.body) };
-    if (/spells$|spell list/i.test(f.name) || /always (have|has).*prepared|spells table/i.test(f.text)) {
-      const effects = [...(out.effects ?? [])];
-      const missing: string[] = [];
-      for (const m of f.text.matchAll(/^(\d+)(?:st|nd|rd|th)?\s*\|\s*(.+)$/gm)) for (const s of m[2].split(/[,|]/)) {
-        const sid = slug(s);
-        if (!sid) continue;
-        if (!ctx.library.spells.has(sid)) missing.push(s.trim());
-        effects.push({ type: 'spell', spell: sid, when: `classLevel >= ${m[1]}` });
-      }
-      if (effects.length) out.effects = effects;
-      if (missing.length) notes.push(`${f.name}: not in your spell library yet: ${missing.join(', ')}.`);
+    if (/spells$|spell list/i.test(f.name) || /always (have|has).*prepared|spells table/i.test(f.text) || out.effects?.some((e) => e.type === 'spell-list')) {
+      const has = new Set((out.effects ?? []).flatMap((e) => (e.type === 'spell' ? [e.spell] : [])));
+      const given = grantedByTable(f.name, f.text, finderOf(ctx)).filter((e) => !has.has(e.spell));
+      if (given.length) out.effects = [...(out.effects ?? []), ...given];
+      const named = [out, ...(out.choices ?? []).flatMap((c) => c.options ?? [])].flatMap((x) => x.effects ?? []).flatMap((e) => (e.type === 'spell' ? [e.spell] : e.type === 'spell-list' ? e.spells ?? [] : []));
+      const missing = [...new Set(named)].filter((s) => !ctx.library.spells.has(s));
+      if (missing.length) notes.push(`${f.name}: not in your spell library yet: ${missing.map(spellTitle).join(', ')}. Import them, and they can be picked straight away.`);
     }
     return out;
   });
   notes.push(...r.notes);
   if (!done.length) notes.push('No features with levels were found.');
-  const entry: Subclass = { id, name: after, classId: cls?.id ?? '', text: strip(intros).slice(0, 1200), features: done, ...source(blocks, ctx) };
+  // spellcasting of its own, as the Eldritch Knight and the Profane Soul have
+  const spellcasting = cls?.def?.spellcasting ? undefined : castingFrom([...spellTables.map((b) => bodyText([b])), ...features.map((f) => bodyText(f.body))].join('\n\n'));
+  if (spellcasting) for (const f of done) { const rest = f.choices?.filter((c) => c.kind !== 'spell'); if (f.choices && rest!.length < f.choices.length) f.choices = rest!.length ? rest : undefined; }
+  const entry: Subclass = { id, name: after, classId: cls?.id ?? '', text: strip(intros).slice(0, 1200), ...(spellcasting ? { spellcasting } : {}), features: done, ...source(blocks, ctx) };
   return { kind: 'subclass', entry, notes, sure: !!cls && done.length > 1 };
 }
 

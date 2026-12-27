@@ -10,9 +10,11 @@ import { useFresh } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, Note, rollD20, Segmented, useApp, useTitle } from '../ui.tsx';
 import { Invite } from './dmmap.tsx';
+import { ToolsPanel } from './dmtools.tsx';
+import { ScreenControl } from './screenctl.tsx';
 import { FightPage, HpBar, More } from './fight.tsx';
 
-interface Row { id: string; name: string; folder?: string; edition: Edition; updated: string; running: boolean; round: number; shown: boolean; hard: string; who: string[] }
+interface Row { id: string; name: string; folder?: string; edition: Edition; updated: string; running: boolean; round: number; shown: boolean; place?: boolean; map?: string; open?: boolean; hard: string; who: string[] }
 
 export function DmPage({ path }: { path: string[] }) {
   const { me } = useApp();
@@ -20,13 +22,14 @@ export function DmPage({ path }: { path: string[] }) {
   useTitle('DM screen');
   if (me.role !== 'dm') return <div class="stack"><h1>DM screen</h1><Note>Only a DM can run encounters. To follow the fight, open the <a href="#/table">table</a>.</Note></div>;
   if (tab === 'fight' && id) return <FightPage key={id} id={id} view={view} />;
-  const now = tab === 'party' || tab === 'settings' ? tab : 'encounters';
+  const now = tab === 'party' || tab === 'settings' || tab === 'tools' || tab === 'maps' || tab === 'screen' ? tab : 'encounters';
   return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM screen</h1><a class="btn" href="#/table"><Icon n="eye" />What players see</a></div>
-    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['party', 'Party', '/party'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
-    {now === 'party' ? <Party /> : now === 'settings' ? <Settings_ /> : <Encounters />}</div>;
+    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['maps', 'Maps', '/maps'], ['party', 'Party', '/party'], ['screen', 'Table screen', '/screen'], ['tools', 'Table tools', '/tools'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
+    {now === 'party' ? <Party /> : now === 'tools' ? <ToolsPanel /> : now === 'screen' ? <ScreenControl /> : now === 'settings' ? <Settings_ /> : <Encounters key={now} maps={now === 'maps'} />}</div>;
 }
 
-function Encounters() {
+/** Prepared fights, or places to explore. A fight with a map of its own is listed under both. */
+function Encounters({ maps }: { maps: boolean }) {
   const { say } = useApp();
   const f = useFresh<Row[]>(() => api('GET', 'fights'), (w) => w === 'fight');
   const [making, setMaking] = useState(false);
@@ -36,26 +39,31 @@ function Encounters() {
   const run = async (g: () => Promise<unknown>, done = '') => { try { await g(); f.again(); if (done) say(done); } catch (e) { say(errorText(e), true); } };
   const save = async (r: Row) => { const { e } = await api('GET', `fights/${r.id}`); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(e, null, 2)], { type: 'application/json' })); a.download = `${r.name.replace(/[^\w -]/g, '') || 'encounter'}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   if (!f.v) return f.error ? <Note bad>{errorText(f.error)}</Note> : <p>Loading…</p>;
-  const rows = f.v.filter((r) => `${r.name} ${r.folder ?? ''} ${r.who.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(b.running) - Number(a.running) || b.updated.localeCompare(a.updated));
-  const running = rows.filter((r) => r.running);
-  const rest = rows.filter((r) => !r.running);
+  const all = f.v.filter((r) => (maps ? r.place || r.map : !r.place));
+  const show = (r: Row) => run(() => api('POST', 'table/show', r.open ? { id: null } : { id: r.id, open: true }), r.open ? 'Players no longer see this map.' : `Players can explore ${r.name} now.`);
+  const rows = all.filter((r) => `${r.name} ${r.folder ?? ''} ${r.who.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(b.running) - Number(a.running) || b.updated.localeCompare(a.updated));
+  const live = (r: Row) => r.running || (maps && !!r.open);
+  const running = rows.filter(live);
+  const rest = rows.filter((r) => !live(r));
   const folders = [...new Set(rest.map((r) => r.folder ?? ''))].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b));
-  const line = (r: Row) => <div class="line enc" key={r.id}><a class="grow" href={`#/dm/fight/${r.id}`}><b>{r.name}</b><small class="block">{r.who.join(', ') || 'Nobody added yet'}</small></a><span class="row" style={{ gap: '.3rem .6rem' }}>{r.running && <span class="st here">Round {r.round}</span>}{r.shown && <span class="flag_"><Icon n="eye" />Shown</span>}{r.hard && <small>{r.hard}</small>}<Edition_ e={r.edition} /></span>
+  const line = (r: Row) => <div class="line enc" key={r.id}><a class="grow" href={`#/dm/fight/${r.id}${maps ? '/map' : ''}`}><b>{r.name}</b><small class="block">{[maps && (r.map ? `${r.map} squares` : 'Not drawn yet'), maps && !r.place && 'part of an encounter', r.who.join(', ') || (maps ? '' : 'Nobody added yet')].filter(Boolean).join(' · ')}</small></a><span class="row" style={{ gap: '.3rem .6rem' }}>{r.running && <span class="st here">Round {r.round}</span>}{(maps ? r.open : r.shown) && <span class="flag_"><Icon n="eye" />{r.open && !r.running ? 'Players are here' : 'Shown'}</span>}{!maps && r.hard && <small>{r.hard}</small>}<Edition_ e={r.edition} /></span>
+    {maps && r.map && !r.running && <button class={r.open ? '' : 'primary'} onClick={() => void show(r)}>{r.open ? 'Stop showing' : 'Show to players'}</button>}
     <More label="More" items={[['Duplicate', () => void run(() => api('POST', 'fights', { copy: r.id }), 'Copied, with everyone back at full strength.')], ['Export', () => void run(() => save(r))], ['Delete', () => setGone(r)]]} /></div>;
-  return <><div class="row between"><div class="row"><button class="primary" onClick={() => setMaking(true)}><Icon n="plus" />New encounter</button><button onClick={() => file.current?.click()}>Import an encounter file</button></div>{f.v.length > 8 && <input type="search" style={{ width: '16rem' }} placeholder="Search encounters" aria-label="Search encounters" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}</div>
+  return <><div class="row between"><div class="row"><button class="primary" onClick={() => setMaking(true)}><Icon n="plus" />{maps ? 'New map' : 'New encounter'}</button><button onClick={() => file.current?.click()}>Import {maps ? 'a map' : 'an encounter'} file</button></div>{all.length > 8 && <input type="search" style={{ width: '16rem' }} placeholder={maps ? 'Search maps' : 'Search encounters'} aria-label={maps ? 'Search maps' : 'Search encounters'} value={q} onInput={(e) => setQ(e.currentTarget.value)} />}</div>
     <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => { const x = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (x) await run(async () => { let encounter: any; try { encounter = JSON.parse(await x.text()); } catch { throw new Error('That file isn’t JSON.'); } if (encounter?.format !== 'loreforge.encounter') throw new Error('That isn’t a Loreforge encounter. Monsters are imported in the DM workshop.'); await api('POST', 'fights', { encounter }); }, 'Encounter imported.'); }} />
-    {!f.v.length && <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>No encounters yet</h2><p>Prepare a fight with monsters from the library and your party, then run it from here: initiative, hit points, conditions and turns. Damage to a character changes their own sheet.</p><button class="primary" onClick={() => setMaking(true)}>Make the first one</button></div>}
-    {running.length > 0 && <section class="panel"><h2>Under way</h2>{running.map(line)}</section>}
-    {folders.map((d) => <section class="panel" key={d}><h2>{d || (folders.length > 1 || running.length ? 'Prepared' : 'Encounters')}</h2>{rest.filter((r) => (r.folder ?? '') === d).map(line)}</section>)}
-    {f.v.length > 0 && !rows.length && <Note>Nothing matches “{q}”.</Note>}
-    {making && <NewFight folders={[...new Set(f.v.flatMap((r) => r.folder ?? []))]} onClose={() => setMaking(false)} />}
-    {gone && <Confirm title={`Delete ${gone.name}?`} yes="Delete" onClose={() => setGone(null)} onYes={() => void run(() => api('DELETE', `fights/${gone.id}`), 'Deleted. The file is in the trash folder on the server.')}><p>{gone.running ? 'The fight ends, and the encounter' : 'It'} moves to the server’s trash folder. Characters aren’t affected.</p></Confirm>}</>;
+    {maps && !all.length && <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>No maps yet</h2><p>Draw a place or use a picture of one, then show it to players. They walk around on it freely until you start combat, and again once it’s over.</p><button class="primary" onClick={() => setMaking(true)}>Make the first one</button></div>}
+    {!maps && !all.length && <div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>No encounters yet</h2><p>Prepare a fight with monsters from the library and your party, then run it from here: initiative, hit points, conditions and turns. Damage to a character changes their own sheet.</p><button class="primary" onClick={() => setMaking(true)}>Make the first one</button></div>}
+    {running.length > 0 && <section class="panel"><h2>{maps ? 'Players are here' : 'Under way'}</h2>{running.map(line)}</section>}
+    {folders.map((d) => <section class="panel" key={d}><h2>{d || (folders.length > 1 || running.length ? (maps ? 'Your maps' : 'Prepared') : maps ? 'Your maps' : 'Encounters')}</h2>{rest.filter((r) => (r.folder ?? '') === d).map(line)}</section>)}
+    {all.length > 0 && !rows.length && <Note>Nothing matches “{q}”.</Note>}
+    {making && <NewFight place={maps} folders={[...new Set(f.v.flatMap((r) => r.folder ?? []))]} onClose={() => setMaking(false)} />}
+    {gone && <Confirm title={`Delete ${gone.name}?`} yes="Delete" onClose={() => setGone(null)} onYes={() => void run(() => api('DELETE', `fights/${gone.id}`), 'Deleted. The file is in the trash folder on the server.')}><p>{gone.running ? 'The fight ends, and it' : gone.place ? 'The map' : gone.map ? 'The encounter and its map' : 'It'} {gone.map && !gone.place && !gone.running ? 'move' : 'moves'} to the server’s trash folder. Characters aren’t affected.</p></Confirm>}</>;
 }
-function NewFight({ folders, onClose }: { folders: string[]; onClose: () => void }) {
+function NewFight({ place, folders, onClose }: { place: boolean; folders: string[]; onClose: () => void }) {
   const [name, setName] = useState(''); const [folder, setFolder] = useState(''); const [error, setError] = useState('');
   const [edition, setEdition] = useState<Edition>(localStorage.getItem('edition') === '2024' ? '2024' : '2014');
-  return <Dialog title="New encounter" onClose={onClose}><form class="stack tight" onSubmit={async (e) => { e.preventDefault(); try { localStorage.setItem('edition', edition); const r = await api('POST', 'fights', { name, folder, edition }); go(`#/dm/fight/${r.id}`); } catch (x) { setError(errorText(x)); } }}>
-    <Field label="Name"><input autoFocus maxLength={120} placeholder="Ambush at the ford" value={name} onInput={(e) => setName(e.currentTarget.value)} /></Field>
+  return <Dialog title={place ? 'New map' : 'New encounter'} onClose={onClose}><form class="stack tight" onSubmit={async (e) => { e.preventDefault(); try { localStorage.setItem('edition', edition); const r = await api('POST', 'fights', { name, folder, edition, ...(place ? { place } : {}) }); go(`#/dm/fight/${r.id}${place ? '/map' : ''}`); } catch (x) { setError(errorText(x)); } }}>
+    <Field label="Name"><input autoFocus maxLength={120} placeholder={place ? 'The old lighthouse' : 'Ambush at the ford'} value={name} onInput={(e) => setName(e.currentTarget.value)} /></Field>
     <div><b>Rules</b><Segmented label="Rules" value={edition} onSet={setEdition} options={[{ id: '2014', name: '2014 rules' }, { id: '2024', name: '2024 rules' }]} /><small>Decides which monsters and characters can join. It can’t be changed later.</small></div>
     <Field label="Folder (optional)"><input maxLength={120} list="folders" value={folder} onInput={(e) => setFolder(e.currentTarget.value)} /></Field><datalist id="folders">{folders.map((x) => <option key={x} value={x} />)}</datalist>
     {error && <Note bad>{error}</Note>}<div class="row end"><button class="primary">Create</button></div></form></Dialog>;
@@ -104,20 +112,17 @@ function Party() {
 const HP_WAYS = [['words', 'In words: healthy, hurt, bloodied, down'], ['taken', 'Damage taken so far'], ['exact', 'Exact hit points'], ['none', 'Nothing']] as const;
 function Settings_() {
   const { say } = useApp();
-  const [v, set] = useState<{ settings: TableSettings; token: string } | null>(null);
+  const [v, set] = useState<{ settings: TableSettings } | null>(null);
   const [invite, setInvite] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { api('GET', 'table/settings').then(set, (e) => setError(errorText(e))); }, []);
   if (!v) return error ? <Note bad>{error}</Note> : <p>Loading…</p>;
   const s = v.settings;
   const put = async (p: Partial<TableSettings>) => { set({ ...v, settings: { ...s, ...p } }); try { await api('PUT', 'table/settings', p); } catch (e) { set(v); say(errorText(e), true); } };
-  const link = async (b: object) => { try { const r = await api('POST', 'table/link', b); set({ ...v, token: r.token }); } catch (e) { say(errorText(e), true); } };
-  const url = v.token ? `${location.origin}/#/screen/${v.token}` : '';
   const tick = (k: keyof TableSettings, label: string, hint?: string) => <label class="check set_" key={k}><input type="checkbox" checked={!!s[k]} onChange={() => void put({ [k]: !s[k] })} /><span>{label}{hint && <small class="block">{hint}</small>}</span></label>;
   const sel = <K extends keyof TableSettings>(k: K, label: string, options: readonly (readonly [string, string])[]) => <Field label={label}><select value={String(s[k])} onChange={(e) => void put({ [k]: e.currentTarget.value } as Partial<TableSettings>)}>{options.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Field>;
   return <div class="setgrid"><section class="panel stack tight"><h2>Invite players</h2><p>Players scan a QR code to join with their character and see the turn order and map.</p><div><button class="primary" onClick={() => setInvite(true)}><Icon n="qr" />Show the QR code</button></div>{invite && <Invite onClose={() => setInvite(false)} />}</section>
-    <section class="panel stack tight"><h2>A screen for the whole table</h2><p>Open this link on a TV or tablet that everyone can see. It shows only what players may know, and needs no profile. Anyone on your network who has the link can open it.</p>
-    {url ? <><input readOnly class="mono" value={url} aria-label="Link to the table screen" onFocus={(e) => e.currentTarget.select()} /><div class="row"><a class="btn primary" href={url} target="_blank" rel="noreferrer">Open it here</a><button onClick={() => void link({ renew: true })}>Make a new link</button><button onClick={() => void link({ off: true })}>Turn off</button></div></> : <div><button class="primary" onClick={() => void link({})}>Make a link</button></div>}</section>
+    <section class="panel stack tight"><h2>A screen for the whole table</h2><p>A TV or tablet everyone can see. Its link, and what it shows, are under <a href="#/dm/screen">Table screen</a>.</p></section>
     <section class="panel stack tight"><h2>What players see</h2>{sel('monsterHp', 'Health of monsters', HP_WAYS)}{sel('playerHp', 'Health of each other’s characters', HP_WAYS)}{tick('early', 'Monsters before the fight starts')}{tick('round', 'The round')}{tick('timer', 'How long this turn has taken')}{tick('reactions', 'Whose reaction is used')}{tick('colors', 'Colors')}{tick('pictures', 'Pictures')}{tick('activeFirst', 'Start the list with whoever’s turn it is')}</section>
     <section class="panel stack tight"><h2>Players may</h2>{tick('suggest', 'Suggest damage, healing and conditions', 'You accept, halve or reject each one.')}<p class="soft">They can always set their own initiative and end their own turn.</p></section>
     <section class="panel stack tight"><h2>Rules for a fight</h2>{sel('hpFrom', 'Hit points of new monsters', [['average', 'The average in the stat block'], ['rolled', 'Rolled from their hit dice']])}{sel('group', 'Monsters share initiative', [['none', 'No, each has their own'], ['name', 'With others of the same kind'], ['sides', 'All enemies together, all allies together']])}{tick('reroll', 'Monsters roll initiative again each round')}{tick('concentration', 'Ask for a concentration save after damage')}{tick('skipDown', 'Skip monsters that are down')}{tick('negative', 'Let monsters go below 0 hit points')}{sel('stats', 'After a fight, show how long turns took', [['none', 'To nobody'], ['dm', 'To me'], ['all', 'To everyone']])}</section></div>;

@@ -1,5 +1,6 @@
 /** The importer's front door: text in, drafts for review out. Never saves anything. */
 import { mergePacks } from '../engine.ts';
+import { missingSpells, spellFinder, spellPage } from '../spells.ts';
 import { slug, title as titleCase } from '../util.ts';
 import { PACK_LISTS, type Content, type Edition, type Pack } from '../types.ts';
 import { detectFormat, fromHtml, fromMarkdown, fromText, parseCsv, type Block, type Format } from './blocks.ts';
@@ -66,11 +67,18 @@ export function fromAddress(url: string | undefined, library: Library): { title?
 /** Reads any supported input. Drafts the library already has are marked, so a bulk import doesn't replace them unasked. */
 export function importText(text: string, content: Content, o: ImportOptions): ImportResult {
   const r = readText(text, content, o);
+  // spells these entries name that nobody has yet: their pages are offered next
+  const own = new Set(r.drafts.filter((d) => d.kind === 'spell').map((d) => d.entry.id));
+  const lacking = missingSpells({ ...content, classes: {}, subclasses: {}, species: {}, subspecies: {}, backgrounds: {}, feats: {}, optionSets: {}, ...Object.fromEntries((['classes', 'subclasses', 'species', 'subspecies', 'backgrounds', 'feats', 'optionSets'] as const).map((l) => [l, Object.fromEntries(r.drafts.filter((d) => KIND_LIST[d.kind] === l).map((d) => [d.entry.id, d.entry]))])) }).filter((s) => !own.has(s.id));
+  if (lacking.length) r.links = [...(r.links ?? []), ...lacking.map((s): PageLink => ({ url: spellPage(s.id, o.edition), label: s.name, kind: 'spell' }))];
   const names = new Map<string, Map<string, string>>();
+  const find = spellFinder(content.spells);
   for (const d of r.drafts) {
     const list = KIND_LIST[d.kind];
     // take the place of the version that's here, instead of standing next to it
     if (d.kind === 'subclass') { const e = d.entry as { id: string; name?: string; classId?: string }; const was = e.name ? knownSubclass(content, e.classId, e.name) : undefined; if (was && was.id !== e.id && was.classId === e.classId) { e.id = was.id; e.name = was.name; } }
+    // "Bigby's Hand" is the Arcane Hand of the free rules: one spell, not two
+    if (d.kind === 'spell') { const was = find(d.entry.name ?? ''); if (was) d.entry.id = was; }
     if (!names.has(list)) names.set(list, new Map(Object.values(content[list as 'classes']).flatMap((e) => [[e.id, e.source ?? 'library'], [slug(e.name), e.source ?? 'library']])));
     const have = names.get(list)!.get(d.entry.id) ?? names.get(list)!.get(slug(d.entry.name ?? ''));
     if (have) d.have = have;
@@ -121,6 +129,8 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
   const own = title.replace(/^.*:\s*/, '');
   ctx.title = o.title || (where.title && slug(own) !== slug(where.title.replace(/^.*:\s*/, '')) ? where.title : where.title?.includes(': ') ? `${where.title.split(': ')[0]}: ${own}` : title);
   ctx.hint ??= where.hint;
+  const list = format === 'html' && o.url ? spellLinks(text, o.url, content) : null;
+  if (list) return { format, drafts: [], notes: [...notes, list.length ? `This page lists spells. ${list.length} of them ${list.length === 1 ? 'isn’t' : 'aren’t'} in your library yet: tick the ones you want below.` : 'This page lists spells, and your library has all of them.'], title: `${where.title ?? 'Wiki'} spells`.replace(/spells spells/i, 'spells'), guess, links: list };
   const drafts = recognise(blocks, ctx);
   // the same id twice in one import: keep the fuller one
   const best = new Map<string, Draft>();
@@ -129,6 +139,15 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
   return { format, drafts: [...best.values()], notes: best.size ? notes : [...notes, 'Nothing recognisable was found. Try choosing what it is, or paste just the part you need.'], title: (best.size === 1 && best.values().next().value!.entry.name) || ctx.title || (best.values().next().value?.entry.name ?? 'Import'), plain: plainText(blocks), guess, links: format === 'html' && o.url ? linksOf(text, o.url, content, new Set([...JSON.stringify([...best.values()]).matchAll(/\"from\":\"([\w-]+)\"/g)].map((m) => m[1]))) : undefined };
 }
 
+/** A wiki's list of spells ("/spells:warlock"): the ones the library doesn't have. */
+function spellLinks(html: string, from: string, content: Content): PageLink[] | null {
+  const here = new URL(from);
+  if (!/(^|\.)wikidot\.com$/.test(here.hostname) || !/^\/spells(:[\w-]+)?\/?$/.test(here.pathname)) return null;
+  const find = spellFinder(content.spells);
+  const out = new Map<string, PageLink>();
+  for (const m of html.matchAll(/<a\s[^>]*href="([^"#]*\/spell:([\w-]+))"[^>]*>([^<]{2,80})</gi)) if (!find(m[2]) && !find(m[3]) && !/\bUA\b|\(HB\)/.test(m[3])) out.set(m[2], { url: `${here.protocol}//${here.hostname}/spell:${m[2]}`, label: m[3].trim(), kind: 'spell' });
+  return out.size || /\/spell:/.test(html) ? [...out.values()] : null;
+}
 /** Links from a class page to its own sub-pages: "/blood-hunter:lycan". */
 function linksOf(html: string, from: string, content: Content, wanted: Set<string>): PageLink[] {
   const here = new URL(from);

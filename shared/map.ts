@@ -48,11 +48,19 @@ export interface BattleMap extends Grid {
   memory: boolean;
   /** the turn order lists only who a player can see */
   order: boolean;
-  /** hidden from the players altogether */
+  /** hidden from the players altogether, during a fight */
   off?: boolean;
+  /** outside a fight: players see it and may explore */
+  open?: boolean;
+  /** whether they may move while exploring; freely unless set */
+  roam?: 'free' | 'locked';
   /** how it stood when the fight began */
   home?: { tokens: Record<string, Token>; walls: Record<string, WallKind> };
 }
+/** Whether players can see the map now: in a fight unless hidden, otherwise only once the DM has opened it. */
+export const mapShown = <E extends Pick<Encounter, 'running' | 'map'>>(e: E): e is E & { map: BattleMap } => !!e.map && (e.running ? !e.map.off : !!e.map.open);
+/** Who may move now. Turns only count in a fight. */
+export const movesNow = (e: Pick<Encounter, 'running'>, m: BattleMap): Moves => (e.running ? m.moves : m.roam ?? 'free');
 export const TEAMS = [{ id: 'party', name: 'Party' }, { id: 'two', name: 'Group 2' }, { id: 'three', name: 'Group 3' }, { id: 'four', name: 'Group 4' }];
 export const teamName = (t: string) => TEAMS.find((x) => x.id === t)?.name ?? 'On their own';
 
@@ -380,8 +388,8 @@ export const bodies = (s: Scene, people: People): Body[] => s.combatants.flatMap
 // ---------------------------------------------------------------- changing the map
 
 export type MapOp =
-  | { m: 'new'; cols: number; rows: number } | { m: 'size'; cols: number; rows: number } | { m: 'drop' }
-  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share'>> & { image?: Picture | null } }
+  | { m: 'new'; cols: number; rows: number } | { m: 'size'; cols: number; rows: number } | { m: 'drop' } | { /** the place from another map, without anyone on it */ m: 'load'; map: BattleMap }
+  | { m: 'set'; put: Partial<Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share' | 'open' | 'roam'>> & { image?: Picture | null } }
   | { m: 'walls'; set: Record<string, WallKind | ''> } | { m: 'ground'; at: number[]; to: Ground } | { m: 'lamps'; lamps: Lamp[] }
   | { m: 'place'; at: Record<string, [number, number]> } | { m: 'lift'; ids: string[] } | { m: 'token'; ids: string[]; put: { size?: number | null; lamp?: [number, number] | null } }
   | { m: 'feet'; ids: string[]; extra?: number }
@@ -396,8 +404,12 @@ export class NoMove extends Error {}
 const fresh = (t: Token): Token => { const { moved, dash, extra, diag, path, ...rest } = t; return rest; };
 /** Someone's turn begins: all their feet are back. */
 export const rested = (m: BattleMap, id: string): BattleMap => (m.tokens[id] ? { ...m, tokens: { ...m.tokens, [id]: fresh(m.tokens[id]) } } : m);
-export const begun = (m: BattleMap): BattleMap => { const tokens = Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, fresh(t)])); return { ...m, tokens, seen: {}, home: { tokens, walls: m.walls } }; };
-export const again = (m: BattleMap): BattleMap => { const { home, ...rest } = m; return { ...rest, seen: {}, tokens: home?.tokens ?? Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, fresh(t)])), walls: home?.walls ?? m.walls }; };
+const calmed = (m: BattleMap) => Object.fromEntries(Object.entries(m.tokens).map(([k, t]) => [k, fresh(t)]));
+/** A fight always begins by turns. What was explored before it stays known. */
+export const begun = (m: BattleMap): BattleMap => { const tokens = calmed(m); return { ...m, moves: 'turns', tokens, seen: m.open ? m.seen : {}, home: { tokens, walls: m.walls } }; };
+/** After a fight, whoever could see the map can go on exploring it. */
+export const over = (m: BattleMap): BattleMap => ({ ...m, tokens: calmed(m), open: !m.off || undefined, off: undefined });
+export const again = (m: BattleMap): BattleMap => { const { home, open, ...rest } = m; return { ...rest, seen: {}, tokens: home?.tokens ?? calmed(m), walls: home?.walls ?? m.walls }; };
 /** Nobody who has left keeps a place on it. */
 export function tidy(m: BattleMap, combatants: Combatant[]): BattleMap {
   const here = new Set(combatants.map((c) => c.id));
@@ -432,9 +444,11 @@ function dab(s: string, squares: number[], to: string) { const l = [...s]; for (
 /** Applies one change. Throws NoMove when the rules say no. */
 export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
   if (op.m === 'new') return { map: newMap(op.cols, op.rows) };
+  if (op.m === 'load') { const { home, open, off, seen, tokens, teams, brush, ...rest } = op.map; return { map: { ...rest, moves: 'turns', tokens: {}, teams: {}, seen: {}, brush: Object.fromEntries(Object.entries(brush).filter(([k]) => !k.startsWith('c:'))) } }; }
   if (!e.map) throw new NoMove('This encounter has no map yet.');
   const m = e.map;
   const n = m.cols * m.rows;
+  const free = movesNow(e, m) !== 'turns';
   const s: Scene = { combatants: e.combatants, map: m };
   const put = (id: string, f: (t: Token) => Token) => ({ ...m, tokens: { ...m.tokens, [id]: f(m.tokens[id]) } });
   const walker = (id: string) => {
@@ -465,7 +479,7 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
       // the picture is cut to the old squares, so it has to be laid again
       return { map: { ...m, ...grid, ...(op.cols === m.cols && op.rows === m.rows ? {} : { image: undefined }), ground: move(m.ground, '.'), walls: keep(m.walls), lamps: m.lamps.filter((l) => inside(grid, l.x, l.y)), tokens: fit(m.tokens), brush: Object.fromEntries(Object.entries(m.brush).map(([k, v]) => [k, move(v, '.')])), seen: Object.fromEntries(Object.entries(m.seen).map(([k, v]) => [k, repack(v)])), ...(m.home ? { home: { tokens: fit(m.home.tokens), walls: keep(m.home.walls) } } : {}) } };
     }
-    case 'set': { const { image, ...rest } = op.put; return { map: { ...m, ...rest, ...(image !== undefined ? { image: image ?? undefined } : {}), off: ('off' in rest ? rest.off : m.off) || undefined } }; }
+    case 'set': { const { image, ...rest } = op.put; return { map: { ...m, ...rest, ...(image !== undefined ? { image: image ?? undefined } : {}), off: ('off' in rest ? rest.off : m.off) || undefined, open: ('open' in rest ? rest.open : m.open) || undefined } }; }
     case 'walls': { const walls = { ...m.walls }; for (const [k, v] of Object.entries(op.set)) { if (!onEdge(m, k)) continue; if (v) walls[k] = v; else delete walls[k]; } return { map: { ...m, walls } }; }
     case 'ground': return { map: { ...m, ground: dab(m.ground, some(n, op.at), op.to) } };
     case 'lamps': return { map: { ...m, lamps: op.lamps.filter((l) => inside(m, l.x, l.y)) } };
@@ -511,8 +525,10 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
         const met = (b: Body) => { const x = e.combatants.find((z) => z.id === b.id)!; return see.sees([op.id], x); };
         throw new NoMove(r.why === 'An enemy is in the way.' && stepTo(m, { id: op.id, x: t.x, y: t.y, size, foe: c.side === 'foe' }, op.dx, op.dy, bodies(s, people).filter(met), { edition: e.edition, diagonals: m.diagonals }).ok ? 'Something you can’t see is in the way.' : r.why!);
       }
-      if (m.moves !== 'free' && r.cost > feetLeft(t, speed)) throw new NoMove(speed ? `That takes ${r.cost} feet and you have ${feetLeft(t, speed)} left.` : `${p?.name ?? 'You'} can’t move right now.`);
-      const next = put(op.id, () => ({ ...t, x: t.x + op.dx, y: t.y + op.dy, moved: (t.moved ?? 0) + r.cost, diag: (t.diag ?? 0) + (op.dx && op.dy ? 1 : 0), path: [...(t.path ?? []), { x: t.x, y: t.y, moved: t.moved ?? 0, diag: t.diag ?? 0 }].slice(-60) }));
+      if (!free && r.cost > feetLeft(t, speed)) throw new NoMove(speed ? `That takes ${r.cost} feet and you have ${feetLeft(t, speed)} left.` : `${p?.name ?? 'You'} can’t move right now.`);
+      if (!speed) throw new NoMove(`${p?.name ?? 'You'} can’t move right now.`);
+      // feet are only counted in a fight
+      const next = put(op.id, () => ({ ...t, x: t.x + op.dx, y: t.y + op.dy, ...(e.running ? { moved: Math.min(9999, (t.moved ?? 0) + r.cost), diag: Math.min(9999, (t.diag ?? 0) + (op.dx && op.dy ? 1 : 0)) } : {}), path: [...(t.path ?? []), { x: t.x, y: t.y, moved: t.moved ?? 0, diag: t.diag ?? 0 }].slice(-60) }));
       return { map: settle(next, op.id) };
     }
     case 'back': {
@@ -523,6 +539,7 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
     }
     case 'dash': {
       const { c, t, p, speed } = walker(op.id);
+      if (!e.running) throw new NoMove('Dashing only matters in a fight.');
       if (!speed) throw new NoMove(`${p?.name ?? 'You'} can’t move right now.`);
       if ((t.dash ?? 0) >= 3) throw new NoMove('That’s as far as anyone can dash.');
       const with_ = t.dash ? 'bonus' as const : 'action' as const;
@@ -532,8 +549,8 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
       const { c, t, speed, prone } = walker(op.id);
       const cost = Math.floor(speed / 10) * 5;
       if (!prone) throw new NoMove('You’re already standing.');
-      if (!speed || (m.moves !== 'free' && cost > feetLeft(t, speed))) throw new NoMove(`Standing up takes ${cost} feet and you have ${feetLeft(t, speed)} left.`);
-      return { map: put(op.id, () => ({ ...t, moved: (t.moved ?? 0) + cost, path: undefined })), ...(c.character ? { sheet: { id: c.character, stand: true } } : {}) };
+      if (!speed || (!free && cost > feetLeft(t, speed))) throw new NoMove(`Standing up takes ${cost} feet and you have ${feetLeft(t, speed)} left.`);
+      return { map: put(op.id, () => ({ ...t, ...(e.running ? { moved: (t.moved ?? 0) + cost } : {}), path: undefined })), ...(c.character ? { sheet: { id: c.character, stand: true } } : {}) };
     }
     case 'door': {
       const kind = m.walls[op.edge];
@@ -554,7 +571,7 @@ export function actMap(e: Encounter, op: MapOp, people: People): MapResult {
 export interface SeenToken { id: string; x: number; y: number; size: number; name: string; foe: boolean; mine?: boolean; mate?: boolean; active?: boolean; down?: boolean; health?: string; hp?: string; ac?: number; tags: string[]; color?: string; /** a fingerprint to ask for the picture by */ pic?: string; lamp?: boolean }
 export interface Mine { id: string; name: string; speed: number; left: number; total: number; moved: number; dash: number; diag: number; prone: boolean; back: boolean; turn: boolean; /** why they can't move now */ why?: string }
 export interface MapView {
-  cols: number; rows: number; edition: Edition; moves: Moves; diagonals: BattleMap['diagonals'];
+  cols: number; rows: number; edition: Edition; moves: Moves; /** no fight is on: feet and turns don't count */ exploring?: boolean; diagonals: BattleMap['diagonals'];
   /** the picture, sent square by square as squares are seen */
   image?: string;
   /** one digit per square: 0 unknown, 1 remembered, 2 dim, 3 clear */
@@ -570,6 +587,7 @@ export interface MapView {
 /** Built from nothing, square by square: only what this sight takes in is in it. */
 export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight: Sight, sees: (c: Combatant) => boolean, look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined, mine: string[]): MapView {
   const m = e.map;
+  const moves = movesNow(e, m);
   const { level } = sight;
   const knows = (x: number, y: number, v: number) => inside(m, x, y) && level[at(m, x, y)] >= v;
   const walls: MapView['walls'] = [];
@@ -580,7 +598,7 @@ export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight
     walls.push([k, kind === 'secret' ? 'wall' : kind === 'wall' || kind === 'window' ? kind : !now ? 'far' : kind === 'locked' ? 'door' : kind]);
   }
   return {
-    cols: m.cols, rows: m.rows, edition: e.edition, moves: m.moves, diagonals: m.diagonals, ...(m.image ? { image: m.image.id } : {}),
+    cols: m.cols, rows: m.rows, edition: e.edition, moves, ...(e.running ? {} : { exploring: true }), diagonals: m.diagonals, ...(m.image ? { image: m.image.id } : {}),
     squares: level.reduce((t, v) => t + v, ''), ground: [...m.ground].map((g, i) => (level[i] ? g : ' ')).join(''), walls,
     lamps: m.lamps.filter((l) => knows(l.x, l.y, 2)).map((l) => [l.x, l.y]),
     tokens: e.combatants.flatMap((c): SeenToken[] => {
@@ -596,7 +614,7 @@ export function viewMap(e: Encounter & { map: BattleMap }, people: People, sight
       const p = c.character ? people[c.character] : undefined;
       const speed = speedOf(c, p);
       const turn = e.active === id;
-      const why = m.moves === 'locked' ? 'The DM has paused movement.' : fallen(c, p) ? 'You’re down.' : m.moves === 'turns' && !turn ? 'It isn’t your turn.' : !speed ? 'You can’t move right now.' : undefined;
+      const why = moves === 'locked' ? 'The DM has paused movement.' : fallen(c, p) ? 'You’re down.' : moves === 'turns' && c.out ? 'You’re not in this fight.' : moves === 'turns' && !turn ? 'It isn’t your turn.' : !speed ? 'You can’t move right now.' : undefined;
       return [{ id, name: p?.name ?? c.name, speed, left: feetLeft(t, speed), total: allowance(t, speed), moved: t.moved ?? 0, dash: t.dash ?? 0, diag: t.diag ?? 0, prone: hasTag(c, p, 'Prone'), back: !!t.path?.length, turn, ...(why ? { why } : {}) }];
     }),
   };

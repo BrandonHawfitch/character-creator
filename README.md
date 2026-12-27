@@ -60,7 +60,6 @@ Environment variables, all optional:
 ### Backups
 
 Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
-Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters move to a trash folder inside it.
 
 ## Running a game
 
@@ -68,7 +67,9 @@ Only DMs see the **DM screen**.
 
 - **Encounters:** prepare fights with monsters and characters, file them in folders, copy, export and reuse them. In a fight, press `?` for the keyboard shortcuts.
 - **Party:** everyone's hit points, passive scores, conditions and spell slots, with damage, rests and rolls for several at once.
-- **Table settings:** what players may see, and a link for a TV or tablet that needs no profile. Anyone on your network with the link can open it.
+- **Maps:** maps that stand on their own, for exploring without a fight.
+- **Table screen:** what a TV or tablet everyone can see is showing. See below.
+- **Table settings:** what players may see.
 
 Characters in a fight are the real ones: damage shows on the player's own sheet, and the other way round. Players follow along under **Table**, where they can roll initiative, end their turn and suggest damage. A character starts concentrating by casting the spell on their own sheet.
 
@@ -78,7 +79,11 @@ Players' suggestions and the undo history are lost when the server restarts. Fig
 
 ### The battle map
 
-Open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares.
+Make one under **DM screen > Maps**, or open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares, or copy one of your maps.
+
+**Exploring.** Press **Show to players** and everyone walks around together: no turns, no counted feet. **Players may move: Not now** pauses them. **Undo** takes back your own changes, never the players' steps.
+
+**Fighting.** Press **Start combat** on the same map. Tick who takes part, and from then on players move on their own turn; positions and explored squares stay. **Add** brings in a prepared encounter. Ending the fight goes back to exploring.
 
 - **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. You also set when players may move, give movement back, and give someone a torch.
 - **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
@@ -86,11 +91,35 @@ Open an encounter and switch from **List** to **Map**. Start from a picture (a n
 - **Alliances:** who is in a group with whom. **Setup > Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
 - **See as**, under the map, shows you exactly what one person, a group or the shared screen sees. It changes nothing for the players.
 
-Players open the **Map** tab once the fight starts. Dragging and pinching only moves the view; the arrow pad moves the character, on their own turn and within their speed. Tapping a door beside the character opens or closes it, and tapping the right piece of wall opens a secret door. Either way the character has to be standing right beside it; from farther away a secret door gives the same answer as a plain wall. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the shared screen shows only what every character can see.
+Players open the **Map** tab once you show a map or start a fight on it. Dragging and pinching only moves the view; the arrow pad moves the character, and in a fight only on their own turn and within their speed. Tapping a door beside the character opens or closes it, and tapping the right piece of wall opens a secret door. Either way the character has to be standing right beside it; from farther away a secret door gives the same answer as a plain wall. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the shared screen shows only what every character can see.
 
 **Invite players** with the QR code under **Invite**. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
 
 Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
+
+### The table screen
+
+**DM screen > Table screen** has the link to open on a TV, monitor or tablet, and controls what it shows.
+
+- **Follow the game** shows the map or turn order when there is one. **Map only**, **Turn order**, **The party** and **Blank** hold it on one thing.
+- **Scenes** are for everything else: a place, a riddle, a minigame. Each can have a picture, a title, text, scores, and tracks that fill up. Prepare them ahead; players know nothing of a scene until you show it. While one is on, change its scores, hide a line, or have one name picked at random.
+- **Weather** lies over whatever is showing. **Effects** play once: lightning, shaking, confetti, a big die, or your own words.
+- **Also on players' phones** puts scenes, the party, weather and effects on their **Table** page too, with a line at the top of their other pages leading there. Turn it on when there is no big screen.
+
+Anyone on your network with the link can open the screen. Scenes are kept in `data/stage.json` and their pictures in `data/scenes/`.
+
+## Table tools
+
+The envelope at the top of every page opens the DM's tools: **votes**, **questions**, **messages**, **handouts**, **roll requests** and **timers**. What you send slides in on each player's screen, on whatever page they're on, and stays in their **Inbox**. Players can also write **notes to the DM** there.
+
+- **Workshop > Table tools** switches each tool on or off. It takes effect at once: with a tool off, nothing new can be sent and players can't answer, but they can still read what they have.
+- **Keep for later** prepares something before the game. Players don't know of it until you send it.
+- You always see who voted for what. For each vote you choose whether players see nothing, totals or names, and when. They're told before they vote.
+- Answers, replies and notes are only ever sent to DMs. Every DM profile sees all of them.
+- Rolls use the character's own bonus. Players can also enter what their own d20 shows.
+- Votes, timers and handouts can also go on the shared screen.
+
+Everything is kept in `data/posts.json`, and handout pictures in `data/handouts/`.
 
 ## Adding content
 

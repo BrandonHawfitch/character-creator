@@ -20,6 +20,7 @@ const effect = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ability'), ability, value: z.number().int().min(-10).max(20), max: z.number().int().max(30).optional() }),
   z.object({ type: z.literal('proficiency'), kind: z.enum(['skill', 'save', 'armor', 'weapon', 'tool', 'language']), value: id, level: z.enum(['half', 'full', 'expertise']).optional() }),
   z.object({ type: z.literal('spell'), spell: id, ability: ability.optional(), note: name.optional(), when: formula.optional() }),
+  z.object({ type: z.literal('spell-list'), spells: z.array(id).max(300).optional(), lists: z.array(id).max(30).optional(), when: formula.optional() }),
   z.object({ type: z.literal('sense'), name, range: count }),
   z.object({ type: z.literal('defense'), kind: z.enum(['resistance', 'immunity', 'vulnerability', 'condition']), value: name, when: formula.optional() }),
   z.object({ type: z.literal('advantage'), on: id, dis: z.boolean().optional(), note: text.optional(), when: formula.optional() }),
@@ -44,7 +45,7 @@ const choice: z.ZodType = z.lazy(() => z.object({
 const option: z.ZodType = z.lazy(() => z.looseObject({ id, name, text, prereq: formula.optional(), prereqText: name.optional(), choices: z.array(choice).max(50).optional(), ...mechanics }));
 const feature = z.object({ id, name, level: z.number().int().min(1).max(20), text, note: name.optional(), choices: z.array(choice).max(50).optional(), ...mechanics });
 const features = z.array(feature).max(300);
-const caster = z.object({ ability, progression: z.enum(['full', 'half', 'half-up', 'third', 'pact']), mode: z.enum(['known', 'prepared', 'spellbook']), cantrips: formula, count: formula, list: id });
+const caster = z.object({ ability, progression: z.enum(['full', 'half', 'half-up', 'third', 'pact', 'third-pact']), or: z.object({ ability, when: formula }).optional(), mode: z.enum(['known', 'prepared', 'spellbook']), cantrips: formula, count: formula, list: id });
 const gear = z.array(z.object({ label: z.string().max(2000), options: z.array(z.object({
   label: z.string().max(2000), items: z.array(z.object({ item: z.string().max(2000), qty: count })).max(100),
   picks: z.array(z.object({ label: z.string().max(500), count, from: z.array(id).max(1000) })).max(20).optional(), gold: z.number().optional(),
@@ -136,7 +137,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'not a color');
 const tag = z.object({ id: cid, text: small, hidden: z.boolean().optional(), of: cid.optional(), until: until.optional(), left: whole.optional(), over: whole.optional() });
 const combatant = z.object({
   id: cid, name, number: count.optional(), alias: small.optional(), side, character: cid.optional(), block: monster.optional(), initiative: whole.nullable(), group: cid.optional(), hp: whole, max: count, temp: count, tags: z.array(tag).max(200), concentration: small.optional(), reaction: z.boolean().optional(),
-  used: z.record(z.string().max(600), count), hidden: z.boolean().optional(), showAc: z.boolean().optional(), color: color.optional(), notes: text.optional(), image: picture, rounds: count, ms: z.number().min(0),
+  used: z.record(z.string().max(600), count), hidden: z.boolean().optional(), showAc: z.boolean().optional(), out: z.boolean().optional(), color: color.optional(), notes: text.optional(), image: picture, rounds: count, ms: z.number().min(0),
 });
 const square = z.number().int().min(0).max(MAX_SIDE - 1);
 const side80 = z.number().int().min(3).max(MAX_SIDE);
@@ -157,7 +158,7 @@ const LONG = MAX_SIDE * MAX_SIDE;
 const share = z.enum(['sight', 'place', 'none']);
 const battleMap = z.object({
   cols: side80, rows: side80, ground: z.string().max(LONG).regex(/^[.gdwx#]*$/), walls, image: mapImage.optional(), light: lightKind, lamps: z.array(lamp).max(200), tokens, teams: z.record(cid, small), brush: z.record(z.string().max(100), z.string().max(LONG).regex(/^[.+-]*$/)),
-  seen: z.record(cid, z.string().max(LONG / 4).regex(/^[0-9a-f]*$/)), moves, diagonals, memory: z.boolean(), order: z.boolean(), share: share.optional(), off: z.boolean().optional(), home: z.object({ tokens, walls }).optional(),
+  seen: z.record(cid, z.string().max(LONG / 4).regex(/^[0-9a-f]*$/)), moves, diagonals, memory: z.boolean(), order: z.boolean(), share: share.optional(), off: z.boolean().optional(), open: z.boolean().optional(), roam: z.enum(['free', 'locked']).optional(), home: z.object({ tokens, walls }).optional(),
 }).superRefine((m, c) => {
   const no = (message: string) => c.addIssue({ code: 'custom', message });
   if (m.ground.length !== m.cols * m.rows || Object.values(m.brush).some((b) => b.length !== m.ground.length)) no('the map’s squares don’t match its size');
@@ -169,7 +170,7 @@ const who = z.string().regex(/^(all|[tc]:[A-Za-z0-9_-]{1,80})$/);
 const by1 = z.number().int().min(-1).max(1);
 const mapOp = z.discriminatedUnion('m', [
   z.object({ m: z.literal('new'), cols: side80, rows: side80 }), z.object({ m: z.literal('size'), cols: side80, rows: side80 }), z.object({ m: z.literal('drop') }),
-  z.object({ m: z.literal('set'), put: z.object({ light: lightKind.optional(), moves: moves.optional(), diagonals: diagonals.optional(), memory: z.boolean().optional(), order: z.boolean().optional(), share: share.optional(), off: z.boolean().optional(), image: mapImage.nullable().optional() }) }),
+  z.object({ m: z.literal('set'), put: z.object({ light: lightKind.optional(), moves: moves.optional(), diagonals: diagonals.optional(), memory: z.boolean().optional(), order: z.boolean().optional(), share: share.optional(), off: z.boolean().optional(), open: z.boolean().optional(), roam: z.enum(['free', 'locked']).optional(), image: mapImage.nullable().optional() }) }), z.object({ m: z.literal('load'), map: battleMap }),
   z.object({ m: z.literal('walls'), set: z.record(z.string().max(12), z.union([wallKind, z.literal('')])) }), z.object({ m: z.literal('ground'), at: z.array(z.number().int().min(0).max(LONG)).max(LONG), to: z.enum(['.', 'g', 'd', 'w', 'x', '#']) }), z.object({ m: z.literal('lamps'), lamps: z.array(lamp).max(200) }),
   z.object({ m: z.literal('place'), at: z.record(cid, z.tuple([square, square])) }), z.object({ m: z.literal('lift'), ids }), z.object({ m: z.literal('token'), ids, put: z.object({ size: z.number().int().min(1).max(6).nullable().optional(), lamp: lampFeet.nullable().optional() }) }),
   z.object({ m: z.literal('feet'), ids, extra: z.number().int().min(-1000).max(1000).optional() }), z.object({ m: z.literal('team'), ids, to: z.enum(['', 'party', 'two', 'three', 'four']) }),
@@ -180,7 +181,7 @@ const stats = z.object({ rounds: count, ms: z.number(), dm: z.number(), people: 
 export const encounterSchema = z.object({
   format: z.literal('loreforge.encounter'), version: z.literal(1), id: cid, rev: count, edition: z.enum(['2014', '2024']), name: small, folder: small.optional(), notes: text.optional(), created: z.string().max(40), updated: z.string().max(40),
   running: z.boolean(), round: count, active: cid.nullable(), turnAt: z.number().optional(), ms: z.number().min(0), dmMs: z.number().min(0), combatants: z.array(combatant).max(300),
-  checks: z.array(z.object({ id: cid, who: cid, dc: count, spell: small })).max(300), log: z.array(z.object({ at: z.string().max(40), text: z.string().max(1000) })).max(300), stats: stats.optional(), map: battleMap.optional(),
+  checks: z.array(z.object({ id: cid, who: cid, dc: count, spell: small })).max(300), log: z.array(z.object({ at: z.string().max(40), text: z.string().max(1000) })).max(300), stats: stats.optional(), map: battleMap.optional(), place: z.boolean().optional(),
 });
 const hpShown = z.enum(['words', 'taken', 'exact', 'none']);
 export const settingsSchema = z.object({
@@ -194,7 +195,7 @@ const opSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('add-quick'), name: name.min(1), hp: count, ac: count, init: whole, side, qty: z.number().int().min(1).max(50).optional() }),
   z.object({ do: z.literal('add-from'), combatants: z.array(combatant).max(300) }),
   ...several('add-characters', 'remove', 'duplicate', 'link', 'unlink'), ...plain('clean', 'clear', 'reset', 'end', 'next', 'previous', 'restore-party'),
-  z.object({ do: z.literal('start'), rolls: z.record(cid, whole).optional() }), z.object({ do: z.literal('turn'), id: cid }),
+  z.object({ do: z.literal('start'), rolls: z.record(cid, whole).optional(), out: ids.optional() }), z.object({ do: z.literal('fight'), ids, on: z.boolean() }), z.object({ do: z.literal('turn'), id: cid }),
   z.object({ do: z.literal('initiative'), set: z.record(cid, whole.nullable()) }), z.object({ do: z.literal('roll-initiative'), ids: ids.optional() }), z.object({ do: z.literal('move'), id: cid, by: z.union([z.literal(1), z.literal(-1)]) }),
   z.object({ do: z.literal('hp'), ids, kind: z.enum(['damage', 'heal', 'temp']), amount: count, half: ids.optional(), from: small.optional() }), z.object({ do: z.literal('set-hp'), id: cid, hp: whole.optional(), max: count.optional() }),
   z.object({ do: z.literal('tag'), ids, text: small, hidden: z.boolean().optional(), of: cid.optional(), until: until.optional(), left: z.number().int().min(0).max(1000).optional() }), z.object({ do: z.literal('untag'), id: cid, tag: cid }), z.object({ do: z.literal('uncondition'), id: cid, text: small }),
