@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlayerView } from '../shared/encounter.ts';
 import { api } from './api.ts';
+import { asThem } from './as.ts';
 
 export type News = 'hello' | 'table' | 'fight' | 'party' | 'character' | 'map' | 'posts' | 'stage' | 'fx';
 type Hear = (what: News, data: { id?: string; rev?: number }) => void;
@@ -9,7 +10,7 @@ const ears = new Set<Hear>();
 /** A page left open since before an update fetches the new one: at once at the table, elsewhere on the way there, so nobody loses what they're typing. */
 const build = /assets\/(index-[\w-]+)\.js/.exec(import.meta.url)?.[1];
 let newer = '';
-const renew = () => { if (!newer || !/^#\/(map|table|join|screen)/.test(location.hash) || sessionStorage.getItem('renewed') === newer) return; sessionStorage.setItem('renewed', newer); location.reload(); };
+const renew = () => { if (!newer || !/^#\/(map|table|join|screen|shown)/.test(location.hash) || sessionStorage.getItem('renewed') === newer) return; sessionStorage.setItem('renewed', newer); location.reload(); };
 addEventListener('hashchange', () => setTimeout(renew, 1500));
 let source: EventSource | null = null;
 let from = '';
@@ -22,7 +23,7 @@ const open = () => {
 /** keep: stay connected while hidden, for a screen that nobody touches. */
 let turn = 0;
 /** Listens to one address at a time. Returns what stops it, unless something else has connected since. */
-export function connect(url: string, keep = false) { const mine = ++turn; from = url; always = keep; open(); return () => { if (mine === turn) disconnect(); }; }
+export function connect(url: string, keep = false) { const mine = ++turn; from = asThem(url); always = keep; open(); return () => { if (mine === turn) disconnect(); }; }
 function disconnect() { source?.close(); source = null; from = ''; }
 // a hidden tab lets go of its connection (browsers allow only a few), and catches up with "hello" when it's back
 document.addEventListener('visibilitychange', () => { if (!from || always) return; if (document.visibilityState === 'hidden') { source?.close(); source = null; } else open(); });

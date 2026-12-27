@@ -1,4 +1,4 @@
-/** Keeps what is on the table screen and the scenes the DM has prepared. */
+/** Keeps what is on the table and the scenes the DM has prepared. */
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -18,9 +18,9 @@ const sceneSchema = z.object({
   id, name: words(200).default(''), title: words(300).optional(), text: words(8000).optional(), image: id.optional(), fit: z.enum(['whole', 'fill']).optional(), rank: z.boolean().optional(), mood: z.enum(MOODS).optional(),
   lines: z.array(z.object({ id, name: words(200), value, max: z.number().int().min(1).max(1_000_000).optional(), hidden: z.boolean().optional() })).max(LIMITS.lines).optional(),
 });
-const stateSchema = z.object({ mode: z.enum(MODES), scene: id.optional(), mood: z.enum(MOODS), phones: z.boolean(), scenes: z.array(sceneSchema).max(LIMITS.scenes) });
+const stateSchema = z.object({ mode: z.enum(MODES), scene: id.optional(), mood: z.enum(MOODS), scenes: z.array(sceneSchema).max(LIMITS.scenes) });
 const fxSchema = z.object({ kind: z.enum(EFFECTS), text: words(120).optional(), sides: z.number().int().min(2).max(1000).optional() });
-interface World { party: () => Seen[]; tell: (event: 'stage' | 'fx', data: unknown, phones: boolean) => void }
+interface World { party: () => Seen[]; tell: (event: 'stage' | 'fx', data: unknown) => void }
 const no = (status: number, text: string) => new HttpError(status, text);
 
 export class Stage {
@@ -34,7 +34,7 @@ export class Stage {
       if (r.success) this.s = r.data; else throw new Error('not valid');
       // pictures that were added but never saved with a scene
       for (const f of fs.readdirSync(this.dir)) if (!this.s.scenes.some((x) => x.image === f) && Date.now() - fs.statSync(path.join(this.dir, f)).mtimeMs > 864e5) fs.rmSync(path.join(this.dir, f), { force: true });
-    } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') store.problems.push('stage.json couldn’t be read, so the table screen’s scenes start empty.'); }
+    } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') store.problems.push('stage.json couldn’t be read, so the table’s scenes start empty.'); }
   }
   private change(f: (s: State) => State) {
     return this.store.lock('stage', async () => {
@@ -42,17 +42,15 @@ export class Stage {
       const next = f(was);
       await writeJson(this.file, next);
       this.s = next;
-      this.w.tell('stage', {}, was.phones || next.phones);
+      this.w.tell('stage', {});
       for (const x of was.scenes) if (x.image && !next.scenes.some((y) => y.image === x.image)) await fsp.rm(path.join(this.dir, x.image), { force: true });
     });
   }
-  /** Someone's hit points changed while the party is on the screen. */
-  partyChanged() { if (this.s.mode === 'party') this.w.tell('stage', {}, this.s.phones); }
+  /** Someone's hit points changed: for the party on the table, and on players' own Party page. */
+  partyChanged() { this.w.tell('stage', {}); }
   view(me?: Profile) {
     const v = stageView(this.s, this.w.party);
-    if (me?.role === 'dm') return { ...v, all: this.s };
-    // a player's phone hears nothing of it unless the DM wants that
-    return me && !v.phones ? { mode: 'auto' as const, mood: 'none' as const, phones: false } : v;
+    return me?.role === 'dm' ? { ...v, all: this.s } : v;
   }
   async addPicture(b: Buffer) { if (!pictureType(b)) throw no(400, 'That isn’t a picture this app can use.'); const x = newId(); await fsp.writeFile(path.join(this.dir, x), b); return { id: x }; }
   /** Only the picture that is on the screen, except for a DM. */
@@ -74,7 +72,6 @@ export class Stage {
         break;
       }
       case 'mood': { const mood = MOODS.find((x) => x === b.mood); if (!mood) throw no(400, 'Unknown weather.'); await this.change((s) => ({ ...s, mood })); break; }
-      case 'phones': await this.change((s) => ({ ...s, phones: !!b.on })); break;
       case 'save': {
         const r = sceneSchema.safeParse({ ...b.scene, id: b.scene?.id || newId(), lines: Array.isArray(b.scene?.lines) ? b.scene.lines.map((l: any) => ({ ...l, id: l?.id || newId() })) : undefined });
         if (!r.success) throw no(400, `That scene can’t be saved. ${r.error.issues[0].path.join('.')}: ${r.error.issues[0].message}`);
@@ -96,14 +93,14 @@ export class Stage {
         const f: Fx = r.data;
         if (f.kind === 'words' && !f.text) throw no(400, 'Write the words first.');
         if (f.kind === 'die') { f.sides ??= 20; f.result = randomInt(1, f.sides + 1); }
-        this.w.tell('fx', f, this.s.phones);
+        this.w.tell('fx', f);
         return { ...this.view(me), fx: f };
       }
       case 'pick': {
         const l = scene(b.id).lines?.filter((x) => !x.hidden) ?? [];
         if (!l.length) throw no(400, 'There is nobody to pick from.');
         const f: Fx = { kind: 'words', text: l[randomInt(l.length)].name };
-        this.w.tell('fx', f, this.s.phones);
+        this.w.tell('fx', f);
         return { ...this.view(me), fx: f };
       }
       default: throw no(400, 'Unknown request.');

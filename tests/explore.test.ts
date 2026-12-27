@@ -124,7 +124,7 @@ it('the table screen shows what the DM picks, and nothing that is only prepared'
   expect((await stage({ do: 'show', mode: 'blank' }, ann)).status).toBe(403);
   const all = (await stage({ do: 'save', scene: { name: 'Traitor reveal', title: 'Drinking contest', image, rank: true, mood: 'embers', lines: [{ name: 'Aria', value: 1 }, { name: 'Bo', value: 3 }, { name: 'The spy', value: 9, hidden: true }, { name: 'Barrels', value: 2, max: 5 }] } })).body.all;
   const s = all.scenes[0];
-  expect(await screen()).toEqual({ mode: 'auto', mood: 'none', phones: false });
+  expect(await screen()).toEqual({ mode: 'auto', mood: 'none' });
   const got = async (url: string, who = '') => (await fetch(base + url, { headers: { cookie: who } })).status;
   expect(await got(`screen/${token}/scene/${image}`)).toBe(404); // prepared, not shown
   await stage({ do: 'show', mode: 'scene', scene: s.id });
@@ -133,11 +133,18 @@ it('the table screen shows what the DM picks, and nothing that is only prepared'
   expect(v.scene.lines.map((l: any) => l.name)).toEqual(['Bo', 'Barrels', 'Aria']);
   expect(JSON.stringify(v)).not.toMatch(/Traitor|spy/);
   expect(await got(`screen/${token}/scene/${image}`)).toBe(200);
-  // phones only when asked for
-  expect((await call('GET', 'stage', undefined, ann)).body).toEqual({ mode: 'auto', mood: 'none', phones: false });
-  expect(await got(`stage/scene/${image}`, ann)).toBe(404);
-  await stage({ do: 'phones', on: true });
-  expect((await call('GET', 'stage', undefined, ann)).body.scene.title).toBe('Drinking contest');
+  // the table is the same for a player, for the DM and on the big screen
+  for (const p of ['', '/stage', '/map', '/posts']) { const strip = (x: any) => JSON.stringify(x, (k, y) => (k === 'now' ? 0 : y)); const [x, y, z] = [(await call('GET', `screen/${token}${p}`)).body, (await call('GET', `shown${p}`, undefined, ann)).body, (await call('GET', `shown${p}`, undefined, dm)).body].map(strip); expect([y, z]).toEqual([x, x]); }
+  expect(await got('shown/stage')).toBe(401);
+  expect(await got(`shown/scene/${image}`, ann)).toBe(200);
+  // the DM looks at a player's device: their answers, and no changes
+  const annId = (await call('GET', 'state', undefined, ann)).body.me.id;
+  expect((await call('GET', `state?as=${annId}`, undefined, dm)).body.me.id).toBe(annId);
+  expect((await call('GET', `table?as=${annId}`, undefined, dm)).body?.combatants).toEqual((await call('GET', 'table', undefined, ann)).body?.combatants);
+  expect((await call('GET', `fights?as=${annId}`, undefined, dm)).status).toBe(403);
+  expect((await call('POST', `stage?as=${annId}`, { do: 'show', mode: 'blank' }, dm)).status).toBe(403);
+  expect((await call('GET', `state?as=${annId}`, undefined, ann)).status).toBe(403);
+  expect((await call('GET', 'table/party', undefined, ann)).body.map((p: any) => p.name)).toEqual(['Aria', 'Bo']);
   expect((await call('GET', 'stage', undefined, ann)).body).not.toHaveProperty('all');
   // scores stay within a track
   const barrels = s.lines.find((l: any) => l.name === 'Barrels').id;

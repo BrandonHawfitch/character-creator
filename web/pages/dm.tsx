@@ -11,6 +11,7 @@ import { CONDITION } from '../tips.tsx';
 import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, Note, rollD20, Segmented, useApp, useTitle } from '../ui.tsx';
 import { Invite } from './dmmap.tsx';
 import { ToolsPanel } from './dmtools.tsx';
+import { PlayersSee } from './preview.tsx';
 import { ScreenControl } from './screenctl.tsx';
 import { FightPage, HpBar, More } from './fight.tsx';
 
@@ -22,10 +23,10 @@ export function DmPage({ path }: { path: string[] }) {
   useTitle('DM screen');
   if (me.role !== 'dm') return <div class="stack"><h1>DM screen</h1><Note>Only a DM can run encounters. To follow the fight, open the <a href="#/table">table</a>.</Note></div>;
   if (tab === 'fight' && id) return <FightPage key={id} id={id} view={view} />;
-  const now = tab === 'party' || tab === 'settings' || tab === 'tools' || tab === 'maps' || tab === 'screen' ? tab : 'encounters';
-  return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM screen</h1><a class="btn" href="#/table"><Icon n="eye" />What players see</a></div>
-    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['maps', 'Maps', '/maps'], ['party', 'Party', '/party'], ['screen', 'Table screen', '/screen'], ['tools', 'Table tools', '/tools'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
-    {now === 'party' ? <Party /> : now === 'tools' ? <ToolsPanel /> : now === 'screen' ? <ScreenControl /> : now === 'settings' ? <Settings_ /> : <Encounters key={now} maps={now === 'maps'} />}</div>;
+  const now = tab === 'party' || tab === 'settings' || tab === 'tools' || tab === 'maps' || tab === 'screen' || tab === 'view' ? tab : 'encounters';
+  return <div class="stack"><div class="pagehead" style={{ marginBottom: 0 }}><h1>DM screen</h1><a class="btn" href="#/dm/view" aria-current={now === 'view' ? 'page' : undefined}><Icon n="eye" />What players see</a></div>
+    <nav class="tabs plain" aria-label="DM screen">{([['encounters', 'Encounters', ''], ['maps', 'Maps', '/maps'], ['party', 'Party', '/party'], ['screen', 'Table', '/screen'], ['tools', 'Table tools', '/tools'], ['settings', 'Table settings', '/settings']] as const).map(([k, n, h]) => <a key={k} href={`#/dm${h}`} aria-current={now === k ? 'page' : undefined}>{n}</a>)}</nav>
+    {now === 'party' ? <Party /> : now === 'tools' ? <ToolsPanel /> : now === 'screen' ? <ScreenControl /> : now === 'view' ? <PlayersSee /> : now === 'settings' ? <Settings_ /> : <Encounters key={now} maps={now === 'maps'} />}</div>;
 }
 
 /** Prepared fights, or places to explore. A fight with a map of its own is listed under both. */
@@ -122,8 +123,8 @@ function Settings_() {
   const tick = (k: keyof TableSettings, label: string, hint?: string) => <label class="check set_" key={k}><input type="checkbox" checked={!!s[k]} onChange={() => void put({ [k]: !s[k] })} /><span>{label}{hint && <small class="block">{hint}</small>}</span></label>;
   const sel = <K extends keyof TableSettings>(k: K, label: string, options: readonly (readonly [string, string])[]) => <Field label={label}><select value={String(s[k])} onChange={(e) => void put({ [k]: e.currentTarget.value } as Partial<TableSettings>)}>{options.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></Field>;
   return <div class="setgrid"><section class="panel stack tight"><h2>Invite players</h2><p>Players scan a QR code to join with their character and see the turn order and map.</p><div><button class="primary" onClick={() => setInvite(true)}><Icon n="qr" />Show the QR code</button></div>{invite && <Invite onClose={() => setInvite(false)} />}</section>
-    <section class="panel stack tight"><h2>A screen for the whole table</h2><p>A TV or tablet everyone can see. Its link, and what it shows, are under <a href="#/dm/screen">Table screen</a>.</p></section>
-    <section class="panel stack tight"><h2>What players see</h2>{sel('monsterHp', 'Health of monsters', HP_WAYS)}{sel('playerHp', 'Health of each other’s characters', HP_WAYS)}{tick('early', 'Monsters before the fight starts')}{tick('round', 'The round')}{tick('timer', 'How long this turn has taken')}{tick('reactions', 'Whose reaction is used')}{tick('colors', 'Colors')}{tick('pictures', 'Pictures')}{tick('activeFirst', 'Start the list with whoever’s turn it is')}</section>
+    <section class="panel stack tight"><h2>A big screen</h2><p>A TV or tablet can show the table to everyone. Its link, and what is on the table, are under <a href="#/dm/screen">Table</a>.</p></section>
+    <section class="panel stack tight"><h2>What players may know</h2>{sel('monsterHp', 'Health of monsters', HP_WAYS)}{sel('playerHp', 'Health of each other’s characters', HP_WAYS)}{tick('early', 'Monsters before the fight starts')}{tick('round', 'The round')}{tick('timer', 'How long this turn has taken')}{tick('reactions', 'Whose reaction is used')}{tick('colors', 'Colors')}{tick('pictures', 'Pictures')}{tick('activeFirst', 'Start the list with whoever’s turn it is')}</section>
     <section class="panel stack tight"><h2>Players may</h2>{tick('suggest', 'Suggest damage, healing and conditions', 'You accept, halve or reject each one.')}<p class="soft">They can always set their own initiative and end their own turn.</p></section>
     <section class="panel stack tight"><h2>Rules for a fight</h2>{sel('hpFrom', 'Hit points of new monsters', [['average', 'The average in the stat block'], ['rolled', 'Rolled from their hit dice']])}{sel('group', 'Monsters share initiative', [['none', 'No, each has their own'], ['name', 'With others of the same kind'], ['sides', 'All enemies together, all allies together']])}{tick('reroll', 'Monsters roll initiative again each round')}{tick('concentration', 'Ask for a concentration save after damage')}{tick('skipDown', 'Skip monsters that are down')}{tick('negative', 'Let monsters go below 0 hit points')}{sel('stats', 'After a fight, show how long turns took', [['none', 'To nobody'], ['dm', 'To me'], ['all', 'To everyone']])}</section></div>;
 }

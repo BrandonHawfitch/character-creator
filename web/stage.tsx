@@ -1,4 +1,4 @@
-/** What the DM puts on the table screen: scenes, scores, weather and one-off effects. Shown there, and on players' phones if the DM likes. */
+/** What the DM puts on the table: scenes, scores, weather and one-off effects. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Fx, Mood, ShownScene, Stage, StageView } from '../shared/stage.ts';
 import { api } from './api.ts';
@@ -8,7 +8,7 @@ import { Icon, useApp } from './ui.tsx';
 
 /** all is only sent to a DM */
 export type StageAnswer = StageView & { all?: Stage };
-export const useStage = (from = 'stage') => useFresh<StageAnswer>(() => api('GET', from), (w) => w === 'stage' || (from === 'stage' && w === 'party'), from);
+export const useStage = (from = 'stage') => useFresh<StageAnswer>(() => api('GET', from), (w) => w === 'stage', from);
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function SceneView({ s, pic, big }: { s: ShownScene; /** where its picture is */ pic: (id: string) => string; big?: boolean }) {
@@ -106,10 +106,10 @@ function Confetti() {
 export function ShowingBar({ page }: { page?: string }) {
   const { me, say } = useApp();
   const v = useStage().v;
-  const on = me.role !== 'dm' && v?.phones && (v.scene || v.mode === 'party') ? v.scene?.id ?? 'party' : '';
+  const on = me.role !== 'dm' && v && (v.scene || v.mode === 'party') ? v.scene?.id ?? 'party' : '';
   const [shut, setShut] = useState('');
   const was = useRef<string>();
-  useEffect(() => { if (!v) return; if (was.current !== undefined && was.current !== on && on && page === 'map') say('The DM is showing something on the Table page.'); was.current = on; if (!on) setShut(''); }, [on, !!v]);
+  useEffect(() => { if (!v) return; if (was.current !== undefined && was.current !== on && on && page === 'map') say('The DM put something on the table.'); was.current = on; if (!on) setShut(''); }, [on, !!v]);
   if (!on || shut === on || page === 'table' || page === 'map') return null;
-  return <div class="showing_"><a href="#/table">The DM is showing {v?.scene?.title ? `“${v.scene.title}”` : v?.scene ? 'you something' : 'the party'}. Look</a><button class="quiet iconbtn" aria-label="Dismiss" onClick={() => setShut(on)}><Icon n="close" /></button></div>;
+  return <div class="showing_"><a href="#/table">On the table now: {v?.scene?.title ? `“${v.scene.title}”` : v?.scene ? 'something to see' : 'the party'}. Look</a><button class="quiet iconbtn" aria-label="Dismiss" onClick={() => setShut(on)}><Icon n="close" /></button></div>;
 }

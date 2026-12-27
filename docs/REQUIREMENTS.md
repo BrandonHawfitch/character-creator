@@ -39,7 +39,7 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D17 | Alliances | Allies share all sight, including squares painted for one of them. The DM can limit this to position, or to nothing. After a break, each sees only through their own character |
 | D18 | Moving on the map | With an on-screen arrow pad: freely while exploring, by turns in a fight. The DM can move anyone |
 | D19 | Maps and fights | Separate. The DM can show a map without a fight, and starting combat switches it to turns by itself |
-| D20 | Table screen | The DM chooses what it shows. The same can appear on players' phones instead of, or as well as, a big screen |
+| D20 | The table | One shared view, controlled by the DM, the same on a big screen and on every player's Table page. Players look up their own turn order, party and map beside it |
 
 Choices made without asking, easy to revisit:
 
@@ -128,7 +128,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F12.3 (P)** Encounters are prepared, filed in folders, copied, reset and reused. Each belongs to one edition and shows its difficulty by that edition's rules.
 - **F12.4 (P)** Combat: rolled, typed or linked initiative; turns, rounds and timers; damage and healing for several at once; temporary HP; conditions and notes that end by themselves; concentration checks; reactions, legendary actions, limited and recharging abilities; hiding; undo.
 - **F12.5 (P)** Each monster in a fight has its own copy of its stat block, which can be changed for that fight.
-- **F12.6 (P)** Player view: in the app, and as a link for a shared screen that needs no profile. The DM decides how much it shows.
+- **F12.6 (P)** Player view: turn order, party and own map in the app, beside the table. The DM decides how much it shows.
 - **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
 
 ### 3.13 Battle map
@@ -151,15 +151,17 @@ Status: **P** = in this prototype, **L** = later.
 - **F14.4 (P)** The DM always sees who voted for what, and chooses for each vote what players see and when. Players are told before voting.
 - **F14.5 (P)** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
 
-### 3.15 Table screen
-- **F15.1 (P)** The DM decides what the shared screen shows: the game, only the map, only the turn order, the party, a prepared scene, or nothing.
+### 3.15 The table
+- **F15.1 (P)** The DM decides what the table shows: the game, only the map, only the turn order, the party, a prepared scene, or nothing.
 - **F15.2 (P)** A scene is a picture, a title, text, and scores or tracks, in any combination. Scores change live, and single lines can be hidden.
 - **F15.3 (P)** Weather can lie over anything on the screen. One-off effects: lightning, shaking, confetti, a big die, big words, and picking one name by chance. Devices set to reduce motion get still versions, or none.
-- **F15.4 (P)** The same can appear on players' phones, on the Table page, when the DM turns that on.
+- **F15.4 (P)** The table is the same everywhere: on a big screen by its link, on players' Table page, and in the DM's preview.
 - **F15.5 (P)** Scenes that aren't being shown, their names for the DM and hidden lines never leave the server for anyone else.
+- **F15.6 (P)** The DM can look at any player's device as that player sees it, without being able to change anything there.
+- **F15.7 (P)** Table tools sent to everyone also appear on the table, answers and roll results excepted. What is sent to chosen players stays off it unless the DM says so.
 
 ### 3.16 Later
-- **L1** DM screen extras: spell areas on the map, walls off the grid lines, custom colours or CSS for the table screen, changeable keyboard shortcuts.
+- **L1** DM screen extras: spell areas on the map, walls off the grid lines, custom colours or CSS for the table, changeable keyboard shortcuts.
 - **L2** Downloadable app. The first step is an installable web app, which needs HTTPS on the Pi.
 - **L3** 2014 to 2024 character conversion.
 - **L4** Printable sheet.

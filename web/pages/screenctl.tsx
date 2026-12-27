@@ -1,11 +1,12 @@
-/** The DM's remote control for the table screen. */
+/** The DM's remote control for the table. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { EFFECTS, LIMITS, MOOD_NAMES, MOODS, showScene, type Line, type Mode, type Scene, type Stage } from '../../shared/stage.ts';
+import { EFFECTS, LIMITS, MOOD_NAMES, MOODS, type Line, type Mode, type Scene, type Stage } from '../../shared/stage.ts';
 import { api } from '../api.ts';
-import { SceneView, useStage, type StageAnswer } from '../stage.tsx';
+import { useStage, type StageAnswer } from '../stage.tsx';
 import { Confirm, Dialog, errorText, Field, Icon, Note, useApp } from '../ui.tsx';
 import { upload } from './dmtools.tsx';
 import { More } from './fight.tsx';
+import { TablePreview } from './preview.tsx';
 
 const VIEWS: [Exclude<Mode, 'scene'>, string, string][] = [['auto', 'Follow the game', 'The map or the turn order when there is one, otherwise a title'], ['map', 'Map only', 'The open map, as large as it goes'], ['order', 'Turn order', 'Who is fighting and whose turn it is, without the map'], ['party', 'The party', 'Every character at the table with their health, by your settings'], ['blank', 'Blank', 'A dark screen. Weather and effects still show.']];
 const FX: Record<string, [string, string]> = { flash: ['Lightning', 'One bright flash'], shake: ['Shake', 'The screen shakes for a moment'], confetti: ['Confetti', 'For winners'] };
@@ -17,8 +18,8 @@ export function ScreenLink() {
   useEffect(() => { api('GET', 'table/settings').then((r) => setToken(r.token), (e) => say(errorText(e), true)); }, []);
   const link = async (b: object) => { try { setToken((await api('POST', 'table/link', b)).token); } catch (e) { say(errorText(e), true); } };
   const url = token ? `${location.origin}/#/screen/${token}` : '';
-  return <section class="panel stack tight"><h2>The screen itself</h2><p>Open this link on a TV, monitor or tablet that everyone can see. It needs no profile and shows only what players may know. Anyone on your network who has the link can open it.</p>
-    {token === null ? <p>Loading…</p> : url ? <><input readOnly class="mono" value={url} aria-label="Link to the table screen" onFocus={(e) => e.currentTarget.select()} /><div class="row"><a class="btn primary" href={url} target="_blank" rel="noreferrer">Open it here</a><button onClick={() => void link({ renew: true })}>Make a new link</button><button onClick={() => void link({ off: true })}>Turn off</button></div></> : <div><button class="primary" onClick={() => void link({})}>Make a link</button></div>}</section>;
+  return <section class="panel stack tight"><h2>Put the table on a big screen</h2><p>Open this link on a TV, monitor or tablet that everyone can see. It shows the table, needs no profile, and holds only what players may know. Anyone on your network who has the link can open it.</p>
+    {token === null ? <p>Loading…</p> : url ? <><input readOnly class="mono" value={url} aria-label="Link to the table" onFocus={(e) => e.currentTarget.select()} /><div class="row"><a class="btn primary" href={url} target="_blank" rel="noreferrer">Open it here</a><button onClick={() => void link({ renew: true })}>Make a new link</button><button onClick={() => void link({ off: true })}>Turn off</button></div></> : <div><button class="primary" onClick={() => void link({})}>Make a link</button></div>}</section>;
 }
 
 export function ScreenControl() {
@@ -33,11 +34,10 @@ export function ScreenControl() {
   const s: Stage = v.all!;
   const send = async (b: object) => { try { const r = await api<StageAnswer & { fx?: { kind: string; sides?: number; result?: number; text?: string } }>('POST', 'stage', b); f.set(r); if (r.fx?.kind === 'die') say(`The d${r.fx.sides} shows ${r.fx.result}.`); if (r.fx && 'do' in b && (b as { do: string }).do === 'pick') say(`Picked: ${r.fx.text}.`); return ''; } catch (e) { const t = errorText(e); say(t, true); return t; } };
   const now = v.mode === 'scene' ? s.scenes.find((x) => x.id === s.scene) : undefined;
-  return <><section class="panel stack tight"><div class="row between"><h2>On the screen now: {now ? now.name : VIEWS.find(([k]) => k === v.mode)?.[1]}</h2></div>
-    <div class="viewpick" role="group" aria-label="What the screen shows">{VIEWS.map(([k, n, tip]) => <button key={k} aria-pressed={v.mode === k} data-tip={tip} onClick={() => void send({ do: 'show', mode: k })}>{n}</button>)}</div>
-    {now && <div class="nowscene"><SceneView s={showScene(now)} pic={(id) => `/api/stage/scene/${id}`} /></div>}
+  return <><section class="panel stack tight"><div class="row between"><h2>On the table now: {now ? now.name : VIEWS.find(([k]) => k === v.mode)?.[1]}</h2></div><p>The big screen and every player’s Table page show the same.</p>
+    <div class="viewpick" role="group" aria-label="What the table shows">{VIEWS.map(([k, n, tip]) => <button key={k} aria-pressed={v.mode === k} data-tip={tip} onClick={() => void send({ do: 'show', mode: k })}>{n}</button>)}</div>
     {now?.lines && now.lines.length > 0 && <Live s={now} send={send} />}
-    <label class="check set_"><input type="checkbox" checked={v.phones} onChange={() => void send({ do: 'phones', on: !v.phones })} /><span><b>Also on players’ phones</b><small class="block">Scenes, the party, weather and effects appear on their Table page, and a line at the top of other pages leads there. Good when there is no big screen.</small></span></label></section>
+    <TablePreview /></section>
     <div class="setgrid"><section class="panel stack tight"><h2>Weather</h2><p class="soft">Drawn over whatever is on the screen, until you change it.{now?.mood && now.mood !== 'none' && s.mood === 'none' && ` This scene brings its own: ${MOOD_NAMES[now.mood].toLowerCase()}.`}</p><div class="viewpick" role="group" aria-label="Weather">{MOODS.map((m) => <button key={m} aria-pressed={s.mood === m} onClick={() => void send({ do: 'mood', mood: m })}>{MOOD_NAMES[m]}</button>)}</div></section>
       <section class="panel stack tight"><h2>Effects</h2><p class="soft">Each plays once.</p><div class="row">{EFFECTS.filter((k) => FX[k]).map((k) => <button key={k} data-tip={FX[k][1]} onClick={() => void send({ do: 'fx', fx: { kind: k } })}>{FX[k][0]}</button>)}</div>
         <div class="row"><select aria-label="Which die" style={{ width: 'auto' }} value={sides} onChange={(e) => setSides(e.currentTarget.value)}>{[4, 6, 8, 10, 12, 20, 100].map((n) => <option key={n} value={n}>d{n}</option>)}</select><button data-tip="Everyone watches it land. You see the result too." onClick={() => void send({ do: 'fx', fx: { kind: 'die', sides: Number(sides) } })}><Icon n="d20" />Roll it big</button></div>

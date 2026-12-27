@@ -16,7 +16,7 @@ import { newId, writeJson, type Store } from './store.ts';
 
 interface Saved { settings: TableSettings; /** the fight players see */ shown: string | null; token: string; /** characters who aren't at the table */ away: string[]; /** the code in the QR for joining, and the address players use */ join: string; address: string }
 interface Step { was: Encounter; chars: { before: Character; after: Character }[]; what: string; /** steps on the map by the same person in the same turn are taken back together */ walk?: string }
-interface Listener { res: ServerResponse; me: Profile | null }
+interface Listener { res: ServerResponse; me: Profile | null; ghost?: boolean }
 
 const d = (sides: number) => randomInt(1, sides + 1);
 const NAMES: Partial<Record<Op['do'], string>> = { hp: 'hit points', next: 'next turn', previous: 'previous turn', tag: 'condition', untag: 'condition', uncondition: 'condition', remove: 'removal', clean: 'clearing the fallen', clear: 'clearing', start: 'starting the fight', fight: 'who is in the fight', end: 'ending the fight', reset: 'the reset', initiative: 'initiative', 'roll-initiative': 'initiative' };
@@ -63,15 +63,16 @@ export class Table {
   private shown() { return this.saved.shown ? this.store.encounters.get(this.saved.shown) : undefined; }
 
   // ---- open screens
-  listen(res: ServerResponse, me: Profile | null) {
-    const l = { res, me };
+  /** ghost: a DM looking through this player's eyes, which doesn't mean the player is there */
+  listen(res: ServerResponse, me: Profile | null, ghost = false) {
+    const l = { res, me, ghost };
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
     res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ build: this.build() })}\n\n`);
     const beat = setInterval(() => res.write(': still here\n\n'), 20_000);
     this.listeners.add(l);
     res.on('close', () => { clearInterval(beat); this.listeners.delete(l); });
   }
-  online(id: string) { for (const l of this.listeners) if (l.me?.id === id) return true; return false; }
+  online(id: string) { for (const l of this.listeners) if (l.me?.id === id && !l.ghost) return true; return false; }
   /** The finished characters who are at the table. */
   playing(): Person[] { return [...this.store.characters.values()].filter((c) => c.build.done && !this.saved.away.includes(c.id)).flatMap((c) => this.person(c.id) ?? []); }
   tell(event: string, data: unknown = {}, who: (l: Listener) => boolean = () => true) { for (const l of this.listeners) if (who(l)) l.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }

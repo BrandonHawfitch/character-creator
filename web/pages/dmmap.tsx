@@ -56,7 +56,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
   const [lamp, setLamp] = useState('20,40');
   const [size, setSize] = useState('1');
   const [paint, setPaint] = useState<'+' | '-' | '.'>('+');
-  /** whose eyes the DM looks through: '' everything, 'all' the shared screen, 't:<group>', 'c:<combatant>'. It changes nothing for anyone. */
+  /** whose eyes the DM looks through: '' everything, 'all' the table, 't:<group>', 'c:<combatant>'. It changes nothing for anyone. */
   const [as, setAs] = useState('');
   /** whose fog the brush changes */
   const [layer, setLayer] = useState('all');
@@ -280,7 +280,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail }: Props &
     </div>
     <div class="mapmain"><Board ref={board} scene={scene} marks={marks} tiles={tiles} tick={tick} onTap={onTap} onDrag={onDrag} onHover={(q) => setOver((was) => (q && was && !draft.move && Math.floor(q.x * 6) === Math.floor(was.x * 6) && Math.floor(q.y * 6) === Math.floor(was.y * 6) ? was : q))} cursor={placing.length || tab === 'build' || tab === 'fog' ? 'crosshair' : overDoor ? 'pointer' : undefined} label={`Battle map with ${scene.pieces.length} combatants. The list beside it selects them, and the arrow keys move the selected ones.`}><MapButtons board={board} />
       <div class="maptop"><div class="row"><button class="iconbtn hidepanel" aria-label={slim ? 'Show the tools' : 'Hide the tools'} data-tip={slim ? 'Show the tools beside the map' : 'Hide the tools, for a larger map'} onClick={() => { setSlim(!slim); localStorage.setItem('mapSlim', slim ? 'off' : 'on'); }}><Icon n={slim ? 'right' : 'back'} /></button>
-        <label class={`seeas${eye ? ' on' : ''}`} data-tip="Look at the map as a player would. This only changes your own screen, never the fog."><Icon n="eye" /><b class="onlywide">See as</b><select value={eye} onChange={(x) => { setAs(x.currentTarget.value); if (tab === 'build') setTab('move'); }} aria-label="See as"><option value="">Yourself</option><option value="all">The shared screen</option>{someone}</select></label>{eye && <button onClick={() => setAs('')}>Back to everything</button>}</div>
+        <label class={`seeas${eye ? ' on' : ''}`} data-tip="Look at the map as a player would. This only changes your own screen, never the fog."><Icon n="eye" /><b class="onlywide">See as</b><select value={eye} onChange={(x) => { setAs(x.currentTarget.value); if (tab === 'build') setTab('move'); }} aria-label="See as"><option value="">Yourself</option><option value="all">The table</option>{someone}</select></label>{eye && <button onClick={() => setAs('')}>Back to everything</button>}</div>
         {eye && <label class="check pill_" data-tip="Off: exactly what they see. On: what they can’t see stays faintly visible to you, which helps while painting."><input type="checkbox" checked={faint} onChange={() => { setFaint(!faint); localStorage.setItem('mapFaint', faint ? 'off' : 'on'); }} />Show the rest faintly</label>}</div>
       <p role="status" class={hint || told || watcher ? 'mapsay pill_' : 'mapsay'}>{hint}{(told || watcher) && <span class="block">{told || limits(watcher!)}</span>}</p></Board></div>
     {ask === 'picture' && <Dialog wide title="The map’s picture" onClose={() => setAsk(null)}><Lay {...{ e, act }} onClose={() => setAsk(null)} /></Dialog>}

@@ -83,6 +83,22 @@ it('rolls use the character’s own bonus, once, by their own player', async () 
   expect((await post({ do: 'answer', id: r, who: aria, mode: 'adv' }, ann)).body.posts.find((p: any) => p.id === r).roll.chars[0].detail).toMatch(/ and .* with advantage/);
   expect((await post({ do: 'roll', id: r, who: bo })).status).toBe(200);
 });
+it('the table shows what was asked, and only how many have answered', async () => {
+  const shown = async () => (await call('GET', 'shown/posts', undefined, ben)).body.posts;
+  const secret = await send({ tool: 'message', text: 'Only for Ann', to: [A] });
+  const q = await send({ tool: 'ask', kind: 'text', text: 'What do you fear?', to: [A, B], screen: true });
+  await post({ do: 'answer', id: q, value: 'Drowning' }, ann);
+  const r = await send({ tool: 'roll', roll: { what: 'perception', dc: 17, chars: [aria, bo] }, screen: true });
+  await post({ do: 'answer', id: r, who: aria, die: 13 }, ann);
+  const l = await shown();
+  expect(l.find((p: any) => p.id === secret)).toBeUndefined();
+  expect(l.find((p: any) => p.id === q)).toMatchObject({ text: 'What do you fear?', got: [1, 2] });
+  expect(l.find((p: any) => p.id === r)).toMatchObject({ roll: { name: 'Perception', chars: [] }, got: [1, 2] });
+  expect(JSON.stringify(l)).not.toMatch(/Drowning|"dc"|Only for Ann|"total"/);
+  await post({ do: 'close', id: q });
+  expect((await shown()).find((p: any) => p.id === q)).toBeUndefined();
+  await post({ do: 'delete', id: r });
+});
 it('handout pictures are only for those they were sent to', async () => {
   const pic = Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG letter')]);
   const up = (c: string) => fetch(base + 'posts/picture', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: c }, body: pic });

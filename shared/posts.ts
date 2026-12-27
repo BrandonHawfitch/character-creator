@@ -28,7 +28,7 @@ export interface Post {
   roll?: { what: string; dc?: number; tell?: boolean; chars: string[] };
   /** may players answer a message? */
   reply?: boolean;
-  /** also on the shared screen */
+  /** also on the table, for everyone to see */
   screen?: boolean;
   /** when time runs out; seconds is what it was set to, left what remains while paused (ms) */
   seconds?: number; ends?: number; left?: number;
@@ -62,6 +62,7 @@ export interface Seen {
   options?: string[]; multi?: boolean; kind?: Post['kind']; show?: Post['show']; when?: Post['when']; results?: Results; answer?: Answer['v'];
   roll?: { name: string; chars: { id: string; name: string; bonus: number; lean: 'normal' | 'adv' | 'dis'; total?: number; detail?: string; pass?: boolean }[] };
   reply?: boolean; thread: Omit<Line, 'who'>[]; ends?: number; left?: number; image?: boolean;
+  /** on the table: how many have answered, of how many */ got?: [number, number];
 }
 export interface Roller { id: string; name: string; owner: string; bonus: number; lean: 'normal' | 'adv' | 'dis' }
 export function seenBy(p: Post, me: string, now: number, name: (id: string) => string, roller: (id: string, what: string) => Roller | undefined): Seen | undefined {
@@ -76,8 +77,11 @@ export function seenBy(p: Post, me: string, now: number, name: (id: string) => s
     ...(p.tool === 'message' && p.reply || p.tool === 'note' ? { reply: true } : {}), ...(p.ends !== undefined ? { ends: p.ends } : {}), ...(p.left !== undefined ? { left: p.left } : {}), ...(p.image ? { image: true } : {}),
   };
 }
-/** What the shared screen shows: only posts meant for it, and of a vote only what every player may see. */
+/** A message leaves the table by itself after this long; it stays in the inbox. */
+export const MESSAGE_FOR = 120_000;
+/** What the table shows: only posts meant for it. Of a vote only what every player may see, and of answers and rolls only how many are in. */
 export function onScreen(p: Post, now: number, name: (id: string) => string): Seen | undefined {
-  if (p.draft || !p.screen || (p.tool !== 'timer' && p.closed && p.tool !== 'vote')) return undefined;
-  return { id: p.id, tool: p.tool, at: p.at, text: p.text, open: isOpen(p, now), unread: false, alone: false, thread: [], ...(p.title ? { title: p.title } : {}), ...(p.options ? { options: p.options } : {}), ...(p.tool === 'vote' ? { show: p.show ?? 'none', when: p.when ?? 'closed' } : {}), ...(shows(p, now) ? { results: results(p, name, p.show === 'names') } : {}), ...(p.ends !== undefined ? { ends: p.ends } : {}), ...(p.left !== undefined ? { left: p.left } : {}), ...(p.image ? { image: true } : {}) };
+  if (p.draft || !p.screen || (p.tool !== 'timer' && p.closed && p.tool !== 'vote') || p.tool === 'note' || (p.tool === 'message' && now - p.at > MESSAGE_FOR)) return undefined;
+  const got = p.tool === 'roll' ? p.roll!.chars : p.tool === 'ask' || p.tool === 'vote' ? p.to : undefined;
+  return { id: p.id, tool: p.tool, at: p.at, text: p.text, open: isOpen(p, now), unread: false, alone: false, thread: [], ...(p.title ? { title: p.title } : {}), ...(got ? { got: [got.filter((x) => p.answers[x]).length, got.length] as [number, number] } : {}), ...(p.roll ? { roll: { name: rollName(p.roll.what), chars: [] } } : {}), ...(p.options ? { options: p.options } : {}), ...(p.tool === 'vote' ? { show: p.show ?? 'none', when: p.when ?? 'closed' } : {}), ...(shows(p, now) ? { results: results(p, name, p.show === 'names') } : {}), ...(p.ends !== undefined ? { ends: p.ends } : {}), ...(p.left !== undefined ? { left: p.left } : {}), ...(p.image ? { image: true } : {}) };
 }

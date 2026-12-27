@@ -74,7 +74,7 @@ export class Posts {
       if (spare.length) { this.posts = this.posts.filter((p) => !spare.includes(p)); await this.sweep(spare); }
       await writeJson(this.file, { tools: this.tools, posts: this.posts });
       this.wind();
-      this.w.tell((me) => hit === 'all' || (me ? me.role === 'dm' || hit.some((p) => !p.draft && p.to.includes(me.id)) : true));
+      this.w.tell((me) => hit === 'all' || (me ? me.role === 'dm' || hit.some((p) => !p.draft && (p.screen || p.to.includes(me.id))) : true));
     });
   }
   /** Pictures go with the last post that shows them. */
@@ -106,7 +106,7 @@ export class Posts {
     if (d.image && !fs.existsSync(path.join(this.dir, d.image))) throw no(400, 'Add the picture again.');
     if (d.tool === 'timer' && !d.seconds) throw no(400, 'Set how long the timer runs.');
     if (d.tool === 'roll' && !d.roll) throw no(400, 'Choose what to roll.');
-    return { ...d, options: listed ? d.options : undefined, screen: d.tool === 'vote' || d.tool === 'timer' || d.tool === 'handout' ? d.screen : undefined, seconds: d.tool === 'vote' || d.tool === 'timer' ? d.seconds : undefined };
+    return { ...d, options: listed ? d.options : undefined, seconds: d.tool === 'vote' || d.tool === 'timer' ? d.seconds : undefined };
   }
   private make(d: Draft, draft: boolean): Post {
     const now = Date.now();
@@ -150,7 +150,7 @@ export class Posts {
       case 'clear': { const gone = this.posts.filter((p) => !p.draft && !(isOpen(p, now) && (asks(p.tool) || p.tool === 'timer'))); await this.change(() => { this.posts = this.posts.filter((p) => !gone.includes(p)); return gone; }); await this.sweep(gone); break; }
       case 'reply': { const p = this.find(b.id); const t = text(); if (!p.to.includes(b.who)) throw no(400, 'That player isn’t part of this.'); await this.change(() => { p.thread.push({ who: b.who, by: 'dm', text: t, at: now }); p.moved[b.who] = now; p.seen[me.id] = now; return [p]; }); break; }
       case 'more': { const p = this.find(b.id); const known = new Set(this.players().map((x) => x.id)); const add = (Array.isArray(b.to) ? b.to : []).filter((x: any) => known.has(x) && !p.to.includes(x)); if (p.tool === 'roll' || p.tool === 'note' || p.draft) throw no(400, 'That can’t be sent to more people.'); await this.change(() => { p.to.push(...add); for (const x of add) p.moved[x] = now; return [p]; }); break; }
-      case 'screen': { const p = this.find(b.id); await this.change(() => { p.screen = !!b.on; return [p]; }); break; }
+      case 'screen': { const p = this.find(b.id); await this.change(() => { p.screen = !!b.on; return 'all'; }); break; }
       case 'again': { const p = this.find(b.id); if (!isOpen(p, now)) throw no(409, 'That is closed.'); await this.change(() => { delete p.answers[b.who]; const owner = p.roll ? this.w.person(b.who)?.owner : b.who; if (owner && p.to.includes(owner)) p.moved[owner] = now; return [p]; }); break; }
       case 'roll': { const p = this.find(b.id); if (!p.roll?.chars.includes(b.who) || p.answers[b.who] || !isOpen(p, now)) throw no(409, 'That roll was already made.'); const a = this.rolled(p, b.who, b); await this.change(() => { if (p.answers[b.who]) throw no(409, 'That roll was already made.'); p.answers[b.who] = a; return [p]; }); break; }
       case 'timer': {

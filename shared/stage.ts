@@ -1,4 +1,4 @@
-/** What the DM puts on the table screen, and on players' phones if they like: a scene, a score, some weather, or nothing at all. */
+/** What the DM puts on the table: a scene, a score, some weather, or nothing at all. The big screen and every player's Table page show the same. */
 import type { Seen } from './encounter.ts';
 
 /** auto follows the game: the map or the turn order when there is one */
@@ -22,13 +22,13 @@ export interface Scene {
   /** comes with the scene */
   mood?: Mood;
 }
-export interface Stage { mode: Mode; scene?: string; mood: Mood; /** on the Table page of players' own devices too */ phones: boolean; scenes: Scene[] }
-export const EMPTY: Stage = { mode: 'auto', mood: 'none', phones: false, scenes: [] };
+export interface Stage { mode: Mode; scene?: string; mood: Mood; scenes: Scene[] }
+export const EMPTY: Stage = { mode: 'auto', mood: 'none', scenes: [] };
 export const LIMITS = { scenes: 200, lines: 30 };
 
 /** A scene as everyone may see it. */
 export interface ShownScene { id: string; title?: string; text?: string; image?: string; fit: 'whole' | 'fill'; lines: { id: string; name: string; value: number; max?: number }[] }
-export interface StageView { mode: Mode; mood: Mood; phones: boolean; scene?: ShownScene; party?: Seen[] }
+export interface StageView { mode: Mode; mood: Mood; scene?: ShownScene; party?: Seen[] }
 export const showScene = (s: Scene): ShownScene => ({
   id: s.id, ...(s.title ? { title: s.title } : {}), ...(s.text ? { text: s.text } : {}), ...(s.image ? { image: s.image } : {}), fit: s.fit ?? 'whole',
   lines: (s.rank ? [...(s.lines ?? [])].sort((a, b) => b.value - a.value) : s.lines ?? []).filter((l) => !l.hidden).map((l) => ({ id: l.id, name: l.name, value: l.value, ...(l.max ? { max: l.max } : {}) })),
@@ -37,5 +37,5 @@ export const showScene = (s: Scene): ShownScene => ({
 export function stageView(s: Stage, party: () => Seen[]): StageView {
   const scene = s.mode === 'scene' ? s.scenes.find((x) => x.id === s.scene) : undefined;
   const mode = s.mode === 'scene' && !scene ? 'auto' : s.mode;
-  return { mode, mood: s.mood !== 'none' ? s.mood : scene?.mood ?? 'none', phones: s.phones, ...(scene ? { scene: showScene(scene) } : {}), ...(mode === 'party' ? { party: party() } : {}) };
+  return { mode, mood: s.mood !== 'none' ? s.mood : scene?.mood ?? 'none', ...(scene ? { scene: showScene(scene) } : {}), ...(mode === 'party' ? { party: party() } : {}) };
 }

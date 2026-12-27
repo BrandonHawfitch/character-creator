@@ -1,8 +1,9 @@
-/** Votes, questions, messages, handouts, rolls and timers: the cards that slide in, the inbox, and what the table screen shows. */
+/** Votes, questions, messages, handouts, rolls and timers: the cards that slide in, the inbox, and what the table shows. */
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { asks, unread, type Post, type Results, type Seen, type Tools } from '../shared/posts.ts';
+import { asks, MESSAGE_FOR, unread, type Post, type Results, type Seen, type Tools } from '../shared/posts.ts';
 import { api } from './api.ts';
+import { asThem } from './as.ts';
 import { useFresh } from './live.ts';
 import { ToolsPanel } from './pages/dmtools.tsx';
 import { Dialog, errorText, Icon, Note, Segmented, useApp, useTitle } from './ui.tsx';
@@ -10,7 +11,7 @@ import { Dialog, errorText, Icon, Note, Segmented, useApp, useTitle } from './ui
 export interface Players { id: string; name: string; online: boolean; chars: string[] }
 /** all, players and chars are only sent to a DM */
 export interface PostsAnswer { tools: Tools; posts?: Seen[]; all?: Post[]; players?: Players[]; chars?: { id: string; name: string; owner: string }[]; now: number }
-interface Ctx { v?: PostsAnswer; error: unknown; send: (b: object) => Promise<string>; ago: () => number; open: boolean; setOpen: (o: boolean) => void }
+interface Ctx { v?: PostsAnswer; error: unknown; send: (b: object) => Promise<string>; ago: () => number; open: boolean; setOpen: (o: boolean) => void; /** the post that can be answered on the table in front of this player */ laid: string; setLaid: (id: string) => void }
 const PostsContext = createContext<Ctx>(null as unknown as Ctx);
 export const usePosts = () => useContext(PostsContext);
 export const PIC: Record<string, string> = { vote: 'vote', ask: 'ask', message: 'mail', handout: 'features', roll: 'd20', timer: 'clock', note: 'edit' };
@@ -23,6 +24,7 @@ export function PostsProvider({ children }: { children: ComponentChildren }) {
   const last = useRef<PostsAnswer>();
   if (f.v && f.v !== last.current) { last.current = f.v; skew.current = Date.now() - f.v.now; }
   const [open, setOpen] = useState(false);
+  const [laid, setLaid] = useState('');
   /** Answers with what went wrong, or nothing. */
   const send = async (b: object) => { try { f.set(await api<PostsAnswer>('POST', 'posts', b)); return ''; } catch (e) { f.again(); return errorText(e); } };
   // a DM hears of notes and replies by name, wherever they are
@@ -34,7 +36,7 @@ export function PostsProvider({ children }: { children: ComponentChildren }) {
     if (known.current && !open) for (const p of now) if (!known.current.has(`${p.id} ${p.moved.dm}`)) { const l = p.thread.at(-1); say(`${f.v.players?.find((x) => x.id === (l?.who ?? p.to[0]))?.name ?? 'A player'} wrote to you.`); buzz(40); }
     known.current = keys;
   }, [f.v]);
-  return <PostsContext.Provider value={{ v: f.v, error: f.error, send, ago: () => Date.now() - skew.current, open, setOpen }}>{children}{open && me.role === 'dm' && <Dialog wide title="Table tools" onClose={() => setOpen(false)}><ToolsPanel /></Dialog>}</PostsContext.Provider>;
+  return <PostsContext.Provider value={{ v: f.v, error: f.error, send, ago: () => Date.now() - skew.current, open, setOpen, laid, setLaid }}>{children}{open && me.role === 'dm' && <Dialog wide title="Table tools" onClose={() => setOpen(false)}><ToolsPanel /></Dialog>}</PostsContext.Provider>;
 }
 /** Waiting for this player: new, or still without their answer. */
 const answered = (p: Seen) => (p.roll ? p.roll.chars.every((c) => c.total !== undefined) : p.answer !== undefined);
@@ -122,7 +124,7 @@ export function PostBody({ p, from = 'posts/handout' }: { p: Seen; from?: string
   const form = can && (p.tool === 'vote' || p.tool === 'ask') && (p.answer === undefined || change);
   const names = p.options && Array.isArray(p.answer) ? p.answer.map((i) => p.options![i]).join(', ') : p.answer;
   return <div class="stack tight postbody">
-    {p.image && <a class="handpic" href={`/api/${from}/${p.id}`} target="_blank" rel="noreferrer" data-tip="Open the picture on its own"><img src={`/api/${from}/${p.id}`} alt={p.title || 'Picture from the DM'} /></a>}
+    {p.image && <a class="handpic" href={asThem(`/api/${from}/${p.id}`)} target="_blank" rel="noreferrer" data-tip="Open the picture on its own"><img src={asThem(`/api/${from}/${p.id}`)} alt={p.title || 'Picture from the DM'} /></a>}
     {p.text && <Paragraphs text={p.text} />}
     {p.tool === 'vote' && p.open && <small>{p.show === 'none' ? 'Only the DM sees the result.' : p.show === 'names' ? `Everyone sees who chose what${p.when === 'live' ? '' : ', once it closes'}.` : `Everyone sees the totals${p.when === 'live' ? '' : ' once it closes'}. The DM sees who chose what.`}</small>}
     {p.open && p.ends !== undefined && p.tool === 'vote' && <Left p={p} now={ago} />}
@@ -145,12 +147,12 @@ export const titleOf = (p: { tool: string; title?: string; roll?: { name?: strin
 
 export function PostBar({ page }: { page?: string }) {
   const { me } = useApp();
-  const { v, send, ago, open } = usePosts();
+  const { v, send, ago, open, laid } = usePosts();
   const [at, setAt] = useState('');
   const [away, setAway] = useState<string[]>([]);
   const timers = (me.role === 'dm' ? (v?.tools.timer ? v.all ?? [] : []) : v?.posts ?? []).filter((p) => p.tool === 'timer' && !('draft' in p && p.draft) && !('closed' in p && p.closed && !p.ends));
   // the card on screen stays until it is put away, even once it is answered or read elsewhere
-  const list = me.role === 'dm' || page === 'inbox' ? [] : (v?.posts ?? []).filter((p) => p.tool !== 'timer' && ((p.unread && !(p.tool === 'note' && !p.thread.length) && !away.includes(`${p.id} ${p.thread.length} ${p.open}`)) || p.id === at));
+  const list = me.role === 'dm' || page === 'inbox' ? [] : (v?.posts ?? []).filter((p) => p.tool !== 'timer' && p.id !== laid && ((p.unread && !(p.tool === 'note' && !p.thread.length) && !away.includes(`${p.id} ${p.thread.length} ${p.open}`)) || p.id === at));
   const p = list.find((x) => x.id === at) ?? list[0];
   useEffect(() => { if (p && p.id !== at) { setAt(p.id); buzz([40, 50, 40]); } }, [p?.id]);
   const put = () => { if (!p) return; setAway([...away, `${p.id} ${p.thread.length} ${p.open}`]); setAt(''); void send({ do: 'read', ids: [p.id] }); };
@@ -184,16 +186,24 @@ export const when = (t: number) => { const d = new Date(t); return d.toDateStrin
 
 // ---------------------------------------------------------------- the screen for the whole table
 
-export function ScreenPosts({ token }: { token: string }) {
-  const f = useFresh<{ posts: Seen[]; now: number }>(() => api('GET', `screen/${token}/posts`), (w) => w === 'posts', token);
+/** Table tools on the table. In the app, players answer right there instead of on a card. */
+export function ScreenPosts({ from, app }: { from: string; app?: boolean }) {
+  const f = useFresh<{ posts: Seen[]; now: number }>(() => api('GET', `${from}/posts`), (w) => w === 'posts', from);
+  const ctx = usePosts() as Ctx | null;
   const skew = useRef(0);
   const last = useRef<unknown>();
   if (f.v && f.v !== last.current) { last.current = f.v; skew.current = Date.now() - f.v.now; }
   const now = () => Date.now() - skew.current;
   const list = f.v?.posts ?? [];
-  // one thing at a time: the newest handout or vote. A closed vote stays until something else is sent or it is deleted
+  // one thing at a time: the newest. A closed vote stays until something else is sent or it is taken off
   const p = list.filter((x) => x.tool !== 'timer').at(-1);
-  const timers = list.filter((x) => x.tool === 'timer');
+  // in the app, timers run at the top of every page
+  const timers = app ? [] : list.filter((x) => x.tool === 'timer');
+  useEffect(() => { if (p?.tool !== 'message') return; const t = setTimeout(f.again, Math.max(0, p.at + MESSAGE_FOR - now()) + 200); return () => clearTimeout(t); }, [p?.id]);
+  const own = app ? ctx?.v?.posts?.find((x) => x.id === p?.id) : undefined;
+  useEffect(() => { if (!app || !ctx) return; ctx.setLaid(own?.id ?? ''); return () => ctx.setLaid(''); }, [own?.id]);
+  useEffect(() => { if (own?.unread) void ctx!.send({ do: 'read', ids: [own.id] }); }, [own?.id, own?.unread]);
   if (!p && !timers.length) return null;
-  return <aside class="screenposts">{timers.map((t) => <Countdown key={t.id} p={t} now={now} big />)}{p && <section class="panel stack tight" key={p.id}>{(p.title || p.tool === 'vote') && <h2>{titleOf(p)}</h2>}{p.image && <img src={`/api/screen/${token}/handout/${p.id}`} alt={p.title ?? 'Picture from the DM'} />}{p.text && <Paragraphs text={p.text} />}{p.open && p.tool === 'vote' && p.ends !== undefined && <Left p={p} now={now} />}{p.results ? <ResultBars options={p.options!} r={p.results} /> : p.options && <ul class="plainopts">{p.options.map((o) => <li key={o}>{o}</li>)}</ul>}</section>}</aside>;
+  const inside = p && (own ? <><h2><Icon n={PIC[p.tool]} />{titleOf(own)}</h2><PostBody key={p.id} p={own} /></> : <>{(p.title || p.tool !== 'handout') && <h2>{titleOf(p)}</h2>}{p.image && <img src={asThem(`/api/${from}/handout/${p.id}`)} alt={p.title ?? 'Picture from the DM'} />}{p.text && <Paragraphs text={p.text} />}{p.open && p.tool === 'vote' && p.ends !== undefined && <Left p={p} now={now} />}{p.results ? <ResultBars options={p.options!} r={p.results} /> : p.options && <ul class="plainopts">{p.options.map((o) => <li key={o}>{o}</li>)}</ul>}{p.open && p.got && p.got[1] > 0 && <p class="soft">{p.got[0]} of {p.got[1]} {p.tool === 'roll' ? 'have rolled' : p.tool === 'vote' ? 'have voted' : 'have answered'}</p>}</>);
+  return <aside class={app ? 'ontable' : 'screenposts'}>{timers.map((t) => <Countdown key={t.id} p={t} now={now} big />)}{p && <section class="panel stack tight" key={p.id}>{inside}</section>}</aside>;
 }

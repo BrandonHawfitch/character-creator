@@ -260,7 +260,7 @@ export function sights(s: Scene, people: People) {
     return spots(s, people, of(id), c.hidden ? { ...c, hidden: false } : c);
   };
   const placed = () => s.combatants.filter((c) => c.character && m.tokens[c.id]);
-  /** Whether any of these know where someone is; "all" is for the shared screen, which needs every character to. */
+  /** Whether any of these know where someone is; "all" is for the table, which needs every character to. */
   const sees = (ids: string[] | 'all', c: Combatant): boolean => { if (ids !== 'all') return ids.some((id) => notices(id, c)); const on = placed(); return on.length ? !c.hidden && on.every((x) => notices(x.id, c)) : spots(s, people, all(), c); };
   /** Says why someone does or doesn't see a square, so the DM never has to guess. */
   const why = (id: string, x: number, y: number, name: (c: Combatant) => string): string => {
@@ -286,7 +286,7 @@ export function sights(s: Scene, people: People) {
   };
   /** Several characters of one player see what any of them sees. */
   const any = (ids: string[]): Sight => { const all = ids.map(of); return { level: Uint8Array.from({ length: n }, (_, i) => Math.max(0, ...all.map((a) => a.level[i]))), sharp: Uint8Array.from({ length: n }, (_, i) => Number(all.some((a) => a.sharp[i]))) }; };
-  /** The shared screen shows only what every character may know, so it gives nothing away when the party splits. */
+  /** The table shows only what every character may know, so it gives nothing away when the party splits. */
   const all = (): Sight => {
     const on = placed().map((c) => of(c.id));
     if (!on.length) { const level = new Uint8Array(n); paint(m, ['all'], level); return { level, sharp: new Uint8Array(n) }; }

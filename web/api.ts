@@ -1,3 +1,4 @@
+import { asThem } from './as.ts';
 import { mergePacks } from '../shared/engine.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import type { ImportResult } from '../shared/import/index.ts';
@@ -7,7 +8,7 @@ export class ApiError extends Error { status: number; data: any; constructor(sta
 export async function api<T = any>(method: string, url: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(`/api/${url}`, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), ...init });
+    r = await fetch(asThem(`/api/${url}`), { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), ...init });
   } catch { throw new ApiError(0, 'Can’t reach the server. Check that the Pi is on and you’re on the same network.', null); }
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new ApiError(r.status, data?.error ?? `The server answered with an error (${r.status}).`, data);

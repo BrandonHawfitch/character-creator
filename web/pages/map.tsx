@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { beside, DIRS, doorsBy, feetBetween, reach, sharing, stepTo, type Body, type Grid, type MapOp, type MapView, type Mine, type SeenToken, type WallKind } from '../../shared/map.ts';
 import type { Character, Edition } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
+import { asThem } from '../as.ts';
 import { Board, Tiles, type BoardApi, type Held, type Point, type Scene } from '../board.tsx';
 import { useFresh, useTable } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
@@ -18,7 +19,7 @@ export const useMap = (from = 'table') => useFresh<MapAnswer>(() => api('GET', `
 export function useTiles(v: MapView | null | undefined, from: string) {
   const [tick, bump] = useState(0);
   const image = v?.image;
-  const tiles = useMemo(() => (image ? new Tiles(image, (want) => fetch(`/api/${from}/squares`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, want }) }), () => bump((n) => n + 1)) : undefined), [image, from]);
+  const tiles = useMemo(() => (image ? new Tiles(image, (want) => fetch(asThem(`/api/${from}/squares`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, want }) }), () => bump((n) => n + 1)) : undefined), [image, from]);
   useEffect(() => () => tiles?.close(), [tiles]);
   useEffect(() => { if (v && tiles) void tiles.need([...v.squares].flatMap((l, i) => (l > '0' ? [i] : []))); }, [v, tiles]);
   return { tiles, tick };
@@ -39,8 +40,8 @@ export function MapPage() {
   if (!r) return f.error ? <Note bad>{errorText(f.error)}</Note> : <p>Loading…</p>;
   if (me.role !== 'dm' && r.fight && !r.here.length) return <Join code={code ?? ''} r={r} done={f.set} />;
   if (r.map) return <Play r={r} v={r.map} set={f.set} again={f.again} />;
-  const [title, text] = !r.fight ? ['No map open right now', 'It appears here by itself when the DM opens one.'] : !r.has ? ['No map for this fight', 'The DM is running this one without a map. The turn order is on the Table page.'] : ['The DM is getting the map ready', 'It appears here by itself when they open it.'];
-  return <div class="stack"><h1>Map</h1><div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>{title}</h2><p>{text}</p>{r.fight && <a class="btn" href="#/table">Open the turn order</a>}</div></div>;
+  const [title, text] = !r.fight ? ['No map open right now', 'It appears here by itself when the DM opens one.'] : !r.has ? ['No map for this fight', 'The DM is running this one without a map. The turn order is under Table.'] : ['The DM is getting the map ready', 'It appears here by itself when they open it.'];
+  return <div class="stack"><h1>Map</h1><div class="panel stack tight" style={{ justifyItems: 'start' }}><h2>{title}</h2><p>{text}</p>{r.fight && <a class="btn" href="#/table/order">Open the turn order</a>}</div></div>;
 }
 
 function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnswer) => void; again: () => void }) {

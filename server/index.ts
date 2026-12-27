@@ -33,7 +33,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const trashed = fs.readdirSync(path.join(opts.data, 'trash')).filter((f) => f.startsWith('encounters-')).map((f) => fs.readFileSync(path.join(opts.data, 'trash', f), 'utf8'));
   if (!store.problems.some((p) => p.startsWith('encounters/'))) pictures.tidy((id) => [...store.encounters.values()].some((e) => e.map?.image?.id === id || e.map?.image?.source === id) || trashed.some((t) => t.includes(`"${id}"`)));
   const table = new Table(store, opts.data, pictures);
-  const stage = new Stage(store, opts.data, { party: () => table.partyView(), tell: (what, data, phones) => table.tell(what, data, (l) => !l.me || l.me.role === 'dm' || phones) });
+  const stage = new Stage(store, opts.data, { party: () => table.partyView(), tell: (what, data) => table.tell(what, data) });
   table.partyChanged = () => stage.partyChanged();
   const posts = new Posts(store, opts.data, { profiles: () => auth.list(), people: () => table.playing(), person: (x) => table.person(x), online: (x) => table.online(x), tell: (who) => table.tell('posts', {}, (l) => who(l.me)) });
   const books = new Books(store, opts.fetcher);
@@ -48,7 +48,7 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const edition = (v: unknown): Edition => { if (!EDITIONS.includes(v as Edition)) throw new HttpError(400, 'Choose an edition: 2014 or 2024.'); return v as Edition; };
   const options = (b: any): ImportOptions => ({ edition: edition(b.edition), hint: Object.hasOwn(KIND_LIST, b.hint ?? '') ? (b.hint as Kind) : undefined, title: typeof b.title === 'string' ? b.title.slice(0, 200) : undefined, filename: typeof b.filename === 'string' ? b.filename.slice(0, 200) : undefined, url: typeof b.url === 'string' && /^https?:/.test(b.url) ? b.url : undefined });
 
-  async function api(req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<void> {
+  async function api(req: IncomingMessage, res: ServerResponse, parts: string[], as?: string | null): Promise<void> {
     const m = req.method ?? 'GET';
     const [a, id, sub, subId] = parts;
     const ok = (v: unknown = { ok: true }, h?: Record<string, string>) => sendJson(req, res, 200, v, h);
@@ -67,18 +67,27 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
       throw new HttpError(404, 'Not found.');
     }
 
-    // ---- the shared screen: whoever has its link, no profile needed
-    if (a === 'screen') {
-      table.checkToken(id);
+    /** The table: one and the same for everyone who looks at it. */
+    const shown = async (sub?: string, subId?: string): Promise<void> => {
       if (m === 'GET' && sub === 'handout') { const p = await posts.picture(subId ?? '', null); return bytes(p.body, p.type); }
       if (m === 'GET' && sub === 'scene') { const p = await stage.picture(subId ?? '', null); return bytes(p.body, p.type); }
       if (m === 'GET') return sub === 'live' ? table.listen(res, null) : ok(sub === 'map' ? table.map() : sub === 'pic' ? { image: table.picture(subId ?? '') } : sub === 'posts' ? posts.view() : sub === 'stage' ? stage.view() : table.view());
       if (m === 'POST' && sub === 'squares') return bytes(await table.squares(await readJson(req)));
       throw new HttpError(404, 'Not found.');
-    }
+    };
+    // on a big screen: whoever has its link, no profile needed
+    if (a === 'screen') { table.checkToken(id); return shown(sub, subId); }
 
     // ---- profiles
-    const me = auth.me(req);
+    const self = auth.me(req);
+    let me = self;
+    // a DM looking at a player's device: answered as for that player, and nothing can be changed
+    if (as) {
+      if (self?.role !== 'dm') throw new HttpError(403, 'Only a DM can look at someone else’s view.');
+      if (m !== 'GET' && !(a === 'table' && id === 'squares') && !(a === 'shown' && id === 'squares')) throw new HttpError(403, 'You are only looking. Nothing was changed.');
+      me = auth.list().find((p) => p.id === as) ?? null;
+      if (!me || me.role === 'dm') throw new HttpError(404, 'That player is no longer here.');
+    }
     if (a === 'state' && m === 'GET') return ok({ profiles: auth.list(), me, problems: me?.role === 'dm' ? store.problems : [] });
     if (a === 'login' && m === 'POST') { const b = await readJson(req); return ok({ ok: true }, { 'Set-Cookie': await auth.login(b.id, b.pin) }); }
     if (a === 'logout' && m === 'POST') return ok({ ok: true }, { 'Set-Cookie': await auth.logout(req) });
@@ -98,7 +107,9 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
 
     const dmOnly = () => { if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can add or change library content.'); };
 
-    if (a === 'live' && m === 'GET') return table.listen(res, me);
+    if (a === 'live' && m === 'GET') return table.listen(res, me, !!as);
+    if (a === 'shown') return shown(id, sub);
+    if (a === 'table' && id === 'party' && m === 'GET') return ok(table.partyView());
     if (a === 'table' && id === 'squares' && m === 'POST') return bytes(await table.squares(await readJson(req), me));
     if (a === 'posts') {
       if (id === 'picture' && m === 'POST') { dmOnly(); return ok(await posts.addPicture(await file(12_000_000))); }
@@ -256,12 +267,12 @@ export function createApp(opts: { data: string; content?: string; dist?: string;
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
     try {
       if (!hostOk(req.headers.host)) throw new HttpError(403, 'Unknown host name. Add it to LOREFORGE_HOSTS on the server.');
-      const { pathname } = new URL(req.url ?? '/', 'http://x');
+      const { pathname, searchParams } = new URL(req.url ?? '/', 'http://x');
       const clean = decodeURIComponent(pathname);
-      if (clean.startsWith('/api/')) await api(req, res, clean.slice(5).split('/'));
+      if (clean.startsWith('/api/')) await api(req, res, clean.slice(5).split('/'), searchParams.get('as'));
       else files(req, res, clean);
     } catch (e) {
       if (res.headersSent) { res.destroy(); return; }

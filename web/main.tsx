@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'p
 import { compute } from '../shared/engine.ts';
 import type { Content } from '../shared/types.ts';
 import { api, contentChanged, flushAll, forget, heard, loadContent, openCharacter, type AppState, type Live } from './api.ts';
+import { AS } from './as.ts';
 import { connect, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage, TablePage } from './pages/table.tsx';
@@ -42,11 +43,11 @@ function App() {
   const toast = (t: Omit<Toast, 'id'>, ms: number) => { const id = ++n.current; setToasts((l) => [...l.slice(-2), { ...t, id }]); setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), ms); };
   const flip = () => { const t = dark ? 'light' : 'dark'; setDark(!dark); localStorage.setItem('theme', t); document.documentElement.dataset.theme = t; };
   const meId = state?.me?.id;
-  const screen = route[0] === 'screen' && !!route[1];
+  const screen = (route[0] === 'screen' && !!route[1]) || route[0] === 'shown';
   // what the server sends depends on who is asking, so a change of profile starts afresh
   useEffect(() => { if (screen || !meId) return; contentChanged(); return connect('/api/live'); }, [meId, state?.me?.role, screen]);
   useNews((what, d) => { if (what === 'character') heard(d.id, d.rev); else if (what === 'hello') heard(undefined); });
-  if (screen) return <ScreenPage token={route[1]} />;
+  if (screen) return <ScreenPage token={route[0] === 'shown' ? undefined : route[1]} />;
   if (!state) return <main class="gate">{error ? <><Note bad>{error}</Note><button onClick={() => void reload()}>Try again</button></> : <p>Loading…</p>}</main>;
   if (!state.me) return <Gate state={state} reload={reload} joining={route[0] === 'join'} />;
   const ctx: AppCtx = {
@@ -55,11 +56,11 @@ function App() {
     dice: (expr, label, crit) => { const r = rollDice(expr, label, crit); toast({ roll: r }, 9000); return r; },
   };
   const [a, id, sub, step] = route;
-  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage /> : a === 'map' ? <MapPage /> : a === 'inbox' && state.me.role !== 'dm' ? <InboxPage /> : a === 'join' && id ? <JoinPage code={id.toUpperCase()} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
+  const page = a === 'c' && id ? <CharacterPage key={id} id={id} view={sub} step={step} /> : a === 'library' ? <Library path={route.slice(1)} /> : a === 'import' ? <Workshop path={['import']} /> : a === 'workshop' ? <Workshop path={route.slice(1)} /> : a === 'dm' ? <DmPage path={route.slice(1)} /> : a === 'table' ? <TablePage view={id} /> : a === 'map' ? <MapPage /> : a === 'inbox' && state.me.role !== 'dm' ? <InboxPage /> : a === 'join' && id ? <JoinPage code={id.toUpperCase()} /> : a === 'profile' ? <Settings dark={dark} flip={flip} /> : <Home />;
   const nav = (h: string, t: string, on: boolean) => <a href={h} aria-current={on ? 'page' : undefined}>{t}</a>;
   return <AppContext.Provider value={ctx}><PostsProvider key={`${state.me.id} ${state.me.role}`}>
     <header class="top"><a class="brand" href="#/"><Icon n="d20" />Loreforge</a><nav aria-label="Main">{nav('#/', 'Characters', !a || a === 'c')}{nav('#/library', 'Library', a === 'library')}{state.me.role === 'dm' ? <>{nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}{nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}</> : <>{nav('#/table', 'Table', a === 'table')}{nav('#/map', 'Map', a === 'map' || a === 'join')}</>}</nav>
-      <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button><InboxButton /><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a><button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button></header>
+      {!AS && <button class="themebtn iconbtn" onClick={flip} aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}><Icon n="theme" /></button>}<InboxButton /><a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance"><Icon n="gear" />{state.me.name}</a>{!AS && <button class="quiet" onClick={async () => { await flushAll(); await api('POST', 'logout', {}); forget(); location.hash = '#/'; await reload(); }}>Switch</button>}</header>
     <PostBar page={a} />
     <ShowingBar page={a} />
     <main><Catch key={a === 'library' ? 'library' : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}>{state.problems.map((p) => <Note bad key={p}>{p}</Note>)}{page}</Catch></main>

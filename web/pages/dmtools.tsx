@@ -7,8 +7,8 @@ import { Left, Paragraphs, PIC, ResultBars, Talk, usePosts, when, Write } from '
 import { Confirm, errorText, Field, Icon, Note, Segmented, useApp } from '../ui.tsx';
 
 type SendTool = Exclude<Tool, 'note'>;
-interface Form { tool: SendTool; text: string; title: string; /** null is everyone */ to: string[] | null; options: string[]; multi: boolean; show: 'none' | 'totals' | 'names'; when: 'live' | 'closed'; kind: 'text' | 'number' | 'choice'; what: string; dc: string; tell: boolean; chars: string[] | null; reply: boolean; screen: boolean; min: string; sec: string; image?: string; from?: string }
-const blank = (tool: SendTool): Form => ({ tool, text: '', title: '', to: null, options: ['Yes', 'No'], multi: false, show: 'totals', when: 'closed', kind: 'text', what: 'perception', dc: '', tell: false, chars: null, reply: true, screen: false, min: tool === 'timer' ? '1' : '', sec: '' });
+interface Form { tool: SendTool; text: string; title: string; /** null is everyone */ to: string[] | null; options: string[]; multi: boolean; show: 'none' | 'totals' | 'names'; when: 'live' | 'closed'; kind: 'text' | 'number' | 'choice'; what: string; dc: string; tell: boolean; chars: string[] | null; reply: boolean; /** on the table; left alone, whatever goes to everyone does */ screen?: boolean; min: string; sec: string; image?: string; from?: string }
+const blank = (tool: SendTool): Form => ({ tool, text: '', title: '', to: null, options: ['Yes', 'No'], multi: false, show: 'totals', when: 'closed', kind: 'text', what: 'perception', dc: '', tell: false, chars: null, reply: true, min: tool === 'timer' ? '1' : '', sec: '' });
 const NAME: Record<SendTool, string> = { vote: 'Vote', ask: 'Question', message: 'Message', handout: 'Handout', roll: 'Roll', timer: 'Timer' };
 /** What was being written survives closing the panel. */
 let kept: Form | null = null;
@@ -27,7 +27,7 @@ export function ToolsPanel() {
   if (!v?.all) return error ? <Note bad>{errorText(error)}</Note> : <p>Loading…</p>;
   const now = v.now;
   const on = TOOLS.filter((t): t is SendTool => t !== 'note' && v.tools[t]);
-  const use = (p: Post, from?: string) => { const s = p.seconds ?? 0; setF({ ...blank(p.tool as SendTool), text: p.text, title: p.title ?? '', to: p.to.length && from ? p.to : null, options: p.options ?? ['', ''], multi: !!p.multi, show: p.show ?? 'totals', when: p.when ?? 'closed', kind: p.kind ?? 'text', what: p.roll?.what ?? 'perception', dc: p.roll?.dc ? String(p.roll.dc) : '', tell: !!p.roll?.tell, chars: from && p.roll?.chars.length ? p.roll.chars : null, reply: p.reply ?? true, screen: !!p.screen, min: s ? String(Math.floor(s / 60)) : '', sec: s % 60 ? String(s % 60) : '', image: p.image, from }); top.current?.scrollIntoView({ block: 'nearest' }); };
+  const use = (p: Post, from?: string) => { const s = p.seconds ?? 0; setF({ ...blank(p.tool as SendTool), text: p.text, title: p.title ?? '', to: p.to.length && from ? p.to : null, options: p.options ?? ['', ''], multi: !!p.multi, show: p.show ?? 'totals', when: p.when ?? 'closed', kind: p.kind ?? 'text', what: p.roll?.what ?? 'perception', dc: p.roll?.dc ? String(p.roll.dc) : '', tell: !!p.roll?.tell, chars: from && p.roll?.chars.length ? p.roll.chars : null, reply: p.reply ?? true, screen: p.draft ? !!p.screen : undefined, min: s ? String(Math.floor(s / 60)) : '', sec: s % 60 ? String(s % 60) : '', image: p.image, from }); top.current?.scrollIntoView({ block: 'nearest' }); };
   const live = [...v.all].reverse().filter((p) => !p.draft && isOpen(p, now) && (asks(p.tool) || p.tool === 'timer'));
   const talks = [...v.all].filter((p) => p.tool === 'note' || p.tool === 'message').sort((a, b) => (b.moved.dm ?? b.at) - (a.moved.dm ?? a.at)).filter((p) => !p.draft);
   const drafts = [...v.all].reverse().filter((p) => p.draft);
@@ -43,7 +43,7 @@ export function ToolsPanel() {
     {drafts.length > 0 && <section class="stack tight"><h3>Kept for later</h3>{drafts.map(row)}</section>}
     {past.length > 0 && <details open={past.length < 4}><summary>Closed and sent ({past.length})</summary><div class="stack tight">{past.map(row)}</div></details>}
     {(past.length > 0 || talks.length > 0) && <div><button class="quiet" onClick={() => setClear(true)}>Clear what’s finished</button></div>}
-    {!v.all.length && !f && on.length > 0 && <p class="soft">Choose what to send. It slides in on each player’s screen, whatever page they’re on.</p>}
+    {!v.all.length && !f && on.length > 0 && <p class="soft">Choose what to send. It slides in on each player’s screen, whatever page they’re on. What goes to everyone is on the table too.</p>}
     {clear && <Confirm title="Clear what’s finished?" yes="Delete for everyone" onClose={() => setClear(false)} onYes={() => void send({ do: 'clear' }).then((e) => say(e || 'Cleared.', !!e))}><p>Deletes closed votes, questions and rolls, and all messages, notes and handouts, from the players’ inboxes too. This can’t be undone. Open ones and those kept for later stay.</p></Confirm>}
   </div>;
 }
@@ -59,17 +59,18 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
   const t = f.tool;
   const list = t === 'vote' || (t === 'ask' && f.kind === 'choice');
   const seconds = (Number(f.min) || 0) * 60 + (Number(f.sec) || 0);
+  const onTable = f.screen ?? !(t === 'roll' ? f.chars : f.to);
   const post = async (how: 'send' | 'keep') => {
     setBusy(true); setError('');
     const everyone = v!.players!.map((p) => p.id);
-    const b = { tool: t, text: f.text, ...(t === 'handout' && f.title.trim() ? { title: f.title } : {}), to: t === 'roll' ? [] : f.to ?? everyone, ...(list ? { options: f.options.map((o) => o.trim()).filter(Boolean), multi: f.multi } : {}), ...(t === 'vote' ? { show: f.show, when: f.when } : {}), ...(t === 'ask' ? { kind: f.kind } : {}), ...(t === 'roll' ? { roll: { what: f.what, tell: f.tell, chars: f.chars ?? v!.chars!.map((c) => c.id), ...(f.dc ? { dc: Number(f.dc) } : {}) } } : {}), ...(t === 'message' ? { reply: f.reply } : {}), screen: f.screen, ...((t === 'timer' || t === 'vote') && seconds ? { seconds } : {}), ...(t === 'handout' && f.image ? { image: f.image } : {}) };
+    const b = { tool: t, text: f.text, ...(t === 'handout' && f.title.trim() ? { title: f.title } : {}), to: t === 'roll' ? [] : f.to ?? everyone, ...(list ? { options: f.options.map((o) => o.trim()).filter(Boolean), multi: f.multi } : {}), ...(t === 'vote' ? { show: f.show, when: f.when } : {}), ...(t === 'ask' ? { kind: f.kind } : {}), ...(t === 'roll' ? { roll: { what: f.what, tell: f.tell, chars: f.chars ?? v!.chars!.map((c) => c.id), ...(f.dc ? { dc: Number(f.dc) } : {}) } } : {}), ...(t === 'message' ? { reply: f.reply } : {}), screen: onTable, ...((t === 'timer' || t === 'vote') && seconds ? { seconds } : {}), ...(t === 'handout' && f.image ? { image: f.image } : {}) };
     const e = await send({ do: how, post: b, ...(f.from ? { from: f.from } : {}) });
     setBusy(false);
     if (e) setError(e); else done(how === 'keep' ? 'Kept for later. Players don’t see it.' : t === 'timer' ? 'The timer is running.' : 'Sent.');
   };
   const picture = async (file: File) => { setBusy(true); setError(''); try { put({ image: (await upload(file)).id }); } catch (e) { setError(errorText(e)); } setBusy(false); };
   const digits = (n: number) => (e: { currentTarget: HTMLInputElement }) => e.currentTarget.value.replace(/\D/g, '').slice(0, n);
-  const check = (k: 'multi' | 'tell' | 'reply' | 'screen', label: string, hint?: string) => <label class="check"><input type="checkbox" checked={f[k]} onChange={() => put({ [k]: !f[k] })} /><span>{label}{hint && <small class="block">{hint}</small>}</span></label>;
+  const check = (k: 'multi' | 'tell' | 'reply', label: string, hint?: string) => <label class="check"><input type="checkbox" checked={f[k]} onChange={() => put({ [k]: !f[k] })} /><span>{label}{hint && <small class="block">{hint}</small>}</span></label>;
   return <form class="panel stack tight compose" onSubmit={(e) => { e.preventDefault(); void post('send'); }}>
     {t === 'roll' ? <Who label="Who rolls" all={v!.chars!.map((c) => ({ id: c.id, name: c.name }))} picked={f.chars} set={(chars) => put({ chars })} /> : <Who label="To" all={v!.players!.map((p) => ({ id: p.id, name: p.name, dot: p.online, hint: `${p.chars.length ? `Plays ${p.chars.join(' and ')}` : 'No finished character'}. ${p.online ? 'Has the app open.' : 'Doesn’t have the app open right now; it will be waiting for them.'}` }))} picked={f.to} set={(to) => put({ to })} />}
     {t === 'ask' && <div><b>They answer with</b><Segmented label="They answer with" value={f.kind} onSet={(kind) => put({ kind })} options={[{ id: 'text', name: 'Words' }, { id: 'number', name: 'A number' }, { id: 'choice', name: 'A pick from a list' }]} /></div>}
@@ -81,7 +82,7 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
     {(t === 'timer' || t === 'vote') && <div><b>{t === 'timer' ? 'How long' : 'Closes by itself after (optional)'}</b><div class="row"><input class="num" inputMode="numeric" aria-label="Minutes" placeholder="0" value={f.min} onInput={(e) => put({ min: digits(3)(e) })} />min<input class="num" inputMode="numeric" aria-label="Seconds" placeholder="0" value={f.sec} onInput={(e) => put({ sec: digits(2)(e) })} />sec{t === 'timer' && [30, 60, 300].map((s) => <button type="button" key={s} class="small" onClick={() => put({ min: String(Math.floor(s / 60)), sec: s % 60 ? String(s % 60) : '' })}>{s < 60 ? `${s} sec` : `${s / 60} min`}</button>)}</div></div>}
     {t === 'message' && check('reply', 'They may reply', 'Each reply comes only to you. Other players don’t see it.')}
     {t === 'roll' && f.dc && check('tell', 'Tell each player whether they succeed')}
-    {(t === 'vote' || t === 'timer' || t === 'handout') && check('screen', 'Also on the shared screen')}
+    <label class="check"><input type="checkbox" checked={onTable} onChange={() => put({ screen: !onTable })} /><span>Also on the table<small class="block">{onTable ? 'Everyone can see it there.' : 'Only those you chose see it.'}{onTable && (t === 'ask' || t === 'roll') ? ' Answers and results stay with you; the table shows only how many are in.' : ''}</small></span></label>
     {error && <Note bad>{error}</Note>}
     <div class="row between"><button type="button" class="quiet" onClick={() => set(null)}>Cancel</button><div class="row">{t !== 'timer' && <button type="button" disabled={busy} data-tip="Prepare it now and send it when the moment comes" onClick={() => void post('keep')}>Keep for later</button>}<button class="primary" disabled={busy}>{t === 'timer' ? 'Start' : 'Send'}</button></div></div>
   </form>;
@@ -109,7 +110,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
   const act = async (b: object) => { const e = await send({ id: p.id, ...b }); if (e) say(e, true); };
   const open = isOpen(p, v!.now);
   const all = p.to.length > 1 && p.to.length === v!.players!.length;
-  const to = p.tool === 'note' ? `From ${name(p.to[0])}` : all ? 'Everyone' : p.to.map(name).join(', ') || 'Shared screen only';
+  const to = p.tool === 'note' ? `From ${name(p.to[0])}` : all ? 'Everyone' : p.to.map(name).join(', ') || 'Only on the table';
   const waiting = p.tool === 'roll' ? [] : p.to.filter((x) => p.answers[x] === undefined);
   const rest = v!.players!.filter((x) => !p.to.includes(x.id));
   const read = p.to.filter((x) => (p.seen[x] ?? 0) >= (p.moved[x] ?? 0));
@@ -131,7 +132,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
       {p.draft && <button class="small primary" onClick={() => use(p, p.id)}>Open to send</button>}
       {!p.draft && p.tool !== 'note' && p.tool !== 'timer' && p.tool !== 'message' && <button class="small quiet" data-tip="Fills in the form with this, to change and send again" onClick={() => use(p)}>Use again</button>}
       {!p.draft && rest.length > 0 && (p.tool === 'handout' || p.tool === 'message' || (open && p.tool === 'vote') || (open && p.tool === 'ask')) && <button class="small quiet" onClick={() => setMore(!more)}>Send to more</button>}
-      {!p.draft && (p.tool === 'vote' || p.tool === 'handout') && <button class="small quiet" onClick={() => void act({ do: 'screen', on: !p.screen })}>{p.screen ? 'Take off the shared screen' : 'Show on the shared screen'}</button>}
+      {!p.draft && (p.tool === 'vote' || p.tool === 'handout' || (open && asks(p.tool))) && <button class="small quiet" onClick={() => void act({ do: 'screen', on: !p.screen })}>{p.screen ? 'Take off the table' : 'Put on the table'}</button>}
       {p.tool !== 'timer' && <button class="small quiet" onClick={() => (p.draft ? void act({ do: 'delete' }) : setGone(true))}>Delete</button>}</div>
     {gone && <Confirm title="Delete this?" yes="Delete for everyone" onClose={() => setGone(false)} onYes={() => void act({ do: 'delete' })}><p>It disappears from the players’ inboxes too, with any answers. This can’t be undone.</p></Confirm>}
   </article>;

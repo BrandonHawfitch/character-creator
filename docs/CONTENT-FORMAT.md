@@ -136,7 +136,7 @@ A character file stores decisions, manual overrides and what changed at the tabl
 
 ## Encounter
 
-One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It has `name`, `folder`, `edition`, `round`, `active` (whose turn it is) and `combatants`. A monster keeps its own copy of its stat block in `block`, with its `hp`, `max`, `temp`, `tags` and `used`. A character is only a reference (`character`), because its hit points and conditions live in the character's own file. `data/table.json` holds the table settings, the link for the shared screen, and the code and address for joining.
+One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It has `name`, `folder`, `edition`, `round`, `active` (whose turn it is) and `combatants`. A monster keeps its own copy of its stat block in `block`, with its `hp`, `max`, `temp`, `tags` and `used`. A character is only a reference (`character`), because its hit points and conditions live in the character's own file. `data/table.json` holds the table settings, the link for the table on a big screen, and the code and address for joining.
 
 An encounter with a battle map has `map`:
 
@@ -153,4 +153,4 @@ An encounter with a battle map has `map`:
 
 `place: true` marks a map that stands on its own. A combatant with `out: true` is on the map but not in the fight.
 
-`data/stage.json` holds the table screen: what it shows (`mode`, `scene`, `mood`, `phones`) and the prepared `scenes`.
+`data/stage.json` holds the table: what it shows (`mode`, `scene`, `mood`) and the prepared `scenes`.
