@@ -266,7 +266,7 @@ function Adding({ file, onClose }: { file: GameFile; onClose: () => void }) {
         <h2>Added</h2>
         <p>
           {done.added === 1 ? 'One thing' : `${done.added} things`} from “{file.name}” {done.added === 1 ? 'is' : 'are'}{' '}
-          here now. Players only see what you share or show them, and library content.
+          here now. Players see library content right away, and the rest only when you show or share it.
         </p>
         {done.notes.map((n) => (
           <Note key={n}>{n}</Note>
@@ -275,7 +275,7 @@ function Adding({ file, onClose }: { file: GameFile; onClose: () => void }) {
           <a class="btn primary" href="#/dm">
             Open the DM screen
           </a>
-          <button onClick={onClose}>Done</button>
+          <button onClick={onClose}>Back to game files</button>
         </div>
       </section>
     );
