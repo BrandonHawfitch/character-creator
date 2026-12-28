@@ -1,12 +1,13 @@
 /** Rows for attacks, features and spells, and casting one. */
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PlayAction } from '../../../shared/actions.ts';
 import * as K from '../../../shared/combat.ts';
 import { mod, signed } from '../../../shared/engine.ts';
 import { type Ability, ABILITY_NAMES, type Attack, type Spell, type Stat } from '../../../shared/types.ts';
 import { levelName, SpellText } from '../../choices.tsx';
-
-import { plainText, Term, Terms } from '../../tips.tsx';
+import { weaponTerm } from '../../../shared/terms.ts';
+import { plainText, Term } from '../../tips.tsx';
 import { Dialog, Field, Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 export interface Castable {
@@ -58,6 +59,7 @@ export const useWord = (a: PlayAction) =>
 
 export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void; onHit: () => void }) {
   const { dice } = useApp();
+  const { content } = useChar();
   const always = (l?: string[]) => !!l?.some((x) => !x.includes(': '));
   const m = always(a.adv) === always(a.dis) ? '' : always(a.adv) ? 'ADV' : 'DIS';
   return (
@@ -71,12 +73,18 @@ export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void;
           {a.range && <>, {a.range}</>}
           {a.properties.length > 0 && (
             <>
-              , <Terms list={a.properties.map((x) => x.toLowerCase())} />
+              ,{' '}
+              {a.properties.map((x, i) => (
+                <Fragment key={x}>
+                  {i > 0 && ', '}
+                  <Term tip={weaponTerm(x, content.edition)}>{x.toLowerCase()}</Term>
+                </Fragment>
+              ))}
             </>
           )}
           {a.mastery && (
             <>
-              . Mastery: <Term>{a.mastery}</Term>
+              . Mastery: <Term tip={weaponTerm(a.mastery, content.edition)}>{a.mastery}</Term>
             </>
           )}
           {!a.proficient && <b class="danger"> Not proficient</b>}

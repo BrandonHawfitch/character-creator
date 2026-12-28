@@ -1,0 +1,17 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@acolyte
+:about
+You served in a temple, and know its rites and its people.
+
+@criminal
+:about
+You lived outside the law, and learned to get in and out of places unseen.
+
+@sage
+:about
+You spent years among books and scholars, chasing answers.
+
+@soldier
+:about
+You trained for war and served in an army or a mercenary company.

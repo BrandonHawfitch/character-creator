@@ -6,6 +6,7 @@ import {
   countsOf,
   type Encounter,
   fallen,
+  inReserve,
   isPlace,
   limitOf,
   nameOf,
@@ -54,7 +55,10 @@ export interface Seen {
   color?: string;
   image?: string;
   counts?: { name: string; value: number; max?: number }[];
-  /** only of a monster this player runs */ block?: Monster;
+  /** only of a creature this player runs */ block?: Monster;
+  used?: Record<string, number>;
+  /** who else runs it */ with?: string[];
+  /** not in the fight yet */ waiting?: true;
 }
 
 /** What the audience is deciding, for one of them. */
@@ -140,7 +144,7 @@ export function playerView(
   sees?: (c: Combatant) => boolean,
   /** players' names, by profile */ names: (id: string) => string = () => '',
 ): PlayerView {
-  const own = (c: Combatant) => !!me && runBy(c, people) === me;
+  const own = (c: Combatant) => runBy(c, people, me);
   const show = (c: Combatant) =>
     own(c) ||
     (!c.hidden && (e.running || s.early || !!c.character || mapShown(e)) && (!sees || sees(c) || isPlace(e, c)));
@@ -148,7 +152,9 @@ export function playerView(
   const team = (c: Combatant) => (e.map ? teamOf(e.map, c) : '');
   const allied = (c: Combatant) =>
     own(c) || (!e.ffa && (!mapShown(e) || !me)) || e.combatants.some((x) => own(x) && !!team(x) && team(x) === team(c));
-  const seen = e.combatants.filter((c) => show(c) && !(e.running && c.out));
+  // whoever will run a creature may read it before it comes in
+  const outside = (c: Combatant) => (e.running && !!c.out) || inReserve(e, c);
+  const seen = e.combatants.filter((c) => show(c) && !(outside(c) && !(own(c) && c.block)));
   let active = e.active;
   let between = false;
   if (active && !seen.some((c) => c.id === active)) {
@@ -157,7 +163,7 @@ export function playerView(
     active = null;
     for (let i = 1; i <= e.combatants.length; i++) {
       const c = e.combatants[(at - i + e.combatants.length * 2) % e.combatants.length];
-      if (seen.includes(c)) {
+      if (seen.includes(c) && !c.out) {
         active = c.id;
         break;
       }
@@ -245,7 +251,14 @@ export function playerView(
               ? { health: healthOf(hp, max) }
               : {}),
         ...(p && (mine || c.showAc) ? { ac: p.ac } : (mine || c.showAc) && c.block ? { ac: c.block.ac } : {}),
-        ...(mine && c.block ? { block: c.block } : {}),
+        ...(mine && c.block
+          ? {
+              block: c.block,
+              used: c.used,
+              ...(c.players!.length > 1 ? { with: c.players!.filter((x) => x !== me).map(names) } : {}),
+            }
+          : {}),
+        ...(outside(c) ? { waiting: true as const } : {}),
         tags: tagsOf(c, p)
           .filter((t) => !t.hidden)
           .map((t) => ({ text: t.text, ...(t.left !== undefined ? { left: t.left } : {}) })),

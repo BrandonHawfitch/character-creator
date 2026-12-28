@@ -88,7 +88,7 @@ export type MapOp =
   | { m: 'area-turn'; id: string; about: 'self' | 'map' }
   | { m: 'floor'; put: Partial<Pick<Floor, 'size' | 'auto' | 'random' | 'ring'>> | null }
   | { /** by square */ m: 'tiles'; at: number[]; to: Tile }
-  | { m: 'fall' }
+  | { /** the red tiles fall and the next ones turn red, or only one of the two */ m: 'fall'; only?: 'drop' | 'warn' }
   | { m: 'rooms'; put: Rooms }
   /** `keep` leaves the rooms' walls standing, and `home` first moves every room back to where it began */
   | { m: 'rooms-off'; keep?: boolean; home?: boolean }
@@ -584,8 +584,21 @@ export function actMap(
     }
     case 'fall': {
       if (!m.floor) throw new NoMove('This map has no falling floor.');
-      const r = crumble(m, m.floor, Math.max(1, e.round), d);
-      return { map: { ...m, floor: r.floor }, said: `${r.fell} tile${r.fell === 1 ? '' : 's'} fell.` };
+      // by hand, a ring is always due: nobody presses the button to see nothing happen
+      const f = m.floor;
+      const r = crumble(
+        m,
+        f,
+        op.only === 'warn' && f.ring ? f.ring : Math.max(1, e.round),
+        d,
+        op.only !== 'warn',
+        op.only !== 'drop',
+      );
+      const n = op.only === 'warn' ? r.warned : r.fell;
+      return {
+        map: { ...m, floor: { ...r.floor, round: f.round } },
+        said: `${n} tile${n === 1 ? '' : 's'} ${op.only === 'warn' ? 'turned red' : 'fell'}.`,
+      };
     }
     case 'rooms': {
       const { w, h } = roomGrid(m, op.put.size);

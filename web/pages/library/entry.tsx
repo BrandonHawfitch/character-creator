@@ -1,8 +1,11 @@
 /** One entry, written out. */
 import type { ComponentChildren } from 'preact';
+import { useMemo } from 'preact/hooks';
 import { deriveActions, TIME_NAMES } from '../../../shared/actions.ts';
 import { signed } from '../../../shared/engine.ts';
 import { describeEffect, describeFormula } from '../../../shared/import/effects.ts';
+import { faults } from '../../../shared/quality.ts';
+import { itemTerms, type ItemTerm } from '../../../shared/terms.ts';
 import {
   ABILITY_NAMES,
   type Choice,
@@ -19,6 +22,7 @@ import {
   type Subclass,
 } from '../../../shared/types.ts';
 import { SpellText } from '../../choices.tsx';
+import { ClassTable } from '../../classtable.tsx';
 import { listName } from './index.tsx';
 import { type Any, type P, sorted } from './lists.tsx';
 import { StatBlock } from '../../statblock.tsx';
@@ -28,6 +32,12 @@ export const does = (i: Item) =>
   !!(i.effects?.length || i.bonus || i.actions?.length || i.buffs?.length || i.resources?.length);
 
 // ---------------------------------------------------------------- one entry
+
+/** What a DM may want to put right, seen while reading the entry. */
+function ToCheck({ list, e, content }: { list: PackList; e: Any; content: Content }) {
+  const bad = useMemo(() => faults(list, e, content), [e, content]);
+  return bad.length ? <Note>To check: {bad.join('. ')}. Choose Edit to add what’s missing.</Note> : null;
+}
 
 /** What a feature, option or item does in the app, in words. */
 function DoesList({ x, content }: { x: Partial<Feature & Option & Item>; content: Content }) {
@@ -205,10 +215,12 @@ export function Entry({
           </div>
         )}
       </div>
+      {dm && <ToCheck {...{ list, e, content }} />}
       {list === 'classes' && <ClassView {...{ k: e as ClassDef, content, at, dm, edition }} />}
       {list === 'subclasses' && (
         <>
           <Prose text={e.text} />
+          <ClassTable k={e as Subclass} />
           {(e as Subclass).features.map((f) => (
             <FeatureView key={f.id + f.level} {...{ f, content, at }} level />
           ))}
@@ -337,9 +349,7 @@ export function ItemView({ i, content }: { i: Item; content: Content }) {
             i.weapon &&
               `${i.weapon.dice} ${i.weapon.type}${i.weapon.versatile ? ` (${i.weapon.versatile} two-handed)` : ''}`,
           ],
-          ['Properties', i.weapon?.properties.join(', ')],
           ['Range', i.weapon?.range],
-          ['Mastery', i.weapon?.mastery],
           [
             'Armor Class',
             i.armor &&
@@ -361,10 +371,24 @@ export function ItemView({ i, content }: { i: Item; content: Content }) {
         ]}
       />
       <Prose text={i.text} />
+      <Meaning terms={itemTerms(i, content.edition)} />
       <DoesList x={i} content={content} />
     </>
   );
 }
+
+/** Every word on a weapon or armor, spelled out. */
+const Meaning = ({ terms }: { terms: ItemTerm[] }) =>
+  terms.length ? (
+    <dl class="meanings" aria-label="What its features mean">
+      {terms.map((t) => (
+        <div key={t.name}>
+          <dt>{t.name}</dt>
+          <dd>{t.text}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
 
 function ClassView({ k, content, at, dm, edition }: P & { k: ClassDef; dm: boolean; edition: Edition }) {
   const subs = sorted(content.subclasses).filter((s) => s.classId === k.id);
@@ -392,6 +416,10 @@ function ClassView({ k, content, at, dm, edition }: P & { k: ClassDef; dm: boole
         ]}
       />
       <Prose text={k.text} />
+      <section class="stack">
+        <h3>The {k.name} table</h3>
+        <ClassTable k={k} />
+      </section>
       <section class="subs">
         <div class="row between">
           <h3>
@@ -412,6 +440,7 @@ function ClassView({ k, content, at, dm, edition }: P & { k: ClassDef; dm: boole
             </summary>
             <div class="stack">
               <Prose text={s.text} />
+              <ClassTable k={s} />
               {s.features.map((f) => (
                 <FeatureView key={f.id + f.level} {...{ f, content, at }} level />
               ))}

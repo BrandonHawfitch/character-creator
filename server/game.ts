@@ -34,14 +34,21 @@ export function checkRows(raw: unknown): Row[] {
   return r.data;
 }
 
+/** Where each row of a file ended up here, by its key. */
+export type Placed = Map<string, string>;
+export interface Added {
+  added: number;
+  notes: string[];
+}
+
 export class GameFiles {
-  private app: Omit<App, 'game'>;
-  constructor(app: Omit<App, 'game'>) {
+  private app: Omit<App, 'game' | 'games'>;
+  constructor(app: Omit<App, 'game' | 'games'>) {
     this.app = app;
   }
 
   /** Everything here, without the pictures. */
-  private here(): GameFile {
+  here(): GameFile {
     const { store, auth, table, kits, handbook, tourney, stage, posts } = this.app;
     const characters = [...store.characters.values()];
     return {
@@ -55,7 +62,7 @@ export class GameFiles {
       encounters: [...store.encounters.values()],
       kits: kits.list().map((x) => x.kit),
       docs: handbook.all(),
-      tourney: tourney.program(),
+      tourney: tourney.program().trials.length ? tourney.program() : undefined,
       scenes: stage.scenes(),
       kept: posts.kept(),
       settings: { table: table.settings, tools: posts.switches },
@@ -155,7 +162,14 @@ export class GameFiles {
    * Adds what is in the file. `to` says what each row takes the place of, as `match` told; the rest is new.
    * Everything is checked before anything is written.
    */
-  async add(me: Profile, raw: unknown, to: Record<string, string>): Promise<{ added: number; notes: string[] }> {
+  async add(me: Profile, raw: unknown, to: Record<string, string>): Promise<Added> {
+    return this.prepare(raw, to)(me, new Map());
+  }
+  /**
+   * The checks of `add`, giving back what writes it all. `placed` is filled in as it goes, so that a write that fails
+   * half way can still be taken back. With `later`, what is in use may still be freed before writing.
+   */
+  prepare(raw: unknown, to: Record<string, string>, later = false): (me: Profile, placed: Placed) => Promise<Added> {
     const f = raw as GameFile;
     if (f?.format !== 'loreforge.game' || f.version !== 1) throw no(400, 'That isn’t a game file from this app.');
     const { store, auth, pictures, table, kits, handbook, tourney, stage, posts } = this.app;
@@ -175,7 +189,9 @@ export class GameFiles {
       return Object.hasOwn(to, k) ? String(to[k]) : undefined;
     };
     const states = this.match(rows);
-    for (const r of rows) if (states[keyOf(r)]?.busy) throw no(409, `${r.name}: ${states[keyOf(r)].busy}`);
+    for (const r of rows)
+      if (states[keyOf(r)]?.busy && !(later && states[keyOf(r)].to))
+        throw no(409, `${r.name}: ${states[keyOf(r)].busy}`);
 
     // ---- check
     const packs = list(f.packs).map((p) => named(p.name, () => checkPack(p)));
@@ -189,7 +205,7 @@ export class GameFiles {
     );
     for (const x of encounters) {
       const at = goes('encounters', x.e.id);
-      if (at && table.busy(at)) throw no(409, `${x.e.name} is in use here right now.`);
+      if (at && !later && table.busy(at)) throw no(409, `${x.e.name} is in use here right now.`);
       named(x.e.name, () => x.squares && pictures.checkSquares(x.squares));
       named(x.e.name, () => x.source && pictures.check(x.source));
     }
@@ -212,96 +228,112 @@ export class GameFiles {
     const settings = f.settings && named('The settings', () => table.checkSettings(f.settings!.table));
 
     // ---- write, in the order things point to each other
-    const notes: string[] = [];
-    for (const p of packs) {
-      await store.copyToTrash('packs', p.id);
-      await store.savePack(p.id, (old) => {
-        if (!old || !p.id.startsWith('homebrew-')) return { ...p, addedBy: me.id };
-        const next = { ...old } as Pack & Record<string, unknown>;
-        for (const l of PACK_LISTS) {
-          const mine = (p[l] ?? []) as { id: string }[];
-          if (!mine.length) continue;
-          const ids = new Set(mine.map((x) => x.id));
-          (next as Record<string, unknown>)[l] = [
-            ...((old[l] ?? []) as { id: string }[]).filter((x) => !ids.has(x.id)),
-            ...mine,
-          ];
-        }
-        return next;
-      });
-    }
-    /** where a character of the file is found here */
-    const who = new Map<string, string>();
-    for (const [k, v] of Object.entries(to))
-      if (k.startsWith('characters/') && store.characters.has(String(v))) who.set(k.slice(11), String(v));
-    const people = auth.list();
-    const owner = (c: Character) => {
-      const name = String(f.people?.[c.ownerId] ?? '').toLowerCase();
-      return (people.find((p) => p.name.toLowerCase() === name) ?? me).id;
-    };
-    const lost = new Set<string>();
-    for (const c of characters) {
-      const at = goes('characters', c.id);
-      const old = at ? store.characters.get(at) : undefined;
-      if (old && old.edition === c.edition) {
-        await store.copyToTrash('characters', old.id);
-        await store.changeCharacter(old.id, (now) => ({
-          ...c,
-          id: now.id,
-          ownerId: now.ownerId,
-          created: now.created,
-        }));
-        continue;
-      }
-      const id = SAFE.test(c.id) && c.id.length > 5 && !store.characters.has(c.id) ? c.id : newId();
-      const by = owner(c);
-      const name = f.people?.[c.ownerId];
-      if (name && by === me.id && name.toLowerCase() !== me.name.toLowerCase()) lost.add(name);
-      await store.saveCharacter({ ...c, id, ownerId: by }, true);
-      who.set(c.id, id);
-    }
-    if (lost.size)
-      notes.push(
-        `No profile here is called ${[...lost].join(' or ')}, so their characters are yours for now. You can hand them over on each character’s details page.`,
-      );
-    let missing = 0;
-    for (const x of encounters) {
-      let { e } = x;
-      if (e.map?.image) {
-        let image: typeof e.map.image | undefined;
-        if (x.squares) {
-          image = { ...e.map.image, id: newId() };
-          await pictures.addSquares(image.id, x.squares);
-          if (x.source) {
-            image.source = newId();
-            await pictures.addSource(image.source, x.source);
+    return async (me, placed) => {
+      const put = (part: Part, id: string, at: string) => placed.set(keyOf({ part, id }), at);
+      const notes: string[] = [];
+      for (const p of packs) {
+        await store.copyToTrash('packs', p.id);
+        await store.savePack(p.id, (old) => {
+          if (!old || !p.id.startsWith('homebrew-')) return { ...p, addedBy: me.id };
+          const next = { ...old } as Pack & Record<string, unknown>;
+          for (const l of PACK_LISTS) {
+            const mine = (p[l] ?? []) as { id: string }[];
+            if (!mine.length) continue;
+            const ids = new Set(mine.map((x) => x.id));
+            (next as Record<string, unknown>)[l] = [
+              ...((old[l] ?? []) as { id: string }[]).filter((x) => !ids.has(x.id)),
+              ...mine,
+            ];
           }
-        }
-        e = { ...e, map: { ...e.map, image } };
+          return next;
+        });
+        put('packs', p.id, p.id);
       }
-      const combatants = e.combatants.flatMap((c) => {
-        if (!c.character) return [c];
-        const at = who.get(c.character) ?? c.character;
-        if (store.characters.get(at)?.edition === e.edition) return [{ ...c, character: at }];
-        missing++;
-        return [];
-      });
-      await table.bring({ ...e, combatants }, goes('encounters', e.id));
-    }
-    if (missing)
-      notes.push(
-        `${missing === 1 ? 'One character isn’t' : `${missing} characters aren’t`} here, so ${missing === 1 ? 'they were' : 'they were all'} left out of the encounters.`,
-      );
-    for (const k of parts) await kits.add(k);
-    for (const [k, b] of shown) await handbook.addPicture(k, b);
-    if (docs.length) await handbook.take(docs, (d) => goes('docs', docId(d)));
-    if (program) await tourney.take(program);
-    for (const s of scenes) await stage.take(s, goes('scenes', s.scene.id));
-    for (const p of kept) await posts.take(p, goes('kept', p.id));
-    if (settings) {
-      await table.putSettings(settings);
-      await posts.setSwitches(f.settings!.tools);
-    }
-    return { added: rows.length, notes };
+      /** where a character of the file is found here */
+      const who = new Map<string, string>();
+      for (const [k, v] of Object.entries(to))
+        if (k.startsWith('characters/') && store.characters.has(String(v))) who.set(k.slice(11), String(v));
+      const people = auth.list();
+      const owner = (c: Character) => {
+        const name = String(f.people?.[c.ownerId] ?? '').toLowerCase();
+        const same = people.find((p) => p.id === c.ownerId && p.name.toLowerCase() === name);
+        if (same) return same.id;
+        return (people.find((p) => p.name.toLowerCase() === name) ?? me).id;
+      };
+      const lost = new Set<string>();
+      for (const c of characters) {
+        const at = goes('characters', c.id);
+        const old = at ? store.characters.get(at) : undefined;
+        if (old && old.edition === c.edition) {
+          await store.copyToTrash('characters', old.id);
+          await store.changeCharacter(old.id, (now) => ({
+            ...c,
+            id: now.id,
+            ownerId: now.ownerId,
+            created: now.created,
+          }));
+          put('characters', c.id, old.id);
+          continue;
+        }
+        const id = SAFE.test(c.id) && c.id.length > 5 && !store.characters.has(c.id) ? c.id : newId();
+        const by = owner(c);
+        const name = f.people?.[c.ownerId];
+        if (name && by === me.id && name.toLowerCase() !== me.name.toLowerCase()) lost.add(name);
+        await store.saveCharacter({ ...c, id, ownerId: by }, true);
+        who.set(c.id, id);
+        put('characters', c.id, id);
+      }
+      if (lost.size)
+        notes.push(
+          `No profile here is called ${[...lost].join(' or ')}, so their characters are yours for now. You can hand them over on each character’s details page.`,
+        );
+      let missing = 0;
+      for (const x of encounters) {
+        let { e } = x;
+        if (e.map?.image) {
+          let image: typeof e.map.image | undefined;
+          if (x.squares) {
+            image = { ...e.map.image, id: newId() };
+            await pictures.addSquares(image.id, x.squares);
+            if (x.source) {
+              image.source = newId();
+              await pictures.addSource(image.source, x.source);
+            }
+          }
+          e = { ...e, map: { ...e.map, image } };
+        }
+        const combatants = e.combatants.flatMap((c) => {
+          if (!c.character) return [c];
+          const at = who.get(c.character) ?? c.character;
+          if (store.characters.get(at)?.edition === e.edition) return [{ ...c, character: at }];
+          missing++;
+          return [];
+        });
+        put('encounters', e.id, await table.bring({ ...e, combatants }, goes('encounters', e.id)));
+      }
+      if (missing)
+        notes.push(
+          `${missing === 1 ? 'One character isn’t' : `${missing} characters aren’t`} here, so ${missing === 1 ? 'they were' : 'they were all'} left out of the encounters.`,
+        );
+      for (const k of parts) {
+        await kits.add(k);
+        put('kits', k.name, k.name);
+      }
+      for (const [k, b] of shown) await handbook.addPicture(k, b);
+      if (docs.length) await handbook.take(docs, (d) => goes('docs', docId(d)));
+      for (const d of docs) put('docs', docId(d), docId(d));
+      if (program) {
+        await tourney.take(program);
+        put('tourney', 'program', 'program');
+      }
+      for (const s of scenes) put('scenes', s.scene.id, await stage.take(s, goes('scenes', s.scene.id)));
+      for (const p of kept) put('kept', p.id, await posts.take(p, goes('kept', p.id)));
+      if (settings) {
+        await table.putSettings(settings);
+        await posts.setSwitches(f.settings!.tools);
+        put('settings', 'table', 'table');
+      }
+      return { added: rows.length, notes };
+    };
   }
 }

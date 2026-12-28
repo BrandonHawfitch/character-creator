@@ -1,0 +1,37 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@dwarf
+:about
+Short, tough and stubborn. Dwarves resist poison and see in the dark, and live long lives in mountains and halls of stone.
+
+@elf
+:about
+Graceful, keen-eyed and very long-lived. Elves see in the dark, resist being charmed, and rest in a trance instead of sleeping.
+
+@halfling
+:about
+Small, cheerful and lucky. Halflings slip past bigger folk and get a second try at their worst rolls.
+
+@human
+:about
+Adaptable and ambitious. Humans are a little better at everything.
+
+@dragonborn
+:about
+Proud folk with the blood of dragons. They breathe fire, cold, acid, lightning or poison, and resist the same.
+
+@gnome
+:about
+Small, curious and quick-witted. Gnomes see in the dark and their minds are hard to sway with magic.
+
+@half-elf
+:about
+Someone between two worlds, with an elf’s senses and a human’s drive. Half-elves are charming and pick up extra skills.
+
+@half-orc
+:about
+Strong and hard to put down. Half-orcs see in the dark, hit harder on a critical hit, and can stay standing when others would fall.
+
+@tiefling
+:about
+People with a trace of the Lower Planes in their blood, often marked by horns or a tail. They resist fire and know a little dark magic.

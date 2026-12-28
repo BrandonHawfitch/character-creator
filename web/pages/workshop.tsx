@@ -8,7 +8,8 @@ import { api, contentChanged, loadContent } from '../api.ts';
 import { unfinished } from '../../shared/unfinished.ts';
 import { blank, EntryForm, ONE } from '../editor/index.tsx';
 import { ReportView, TestDrive, useReport } from '../report.tsx';
-import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
+import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTabInView, useTitle } from '../ui.tsx';
+import { EditionPick, startWith } from '../rules.tsx';
 import { Books } from './books.tsx';
 import { ToolSwitches } from './dmtools.tsx';
 import { GameFilePage } from './gamefile.tsx';
@@ -37,6 +38,7 @@ export function Workshop({ path }: { path: string[] }) {
   const { me } = useApp();
   const [tab, a, b, c] = path;
   useTitle('DM workshop');
+  useTabInView(tab);
   if (me.role !== 'dm')
     return (
       <div class="stack">
@@ -72,11 +74,14 @@ export function Workshop({ path }: { path: string[] }) {
             ['game', 'Game files', 'game'],
             ['tools', 'Table tools', 'tools'],
           ] as const
-        ).map(([k, n, h]) => (
-          <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>
-            {n}
-          </a>
-        ))}
+        )
+          // the free collection only holds books for the 2014 rules
+          .filter(([k]) => k !== 'books' || me.rules !== '2024' || now === 'books')
+          .map(([k, n, h]) => (
+            <a key={k} href={`#/workshop/${h}`} aria-current={now === k ? 'page' : undefined}>
+              {n}
+            </a>
+          ))}
       </nav>
       {now === 'create' ? (
         <Create />
@@ -108,24 +113,10 @@ const usePacks = (edition: Edition) => {
   }, [edition]);
   return { packs, load };
 };
-const savedEdition = (): Edition => (localStorage.getItem('edition') === '2024' ? '2024' : '2014');
-const EditionPick = ({ v, set }: { v: Edition; set: (e: Edition) => void }) => (
-  <Segmented
-    label="Edition"
-    value={v}
-    onSet={(e) => {
-      localStorage.setItem('edition', e);
-      set(e);
-    }}
-    options={[
-      { id: '2014', name: '2014 rules' },
-      { id: '2024', name: '2024 rules' },
-    ]}
-  />
-);
 
 function Create() {
-  const [edition, setEdition] = useState<Edition>(savedEdition);
+  const { me } = useApp();
+  const [edition, setEdition] = useState<Edition>(startWith(me));
   const { packs } = usePacks(edition);
   const [q, setQ] = useState('');
   const own = (packs ?? [])
@@ -134,9 +125,7 @@ function Create() {
   const found = own.filter(({ x }) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div class="stack">
-      <div>
-        <EditionPick v={edition} set={setEdition} />
-      </div>
+      <EditionPick v={edition} set={setEdition} />
       <section class="panel stack tight">
         <h2>Create something new</h2>
         <div class="makegrid">
@@ -456,8 +445,8 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
 }
 
 function Packs() {
-  const { say, profiles } = useApp();
-  const [edition, setEdition] = useState<Edition>(savedEdition);
+  const { me, say, profiles } = useApp();
+  const [edition, setEdition] = useState<Edition>(startWith(me));
   const { packs, load } = usePacks(edition);
   const [gone, setGone] = useState<Pack | null>(null);
   const save = (p: Pack) => {
@@ -469,9 +458,7 @@ function Packs() {
   };
   return (
     <div class="stack">
-      <div>
-        <EditionPick v={edition} set={setEdition} />
-      </div>
+      <EditionPick v={edition} set={setEdition} />
       <p class="soft">
         A pack is one JSON file of content. Where two packs have the same entry, the lower one is used.
       </p>

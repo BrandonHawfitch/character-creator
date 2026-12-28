@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { describeEffect, describeFormula } from '../../shared/import/effects.ts';
 import { readRules, RULE_KEYS } from '../../shared/import/reread.ts';
 import type { Buff, Choice, Content, Effect, Option, Resource } from '../../shared/types.ts';
-import { slug } from '../../shared/util.ts';
+import { SCHOOLS, slug } from '../../shared/util.ts';
 import {
   abil,
   type Any,
@@ -65,6 +65,7 @@ const TARGETS: [string, string][] = [
   ...abil.map(([k, n]): [string, string] => [`check.${k}`, `${n} checks`]),
   ...skills.map(([k, n]): [string, string] => [`skill.${k}`, n]),
   ['passive-perception', 'Passive Perception'],
+  ['attunement', 'Magic items attuned at once'],
 ];
 
 const SETS: [string, string][] = [
@@ -431,6 +432,13 @@ export function Rules({ x, set, content, kind = 'feature', classId, choices = tr
                 hint="For long-rest uses that partly recover"
               />
             )}
+            {kind !== 'item' && (
+              <Tick
+                label="Added to another resource with this id"
+                v={r.adds}
+                set={(b) => put({ adds: b || undefined })}
+              />
+            )}
           </div>
         )}
       </Rows>
@@ -760,6 +768,14 @@ function ChoiceForm({
           v={only}
           set={(from) => put({ from })}
           options={byName(content.classes).filter(([id]) => content.classes[id].spellcasting)}
+        />
+      )}
+      {c.kind === 'spell' && (
+        <Pickers
+          label="From which schools (none ticked: any)"
+          v={c.schools}
+          set={(schools) => put({ schools: schools.length ? schools : undefined })}
+          options={SCHOOLS.map((s): [string, string] => [s, s])}
         />
       )}
       {(c.kind === 'tool' || c.kind === 'language') && (

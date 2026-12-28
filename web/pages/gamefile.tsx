@@ -13,6 +13,7 @@ import {
   type State,
 } from '../../shared/game.ts';
 import { api, ApiError, contentChanged } from '../api.ts';
+import { GamesHere, Replacing } from './games.tsx';
 import { Confirm, Edition_, errorText, Note, useApp } from '../ui.tsx';
 
 type Found = Row & { synced?: boolean };
@@ -26,7 +27,7 @@ export const saveFile = (name: string, body: BlobPart) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 /** Large bodies go as a file: the usual requests have a limit that pictures would exceed. */
-async function big(url: string, body: BodyInit, type: string): Promise<Response> {
+export async function big(url: string, body: BodyInit, type: string): Promise<Response> {
   const r = await fetch(`/api/game/${url}`, { method: 'POST', headers: { 'Content-Type': type }, body }).catch(() => {
     throw new ApiError(0, 'Can’t reach the server.', null);
   });
@@ -109,30 +110,89 @@ function Rows({
 }
 
 export function GameFilePage() {
-  const [file, setFile] = useState<GameFile | null>(null);
+  const [files, setFiles] = useState<GameFile[] | null>(null);
+  const [piece, setPiece] = useState<GameFile | null>(null);
   const [round, setRound] = useState(0);
-  return file ? (
-    <Adding
-      key={file.made + file.name}
-      file={file}
-      onClose={() => {
-        setFile(null);
-        setRound(round + 1);
-      }}
-    />
-  ) : (
-    <Making key={round} open={setFile} />
+  const again = () => {
+    setFiles(null);
+    setPiece(null);
+    setRound(round + 1);
+  };
+  if (piece) return <Adding key={piece.made + piece.name} file={piece} onClose={again} />;
+  if (files) return <Replacing files={files} onClose={again} pieces={setPiece} />;
+  return (
+    <div class="stack">
+      <Choosing open={setFiles} />
+      <GamesHere round={round} changed={() => setRound(round + 1)} />
+      <Making key={round} />
+    </div>
   );
 }
 
-function Making({ open }: { open: (f: GameFile) => void }) {
+function Choosing({ open }: { open: (f: GameFile[]) => void }) {
+  const { say } = useApp();
+  const [over, setOver] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  const take = async (l: FileList | null | undefined) => {
+    if (!l?.length) return;
+    try {
+      const all = await Promise.all([...l].map(async (f) => readGame(await f.text(), f.name)));
+      // content first: characters and creatures may use it
+      const books = (f: GameFile) => (rowsOf(f).every((r) => r.part === 'packs') ? 0 : 1);
+      open(all.sort((a, b) => books(a) - books(b)));
+    } catch (x) {
+      say(errorText(x), true);
+    }
+  };
+  return (
+    <section
+      class={`panel stack tight dropzone${over ? ' over' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        void take(e.dataTransfer?.files);
+      }}
+    >
+      <h2>Add or update a game</h2>
+      <p>
+        A newer file of a game takes the place of the whole one here: what changed is replaced, and what is no longer in
+        it goes. You see what will happen first, and can undo it.
+      </p>
+      <div class="row">
+        <button class="primary" onClick={() => pick.current?.click()}>
+          Choose game files
+        </button>
+        <small class="onlywide">or drop them here, several at once if you like</small>
+      </div>
+      <input
+        ref={pick}
+        type="file"
+        multiple
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const l = e.currentTarget.files;
+          void take(l).then(() => {
+            if (pick.current) pick.current.value = '';
+          });
+        }}
+      />
+    </section>
+  );
+}
+
+function Making() {
   const { say } = useApp();
   const [rows, setRows] = useState<Found[] | null>(null);
   const [on, setOn] = useState<Set_>(new Set());
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const pick = useRef<HTMLInputElement>(null);
   useEffect(() => {
     api<Found[]>('GET', 'game').then(
       (l) => {
@@ -155,38 +215,15 @@ function Making({ open }: { open: (f: GameFile) => void }) {
     setBusy(false);
   };
   return (
-    <div class="stack">
-      <p class="soft">
-        One file with everything a game needs, pictures included. Make it on one copy of the app and add it on another,
-        such as from your computer to the one you play on. It’s also a good backup.
-      </p>
-      <section class="panel stack tight">
-        <h2>Add a game file</h2>
-        <p>You see what is in it, and choose what to add, before anything changes.</p>
-        <div>
-          <button class="primary" onClick={() => pick.current?.click()}>
-            Choose a game file
-          </button>
-        </div>
-        <input
-          ref={pick}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={async (e) => {
-            const f = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (!f) return;
-            try {
-              open(readGame(await f.text(), f.name));
-            } catch (x) {
-              say(errorText(x), true);
-            }
-          }}
-        />
-      </section>
-      <section class="panel stack tight">
+    <details class="panel making">
+      <summary>
         <h2>Make a game file</h2>
+      </summary>
+      <div class="stack tight">
+        <p>
+          One file with everything a game needs, pictures included, to add on another copy of the app or to keep as a
+          backup. Give it the same name each time, and it updates the one that is there.
+        </p>
         {error && <Note bad>{error}</Note>}
         {!rows && !error && <p>Loading…</p>}
         {rows && !rows.length && <p>There is nothing to put in one yet.</p>}
@@ -222,8 +259,8 @@ function Making({ open }: { open: (f: GameFile) => void }) {
             </div>
           </>
         )}
-      </section>
-    </div>
+      </div>
+    </details>
   );
 }
 

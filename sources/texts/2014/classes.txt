@@ -1,0 +1,49 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@barbarian
+:about
+A fierce warrior who fights in a rage. Barbarians hit hard, shrug off weapon blows and have the most hit points of any class. Easy to play.
+
+@bard
+:about
+A performer whose music and words carry magic. Bards inspire allies, know more skills than most, and have a spell for nearly any problem.
+
+@cleric
+:about
+A champion of a god or a cause. Clerics heal and protect better than anyone, wear armor, and choose a new set of spells each day.
+
+@druid
+:about
+A keeper of nature. Druids command plants, beasts and weather, and can take the shape of an animal.
+
+@fighter
+:about
+A master of weapons and armor. Fighters attack more often than anyone and can push for one more action when it counts. Easy to play.
+
+@monk
+:about
+A martial artist who turns discipline into power. Monks are fast, fight without weapons or armor, and can stun a foe with a strike.
+
+@paladin
+:about
+A holy warrior bound by an oath. Paladins hit hard, wear heavy armor, heal by touch and make everyone near them safer.
+
+@ranger
+:about
+A hunter at home in the wild. Rangers fight well with bows or two blades, track their quarry, and know some nature magic.
+
+@rogue
+:about
+A specialist in stealth and precision. Rogues land one big hit each turn, slip out of danger, and have more trained skills than any other class.
+
+@sorcerer
+:about
+A person born with magic. Sorcerers know few spells, but can bend them: cast them faster, farther, or at two targets.
+
+@warlock
+:about
+Someone who made a pact for power. Warlocks have few spell slots that come back on a short rest, a strong cantrip, and many ways to customize what they can do.
+
+@wizard
+:about
+A scholar of magic. Wizards keep a spellbook, have the widest choice of spells of any class, and little protection besides.

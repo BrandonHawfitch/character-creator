@@ -11,6 +11,7 @@ import {
   type Combatant,
   type Encounter,
   howHard,
+  nameOf,
   newEncounter,
   notNow,
   type Op,
@@ -45,6 +46,7 @@ import {
   type MapView,
   type Sight,
 } from '../shared/map/index.ts';
+import { usesOf } from '../shared/monsters.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
@@ -335,12 +337,12 @@ export class Table {
   private next(e: Encounter, people: Record<string, Person>, me?: Profile) {
     const c = upNext(e, people, this.saved.settings);
     const now = e.combatants.find((x) => x.id === e.active);
-    return !!me && !!c && runBy(c, people) === me.id && !(now && runBy(now, people) === me.id);
+    return !!me && !!c && runBy(c, people, me.id) && !(now && runBy(now, people, me.id));
   }
 
   // ---- the map
   private mine(e: Encounter, people: Record<string, Person>, me?: Profile) {
-    return me ? e.combatants.filter((c) => runBy(c, people) === me.id) : [];
+    return me ? e.combatants.filter((c) => runBy(c, people, me.id)) : [];
   }
   /** What this person can make out on the map, and who. Without characters here, that is what the whole party knows. */
   private sees(
@@ -351,7 +353,8 @@ export class Table {
     if (!mapShown(e)) return undefined;
     const s = { combatants: e.combatants, map: e.map };
     // whoever is out of a contest watches the rest of it, unless they have a monster to play
-    const all = this.mine(e, people, me);
+    // a creature that waits to come in doesn't look around yet
+    const all = this.mine(e, people, me).filter((c) => !(e.running && c.out && !c.character));
     const up = all.filter((c) => (c.character ? !c.ko : c.hp > 0 && !c.out));
     const done = all.length > 0 && !up.length;
     const mine = (done ? all : up).map((c) => c.id);
@@ -495,7 +498,7 @@ export class Table {
         combatants: outside
           ? e.combatants
               .filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition)
-              .map(({ player: _, ...c }) => c)
+              .map(({ players: _, ...c }) => c)
           : e.combatants,
       },
       {
@@ -545,6 +548,22 @@ export class Table {
       }
       await store.putEncounter(e);
     });
+    this.tell('fight', { id }, (l) => l.me?.role === 'dm');
+    return id;
+  }
+  /** Ends an encounter that is under way and stops showing it. */
+  async release(id: string) {
+    if (this.store.encounters.get(id)?.running) await this.run(id, { do: 'end' });
+    if (this.saved.shown !== id) return;
+    this.saved.shown = null;
+    await this.save();
+    this.tell('table');
+  }
+  async drop(id: string) {
+    await this.release(id);
+    await this.store.lock(`f/${id}`, () => this.store.dropEncounter(id));
+    this.past.delete(id);
+    this.suggestions.delete(id);
     this.tell('fight', { id }, (l) => l.me?.role === 'dm');
   }
   /** Squares of the map's picture, but only those this person has seen. */
@@ -661,7 +680,8 @@ export class Table {
       if (op.do === 'start' && next.running && this.saved.shown !== id) {
         this.saved.shown = id;
         await this.save();
-      }
+        this.handedOut(undefined, next);
+      } else this.handedOut(was, next);
       if (!next.running) this.suggestions.delete(id);
       if (op.do === 'ffa') this.partyChanged();
       if (onMap) {
@@ -671,6 +691,15 @@ export class Table {
       } else this.changed(next);
       return out.notes;
     });
+  }
+  /** Tells players which creatures they have just been given. */
+  private handedOut(was: Encounter | undefined, now: Encounter) {
+    if (this.saved.shown !== now.id) return;
+    for (const c of now.combatants) {
+      const had = was?.combatants.find((x) => x.id === c.id)?.players;
+      for (const p of c.players ?? [])
+        if (!had?.includes(p)) this.tell('creature', { id: c.id, name: nameOf(c) }, (l) => l.me?.id === p && !l.ghost);
+    }
   }
   private undo(id: string) {
     return this.store.lock(`f/${id}`, async () => {
@@ -769,8 +798,10 @@ export class Table {
             await this.run(to, { do: 'map', map: { m: 'set', put: { open: !!b.open } } });
         }
       }
+      const before = this.saved.shown;
       this.saved.shown = to;
       await this.save();
+      if (to && before !== to) this.handedOut(undefined, this.fight(to));
       this.partyChanged();
       this.tell('table');
       this.tell('map', to ? { id: to } : {});
@@ -852,16 +883,7 @@ export class Table {
         return { map: e.map ?? null, undo: this.past.get(id)?.at(-1)?.what ?? null };
       }
       if (!sub && m === 'DELETE') {
-        if (this.fight(id).running) await this.run(id, { do: 'end' });
-        await this.store.lock(`f/${id}`, () => this.store.dropEncounter(id));
-        this.past.delete(id);
-        this.suggestions.delete(id);
-        if (this.saved.shown === id) {
-          this.saved.shown = null;
-          await this.save();
-          this.tell('table');
-        }
-        this.tell('fight', { id }, (l) => l.me?.role === 'dm');
+        await this.drop(id);
         return { ok: true };
       }
       if (sub === 'do' && m === 'POST') {
@@ -918,7 +940,7 @@ export class Table {
       const id = op.map.id;
       if (op.map.m === 'door' && op.map.to === 'locked') throw new HttpError(403, 'Only the DM can lock a door.');
       const c = e.combatants.find((x) => x.id === id);
-      if (!c || runBy(c, this.cast(e)) !== me.id) throw new HttpError(403, 'That isn’t your character.');
+      if (!c || !runBy(c, this.cast(e), me.id)) throw new HttpError(403, 'That isn’t your character.');
       const told = await this.run(
         e.id,
         op,
@@ -948,7 +970,7 @@ export class Table {
     }
     const target = e.combatants.find((c) => c.id === b.id);
     const own = (x = target) => {
-      if (!x || runBy(x, this.cast(e)) !== me.id) throw new HttpError(403, 'That isn’t your character.');
+      if (!x || !runBy(x, this.cast(e), me.id)) throw new HttpError(403, 'That isn’t your character.');
       return x;
     };
     if (b.do === 'initiative') {
@@ -966,6 +988,11 @@ export class Table {
         const no = stuck(now, this.cast(now));
         if (no) throw new HttpError(409, no);
       });
+    } else if (b.do === 'use') {
+      const c = own();
+      const by = Number(b.by) > 0 ? 1 : -1;
+      if (!c.block || !usesOf(c.block).some((u) => u.key === b.key)) throw new HttpError(400, 'That can’t be used up.');
+      await this.run(e.id, { do: 'use', id: c.id, key: String(b.key), by });
     } else if (b.do === 'check') {
       const k = e.checks.find((x) => x.id === b.check);
       if (!k) throw new HttpError(409, 'That was already answered.');

@@ -79,6 +79,8 @@ export interface Resource {
   /** item charges: dice regained each dawn */
   regain?: string;
   die?: Formula;
+  /** these uses are added to a resource with the same id, if there is one */
+  adds?: boolean;
 }
 
 /** Something that can be switched on during play and changes the numbers while it is. */
@@ -164,6 +166,8 @@ export interface Choice {
   /** spell: allowed spell levels */
   spellLevel?: number;
   maxSpellLevel?: Formula;
+  /** spell: only from these schools */
+  schools?: string[];
   /** ability: whether one ability may be picked more than once */
   repeat?: boolean;
   /** already decided by whatever grants it, so never asked */
@@ -275,6 +279,8 @@ export interface Subspecies extends Entry {
   abilities?: Partial<Record<Ability, number>>;
   /** these ability bonuses stand in for the species' own */
   replacesAbilities?: boolean;
+  /** the species' features (their ids) that this one doesn't have */
+  replaces?: string[];
   speed?: number;
   languages?: string[];
   features: Feature[];
@@ -572,6 +578,8 @@ export interface Profile {
   role: 'player' | 'dm';
   color: string;
   hasPin: boolean;
+  /** the only rules this person uses: the others are hidden from them. Without it, both are shown. */
+  rules?: Edition;
 }
 
 // ---------------------------------------------------------------- calculated sheet
@@ -696,6 +704,8 @@ export interface Sheet {
   /** why no spell can be cast right now */
   noCasting?: string;
   attuned: number;
+  /** how many magic items can be attuned at once */
+  attunement: number;
   weight: number;
   slotsToFill: Slot[];
   allSlots: Slot[];

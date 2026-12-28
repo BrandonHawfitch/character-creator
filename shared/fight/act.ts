@@ -51,6 +51,8 @@ export type Op =
       hp?: 'average' | 'rolled' | 'max' | 'minion';
       hidden?: boolean;
       side?: Combatant['side'];
+      /** who runs it */ players?: string[];
+      reserve?: boolean;
     }
   | { do: 'add-characters'; ids: string[] }
   | {
@@ -82,7 +84,8 @@ export type Op =
       /** players stop seeing the map */ close?: boolean;
     }
   | { do: 'start'; rolls?: Record<string, number>; /** who stays out of it */ out?: string[] }
-  | { do: 'fight'; ids: string[]; on: boolean }
+  | { do: 'fight'; ids: string[]; on: boolean; /** out of the way entirely, for later */ reserve?: boolean }
+  | { /** ready for another fight */ do: 'restore'; ids: string[] }
   | { do: 'end' }
   | { do: 'next' }
   | { do: 'previous' }
@@ -105,7 +108,10 @@ export type Op =
       do: 'set';
       ids: string[];
       put: Partial<
-        Pick<Combatant, 'alias' | 'side' | 'hidden' | 'showAc' | 'reaction' | 'color' | 'notes' | 'image' | 'player'>
+        Pick<
+          Combatant,
+          'alias' | 'side' | 'hidden' | 'showAc' | 'reaction' | 'color' | 'notes' | 'image' | 'players' | 'reserve'
+        >
       >;
     }
   | { do: 'block'; id: string; block: Monster }
@@ -294,7 +300,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     const now = w.now();
     const ms = e.turnAt ? Math.max(0, now - e.turnAt) : 0;
     const c = e.active ? by(e.active) : undefined;
-    e = { ...e, ms: e.ms + ms, dmMs: e.dmMs + (c?.character ? 0 : ms), turnAt: now };
+    e = { ...e, ms: e.ms + ms, dmMs: e.dmMs + (c?.character || c?.players?.length ? 0 : ms), turnAt: now };
     if (c) put(c.id, (x) => ({ ...x, ms: x.ms + ms }));
   };
   const begin = (id: string, counting = true) => {
@@ -540,6 +546,8 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
             side: op.side ?? 'foe',
             hidden: op.hidden || undefined,
             image: m.image,
+            ...(op.reserve ? { reserve: true, ...(e.running ? { out: true } : {}) } : {}),
+            ...(op.players?.length ? { players: [...new Set(op.players)] } : {}),
           });
         }),
       );
@@ -748,6 +756,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
             const id = w.id();
             return {
               ...calm(c),
+              ...(c.reserve && e.running ? { out: true } : {}),
               id,
               ko: undefined,
               won: undefined,
@@ -889,6 +898,18 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       break;
     }
     case 'fight': {
+      if (op.on ? !e.running : op.reserve) {
+        const ids = op.ids.filter((id) => by(id)?.block);
+        for (const id of ids) put(id, (x) => ({ ...x, reserve: op.on ? undefined : true }));
+        if (!op.on && e.map)
+          e = {
+            ...e,
+            map: {
+              ...e.map,
+              tokens: Object.fromEntries(Object.entries(e.map.tokens).filter(([id]) => !ids.includes(id))),
+            },
+          };
+      }
       const who = op.ids.map(by).filter((c): c is Combatant => !!c && !!c.out === op.on);
       if (!e.running || !who.length) break;
       if (op.on) {
@@ -1181,6 +1202,24 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       if (op.by > 0) say(`${nm(c)} used ${u.name}.`);
       break;
     }
+    case 'restore':
+      for (const id of op.ids)
+        put(id, (c) =>
+          c.block
+            ? {
+                ...c,
+                hp: c.max,
+                temp: 0,
+                tags: [],
+                concentration: undefined,
+                reaction: undefined,
+                // what works once in a whole event doesn't come back between its fights
+                used: Object.fromEntries(Object.entries(c.used).filter(([k]) => /\/event/i.test(k))),
+              }
+            : c,
+        );
+      say(`${names(op.ids)}: full hit points, and everything they used is back.`);
+      break;
     case 'exhaustion': {
       const c = by(op.id);
       if (c)
@@ -1193,7 +1232,10 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'set': {
       const { reaction, ...rest } = op.put;
       const flags = Object.fromEntries(
-        Object.entries({ ...rest, ...('reaction' in op.put ? { reaction } : {}) }).map(([k, v]) => [k, v || undefined]),
+        Object.entries({ ...rest, ...('reaction' in op.put ? { reaction } : {}) }).map(([k, v]) => [
+          k,
+          (Array.isArray(v) ? v.length && [...new Set(v)] : v) || undefined,
+        ]),
       );
       e = {
         ...e,

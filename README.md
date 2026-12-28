@@ -64,7 +64,7 @@ Environment variables, all optional:
 
 ### Backups
 
-**DM workshop > Game files** puts all you prepared into one file, and adds it to another copy of the app ([guide](docs/GUIDE.md#moving-a-whole-game)). For everything, including profiles, results and messages:
+**DM workshop > Game files** puts all you prepared into one file, adds it to another copy of the app, and replaces an older version there in one step, which can be undone ([guide](docs/GUIDE.md#moving-a-whole-game)). For everything, including profiles, results and messages:
 
 Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters, encounters and packs move to `data/trash/`.
 
@@ -87,4 +87,4 @@ Where everything is: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Credits
 
-Rules content comes from the System Reference Documents 5.1 and 5.2 by Wizards of the Coast LLC (CC BY 4.0), as structured by [5e-bits/5e-database](https://github.com/5e-bits/5e-database). The Library page shows the full notice. Inspired by Walter Kammerer's Fifth Edition Character Sheet. Unofficial, and not endorsed by Wizards of the Coast.
+Rules content comes from the System Reference Documents 5.1 and 5.2 by Wizards of the Coast LLC (CC BY 4.0), as structured by [5e-bits/5e-database](https://github.com/5e-bits/5e-database). Tables and endings missing there come from the same documents, partly by way of [Open5e](https://open5e.com). The Library page shows the full notice. Inspired by Walter Kammerer's Fifth Edition Character Sheet. Unofficial, and not endorsed by Wizards of the Coast.

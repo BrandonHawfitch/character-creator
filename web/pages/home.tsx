@@ -5,6 +5,7 @@ import { compute } from '../../shared/engine.ts';
 import { newCharacter, type Character, type Content, type Edition, type Profile } from '../../shared/types.ts';
 import { readFiles } from '../../shared/util.ts';
 import { api, flushAll, forget, loadContent, type AppState } from '../api.ts';
+import { RulesChoice, rulesOf, type Rules } from '../rules.tsx';
 import { setTipPrefs, Term, tipPrefs, type TipLevel } from '../tips.tsx';
 import {
   Confirm,
@@ -29,6 +30,8 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
   const [who, setWho] = useState<Profile | null>(null);
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
+  // most groups agree on one: start from what the DM uses, if they chose
+  const [rules, setRules] = useState<Rules | ''>(state.profiles.find((p) => p.role === 'dm')?.rules ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useTitle('');
@@ -60,7 +63,7 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
           onSubmit={(e) => {
             e.preventDefault();
             void run(() =>
-              api('POST', 'profiles', { name, pin, color: COLORS[state.profiles.length % COLORS.length] }),
+              api('POST', 'profiles', { name, pin, rules, color: COLORS[state.profiles.length % COLORS.length] }),
             );
           }}
         >
@@ -79,6 +82,15 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
               onInput={(e) => setName(e.currentTarget.value)}
             />
           </Field>
+          <div class="field">
+            <b>Which D&D rules do you use?</b>
+            <RulesChoice v={rules} set={setRules} />
+            <small>
+              {rules === 'both'
+                ? 'You’ll choose for each character.'
+                : 'You only see the ones you choose. You can switch or show both later, in your settings.'}
+            </small>
+          </div>
           <Field label="PIN (optional)" hint="4 to 12 digits. Keeps other players out of your characters.">
             <input
               type="password"
@@ -90,7 +102,7 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
           </Field>
           {error && <Note bad>{error}</Note>}
           <div class="row">
-            <button class="primary" disabled={busy}>
+            <button class="primary" disabled={busy || !rules}>
               Start
             </button>
             {!first && (
@@ -347,7 +359,7 @@ export function Home() {
 function NewCharacter({ onClose }: { onClose: () => void }) {
   const { me, say } = useApp();
   const [name, setName] = useState('');
-  const [edition, setEdition] = useState<Edition | null>(null);
+  const [edition, setEdition] = useState<Edition | null>(me.rules ?? null);
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
@@ -387,12 +399,20 @@ function NewCharacter({ onClose }: { onClose: () => void }) {
           placeholder="You can decide later"
         />
       </Field>
-      <h3>Which rules is your group using?</h3>
-      <ul class="picks">
-        {opt('2014', 'The original fifth edition Player’s Handbook. Ability bonuses come from race.')}
-        {opt('2024', 'The revised Player’s Handbook. Ability bonuses come from background.')}
-      </ul>
-      <Note>This can’t be changed later, because the two versions don’t mix. Ask your DM if you’re not sure.</Note>
+      {me.rules ? (
+        <p class="soft">
+          For the {me.rules} rules. Which rules you see is up to you, in your <a href="#/profile">settings</a>.
+        </p>
+      ) : (
+        <>
+          <h3>Which rules is your group using?</h3>
+          <ul class="picks">
+            {opt('2014', 'The original fifth edition Player’s Handbook. Ability bonuses come from race.')}
+            {opt('2024', 'The revised Player’s Handbook. Ability bonuses come from background.')}
+          </ul>
+          <Note>This can’t be changed later, because the two versions don’t mix. Ask your DM if you’re not sure.</Note>
+        </>
+      )}
       <div class="row end">
         <button class="primary" disabled={!edition || busy} onClick={start}>
           Start building
@@ -424,6 +444,25 @@ export function Settings({ dark, flip }: { dark: boolean; flip: () => void }) {
   return (
     <div class="stack" style={{ maxWidth: '40rem' }}>
       <h1>Settings</h1>
+      <section class="panel stack">
+        <h2>Rules</h2>
+        <p>
+          Which version of the D&D rules do you use? The other one is hidden in the library and wherever you make
+          something.
+        </p>
+        <div>
+          <RulesChoice
+            v={rulesOf(me)}
+            set={(rules) =>
+              void run(
+                () => api('PATCH', `profiles/${me.id}`, { rules }),
+                rules === 'both' ? 'You see both versions now.' : `You only see the ${rules} rules now.`,
+              )
+            }
+          />
+        </div>
+        <small>Characters and fights made for the other rules stay, and still open.</small>
+      </section>
       <section class="panel stack">
         <h2>Tooltips</h2>
         <p>

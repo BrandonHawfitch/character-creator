@@ -7,6 +7,7 @@ import {
   type Encounter,
   fallen,
   type HpKind,
+  inReserve,
   limitOf,
   nameOf,
   type Op,
@@ -22,6 +23,7 @@ import { Add } from './add.tsx';
 import { Detail, DiceBox, EditBlock, OneLine } from './detail.tsx';
 import { About, type Ask, KEYS, Reset, Start, TagDialog } from './dialogs.tsx';
 import { Fighter, Pending } from './fighter.tsx';
+import { Reserve } from './runs.tsx';
 import { type Do, type Full, Hard, More, Pop, StatsView } from './parts.tsx';
 import { Players } from './players.tsx';
 import { PutBack } from '../dmmap/startpoint.tsx';
@@ -440,30 +442,39 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
         <div class="fightcols">
           <section aria-label="Combatants" class="stack tight">
             <ol class="fighters">
-              {e.combatants.map((c) => (
-                <Fighter
-                  key={c.id}
-                  {...{
-                    c,
-                    counts: countsOf(e, c),
-                    p: c.character ? people[c.character] : undefined,
-                    name: who(c),
-                    now: c.id === active,
-                    on: picked.includes(c.id),
-                    all: e.combatants,
-                    people,
-                  }}
-                  onPick={(add) => {
-                    pick(c.id, add);
-                    if (!add && !wide) setSheetOpen(true);
-                  }}
-                  onInit={() => {
-                    setPicked([c.id]);
-                    setAsk('init');
-                  }}
-                />
-              ))}
+              {e.combatants
+                .filter((c) => !inReserve(e, c))
+                .map((c) => (
+                  <Fighter
+                    key={c.id}
+                    {...{
+                      c,
+                      counts: countsOf(e, c),
+                      p: c.character ? people[c.character] : undefined,
+                      name: who(c),
+                      now: c.id === active,
+                      on: picked.includes(c.id),
+                      all: e.combatants,
+                      people,
+                    }}
+                    onPick={(add) => {
+                      pick(c.id, add);
+                      if (!add && !wide) setSheetOpen(true);
+                    }}
+                    onInit={() => {
+                      setPicked([c.id]);
+                      setAsk('init');
+                    }}
+                  />
+                ))}
             </ol>
+            <Reserve
+              {...{ e, act, picked }}
+              onPick={(id) => {
+                pick(id, false);
+                if (!wide) setSheetOpen(true);
+              }}
+            />
             <DiceBox />
           </section>
           {wide && (
@@ -546,7 +557,7 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
                     ...(e.running
                       ? ([
                           ['Give them the turn', () => void act({ do: 'turn', id: main.id })],
-                          main.out
+                          main.out && !inReserve(e, main)
                             ? [
                                 main.ko ? 'Bring back into the fight' : 'Join the fight',
                                 () => void act({ do: 'fight', ids, on: true }),
@@ -558,6 +569,17 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
                                 ['Knock out: leave the fight and the map', () => void act({ do: 'knock-out', ids })],
                                 ['Finished: got there, best place left', () => void act({ do: 'finish', ids })],
                               ]),
+                        ] as [string, () => void][])
+                      : []),
+                    ...(main.block && !main.fixed
+                      ? ([
+                          [
+                            'Ready for another fight: full hit points, powers back',
+                            () => void act({ do: 'restore', ids }),
+                          ],
+                          inReserve(e, main)
+                            ? ['Bring in from the reserve', () => void act({ do: 'fight', ids, on: true })]
+                            : ['Keep in reserve', () => void act({ do: 'fight', ids, on: false, reserve: true })],
                         ] as [string, () => void][])
                       : []),
                     ['Duplicate', () => void act({ do: 'duplicate', ids })],

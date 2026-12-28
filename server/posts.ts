@@ -249,8 +249,17 @@ export class Posts {
       return [p];
     });
     if (old) await this.sweep([old]);
+    return p.id;
   }
 
+  async drop(x: string) {
+    const p = this.find(x);
+    await this.change(() => {
+      this.posts = this.posts.filter((q) => q !== p);
+      return [p];
+    });
+    await this.sweep([p]);
+  }
   private check(b: any, pictured = false): Draft {
     const r = draftSchema.safeParse(b);
     if (!r.success)
@@ -371,12 +380,7 @@ export class Posts {
         break;
       }
       case 'delete': {
-        const p = this.find(b.id);
-        await this.change(() => {
-          this.posts = this.posts.filter((q) => q !== p);
-          return [p];
-        });
-        await this.sweep([p]);
+        await this.drop(b.id);
         break;
       }
       case 'clear': {

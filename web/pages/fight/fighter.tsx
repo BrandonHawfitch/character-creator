@@ -15,6 +15,7 @@ import { unfloored } from '../../../shared/map/index.ts';
 import { saveOf } from '../../../shared/monsters.ts';
 import { type Do, type Full, HpBar, vital } from './parts.tsx';
 
+import { useRunners } from './runs.tsx';
 import { CONDITION } from '../../tips.tsx';
 import { Icon, useApp } from '../../ui.tsx';
 import { ordinal } from '../../../shared/util.ts';
@@ -44,6 +45,7 @@ export function Fighter({
 }) {
   const v = vital(c, p);
   const down = isDown(c, p);
+  const by = useRunners();
   return (
     <li
       class={`fighter${now ? ' now' : ''}${on ? ' on' : ''}${down ? ' down' : ''} ${c.side}`}
@@ -83,6 +85,7 @@ export function Fighter({
           )}
           {c.reaction && <span class="flag_">Reaction used</span>}
           {c.side === 'ally' && !p && <span class="flag_">Ally</span>}
+          {by(c).length > 0 && <span class="flag_">Played by {by(c).join(' and ')}</span>}
         </span>
         <span class="hp_">
           <span>

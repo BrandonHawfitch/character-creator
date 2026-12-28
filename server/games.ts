@@ -1,0 +1,478 @@
+/**
+ * Remembers which games were added from files, and what each brought, so that a newer file of the same game can take the
+ * place of the whole thing at once: what changed is replaced, what is gone from it goes, and the rest is left alone.
+ */
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import {
+  ALL_PARTS,
+  docId,
+  type GameFile,
+  gameId,
+  type Installed,
+  keyOf,
+  only,
+  type Part,
+  type Plan,
+  type PlanRow,
+  type Row,
+  rowsOf,
+} from '../shared/game.ts';
+import { picturesIn } from '../shared/markdown.ts';
+import type { Profile } from '../shared/types.ts';
+import type { Encounter } from '../shared/fight/index.ts';
+import type { Added, GameFiles, Placed } from './game.ts';
+import { no } from './http.ts';
+import type { App } from './routes/call.ts';
+import { newId, sha, writeJson } from './store.ts';
+
+const row = z.object({
+  part: z.enum(ALL_PARTS as [Part, ...Part[]]),
+  name: z.string(),
+  edition: z.enum(['2014', '2024']).optional(),
+  /** the one here */ to: z.string(),
+  /** what the file had, and what was here right after adding it, each as a fingerprint */
+  src: z.string(),
+  mark: z.string(),
+});
+const record = z.object({
+  name: z.string(),
+  made: z.string(),
+  added: z.string(),
+  rows: z.record(z.string(), row),
+  undo: z
+    .object({
+      file: z.string().regex(/^[\w-]+\.json$/),
+      at: z.string(),
+      removed: z.boolean().optional(),
+      first: z.boolean().optional(),
+    })
+    .optional(),
+});
+type Rec = z.infer<typeof record>;
+/** Everything a change to a game replaced or took away. */
+interface Backup {
+  before?: Rec;
+  file: GameFile | null;
+  shares: Record<string, 'all' | string[]>;
+  tourney?: unknown;
+  /** what the change added, which goes again */ made: { part: Part; id: string }[];
+}
+
+/** What differs between two copies of the same thing without meaning anything. */
+const IDLE = new Set(['rev', 'created', 'updated', 'made', 'addedBy', 'ownerId', 'image']);
+const plain = (v: unknown, top = true): unknown =>
+  Array.isArray(v)
+    ? v.map((x) => plain(x, false))
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>)
+            .filter(([k, x]) => x !== undefined && !(top && IDLE.has(k)))
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, x]) => [
+              k,
+              // a picture gets another id wherever it goes: where it lies counts, and its size (see here())
+              k === 'image' && x && typeof x === 'object'
+                ? { ...x, id: undefined, source: undefined }
+                : plain(x, false),
+            ]),
+        )
+      : v;
+const print = (v: unknown) => sha(JSON.stringify(plain(v)) ?? '').slice(0, 24);
+
+/** One thing out of a game file, with the pictures that belong to it. */
+function pieceOf(f: GameFile, part: Part, id: string): unknown {
+  switch (part) {
+    case 'docs': {
+      const d = f.docs?.find((x) => docId(x) === id);
+      return d && { ...d, pictures: picturesIn(d.text).map((k) => f.pictures?.[k]) };
+    }
+    case 'kits':
+      return f.kits?.find((x) => x.name === id);
+    case 'tourney':
+      return f.tourney;
+    case 'settings':
+      return f.settings;
+    default:
+      return (f[part] as { id: string }[] | undefined)?.find((x) => x.id === id);
+  }
+}
+
+const KEEP_FILES = 30 * 60_000;
+
+export class Games {
+  private games: Record<string, Rec> = {};
+  private app: Omit<App, 'game' | 'games'>;
+  private files: GameFiles;
+  private file: string;
+  private dir: string;
+  /** files that were looked at and may be said yes to in a moment */
+  private open = new Map<string, { f: GameFile; at: number }>();
+
+  constructor(app: Omit<App, 'game' | 'games'>, files: GameFiles, data: string) {
+    this.app = app;
+    this.files = files;
+    this.file = path.join(data, 'games.json');
+    this.dir = path.join(data, 'backups');
+    try {
+      this.games = z.record(z.string(), record).parse(JSON.parse(fs.readFileSync(this.file, 'utf8')));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
+        app.store.problems.push('games.json couldn’t be read, so the app no longer knows which files games came from.');
+    }
+  }
+  private async keep(id: string, r: Rec | undefined) {
+    const next = { ...this.games };
+    if (r) next[id] = r;
+    else delete next[id];
+    await writeJson(this.file, next);
+    this.games = next;
+  }
+  list(): Installed[] {
+    const here = this.here();
+    return Object.entries(this.games)
+      .map(([id, g]) => ({
+        id,
+        name: g.name,
+        made: g.made,
+        added: g.added,
+        count: Object.values(g.rows).filter((r) => here.has(keyOf({ part: r.part, id: r.to }))).length,
+        ...(g.undo
+          ? {
+              undo: {
+                at: g.undo.at,
+                ...(g.undo.removed ? { removed: true } : {}),
+                ...(g.undo.first ? { first: true } : {}),
+              },
+            }
+          : {}),
+      }))
+      .filter((g) => g.count || g.undo)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** What is here, by key, as a fingerprint worked out when it is asked for. */
+  private here() {
+    const now = { ...this.files.here(), pictures: this.app.handbook.names() };
+    const rows = new Map(rowsOf(now).map((r) => [keyOf(r), r]));
+    const piece = (k: string) => {
+      const r = rows.get(k);
+      if (!r) return undefined;
+      const x = pieceOf(now, r.part, r.id);
+      const image = r.part === 'encounters' && (x as Encounter).map?.image;
+      return image ? `${print(x)} ${this.app.pictures.size(image.id)}` : print(x);
+    };
+    return { has: (k: string) => rows.has(k), get: (k: string) => rows.get(k), print: piece, rows };
+  }
+  private busy(part: Part, id: string) {
+    if (part === 'encounters' && this.app.table.busy(id))
+      return this.app.store.encounters.get(id)?.running ? 'The fight is running.' : 'Players can see it now.';
+    if (part === 'tourney' && this.app.tourney.running) return 'It is open for players.';
+    return undefined;
+  }
+
+  look(raw: unknown): Plan {
+    const f = raw as GameFile;
+    if (f?.format !== 'loreforge.game' || f.version !== 1) throw no(400, 'That isn’t a game file from this app.');
+    let rows: Row[];
+    try {
+      rows = rowsOf(f);
+    } catch {
+      throw no(400, 'That file is damaged.');
+    }
+    for (const [k, x] of this.open) if (x.at < Date.now() - KEEP_FILES) this.open.delete(k);
+    while (this.open.size >= 6) this.open.delete(this.open.keys().next().value!);
+    const ticket = newId();
+    this.open.set(ticket, { f, at: Date.now() });
+    return { ticket, ...this.compare(f, rows) };
+  }
+  private compare(f: GameFile, rows = rowsOf(f)): Omit<Plan, 'ticket'> {
+    const id = gameId(String(f.name));
+    const had = this.games[id];
+    const here = this.here();
+    const states = this.files.match(rows);
+    const used = new Set<string>();
+    const out = rows.map((r): PlanRow => {
+      const k = keyOf(r);
+      const rec = had?.rows[k];
+      const known = rec && here.has(keyOf({ part: rec.part, id: rec.to })) ? rec.to : undefined;
+      const to = known ?? states[k]?.to;
+      if (to === undefined)
+        return states[k]?.busy ? { ...r, is: 'blocked', busy: states[k].busy } : { ...r, is: 'new' };
+      const at = keyOf({ part: r.part, id: to });
+      used.add(at);
+      const now = here.print(at);
+      const same = (!!known && rec!.src === print(pieceOf(f, r.part, r.id))) || (!known && states[k]?.adds);
+      // without a record there is no telling, except for a character: whoever plays it has surely changed it
+      const touched = known ? rec!.mark !== now : r.part === 'characters';
+      const busy = this.busy(r.part, to);
+      return { ...r, to, is: same ? 'same' : 'changed', ...(touched ? { touched } : {}), ...(busy ? { busy } : {}) };
+    });
+    const gone = new Map<string, Plan['gone'][number]>();
+    const leave = (part: Part, at: string, touched: boolean) => {
+      const k = keyOf({ part, id: at });
+      const r = here.get(k);
+      if (!r || used.has(k) || part === 'settings' || at.startsWith('homebrew-')) return;
+      const busy = this.busy(part, at);
+      gone.set(k, { ...r, ...(touched ? { touched } : {}), ...(busy ? { busy } : {}) });
+    };
+    const inFile = new Set(rows.map(keyOf));
+    for (const [k, r] of Object.entries(had?.rows ?? {})) {
+      if (inFile.has(k)) continue;
+      const at = keyOf({ part: r.part, id: r.to });
+      // a character that a player has made their own stays, unless the file itself says it goes
+      if (r.part === 'characters' && !this.dms(r.to)) continue;
+      leave(r.part, r.to, here.print(at) !== r.mark);
+    }
+    for (const r of Array.isArray(f.retired) ? f.retired : []) {
+      if (!ALL_PARTS.includes(r?.part)) continue;
+      leave(r.part, String(r.id), false);
+      // the same sheet, imported by hand under another id: only one that was never made into a real character
+      if (r.part === 'characters')
+        for (const c of this.app.store.characters.values())
+          if (c.name === r.name && !c.build.levels.length && c.overrides && Object.keys(c.overrides).length)
+            leave('characters', c.id, false);
+    }
+    const starts = out.some((r) => r.part === 'tourney' && r.is === 'changed') || gone.has('tourney/program');
+    return {
+      id,
+      name: String(f.name),
+      made: String(f.made),
+      ...(had && Object.keys(had.rows).length ? { had: { made: had.made, added: had.added } } : {}),
+      rows: out,
+      gone: [...gone.values()],
+      ...(starts && this.app.tourney.played ? { results: true } : {}),
+    };
+  }
+  private dms(id: string) {
+    const c = this.app.store.characters.get(id);
+    return this.app.auth.list().find((p) => p.id === c?.ownerId)?.role === 'dm';
+  }
+
+  /** One change to a game at a time. */
+  private one<T>(fn: () => Promise<T>) {
+    return this.app.store.lock('games', fn);
+  }
+  /** Notes what a file brought when only some of it was added. */
+  note(raw: unknown, placed: Placed) {
+    return this.one(async () => {
+      const f = raw as GameFile;
+      const id = gameId(String(f.name));
+      const old = this.games[id];
+      await this.keep(id, {
+        name: String(f.name),
+        made: old?.made ?? String(f.made),
+        added: new Date().toISOString(),
+        rows: { ...old?.rows, ...this.told(f, placed) },
+        ...(old?.undo ? { undo: old.undo } : {}),
+      });
+    });
+  }
+  private told(f: GameFile, placed: Placed): Rec['rows'] {
+    const here = this.here();
+    return Object.fromEntries(
+      rowsOf(f).flatMap((r) => {
+        const to = placed.get(keyOf(r));
+        const mark = to !== undefined && here.print(keyOf({ part: r.part, id: to }));
+        return mark
+          ? [
+              [
+                keyOf(r),
+                {
+                  part: r.part,
+                  name: r.name,
+                  ...(r.edition ? { edition: r.edition } : {}),
+                  to,
+                  src: print(pieceOf(f, r.part, r.id)),
+                  mark,
+                },
+              ],
+            ]
+          : [];
+      }),
+    );
+  }
+
+  /** Puts everything the file has in place of what an earlier version of it left here. */
+  replace(me: Profile, ticket: string, { keep = [], all = false }: { keep?: string[]; all?: boolean }) {
+    return this.one(async (): Promise<Added & { removed: number; id: string }> => {
+      const got = this.open.get(ticket);
+      if (!got) throw no(410, 'That was too long ago. Choose the file again.');
+      const { f } = got;
+      // looked at again: things may have moved on since it was shown
+      const plan = this.compare(f);
+      const left = new Set(keep);
+      const chosen = plan.rows.filter(
+        (r) => (r.is === 'new' || r.is === 'changed' || (all && r.is === 'same')) && !left.has(keyOf(r)),
+      );
+      const gone = plan.gone.filter((r) => !left.has(keyOf(r)));
+      const to = Object.fromEntries(chosen.flatMap((r) => (r.to !== undefined ? [[keyOf(r), r.to]] : [])));
+      // everything is checked first: a broken file changes nothing
+      const write = chosen.length
+        ? this.files.prepare(only(f, new Set(chosen.map(keyOf))), to, true)
+        : async () => ({ added: 0, notes: [] });
+      const over = chosen.filter((r) => r.to !== undefined);
+      const back = await this.backUp(plan.id, [...over.map((r) => ({ part: r.part, id: r.to! })), ...gone]);
+      const old = this.games[plan.id];
+      const placed: Placed = new Map();
+      const finish = async (undoOnly = false) => {
+        const rows = { ...old?.rows };
+        for (const r of gone)
+          for (const [k, x] of Object.entries(rows)) if (x.part === r.part && x.to === r.id) delete rows[k];
+        await writeJson(path.join(this.dir, back.name), {
+          ...back.data,
+          made: chosen.flatMap((r) => {
+            const at = r.to === undefined ? placed.get(keyOf(r)) : undefined;
+            return at === undefined || at.startsWith('homebrew-') ? [] : [{ part: r.part, id: at }];
+          }),
+        });
+        await this.keep(plan.id, {
+          name: plan.name,
+          made: undoOnly ? (old?.made ?? plan.made) : plan.made,
+          added: new Date().toISOString(),
+          rows: { ...rows, ...this.told(f, placed) },
+          undo: { file: back.name, at: new Date().toISOString(), ...(old ? {} : { first: true }) },
+        });
+        await this.tidy();
+      };
+      let done: Added;
+      try {
+        for (const r of over) await this.free(r.part, r.to!);
+        for (const r of gone) await this.free(r.part, r.id);
+        for (const r of gone) await this.drop(r.part, r.id);
+        done = await write(me, placed);
+      } catch (e) {
+        await finish(true);
+        throw no(500, `It stopped part way: ${(e as Error).message} Press Undo to go back to how it was.`);
+      }
+      await finish();
+      this.open.delete(ticket);
+      return { ...done, removed: gone.length, id: plan.id };
+    });
+  }
+
+  /** Takes a whole game away again. What players have made their own stays. */
+  remove(id: string) {
+    return this.one(async () => {
+      const g = this.games[id];
+      if (!g) throw no(404, 'That game isn’t here.');
+      const here = this.here();
+      const gone = Object.values(g.rows).filter(
+        (r) =>
+          here.has(keyOf({ part: r.part, id: r.to })) &&
+          r.part !== 'settings' &&
+          !r.to.startsWith('homebrew-') &&
+          (r.part !== 'characters' || this.dms(r.to)),
+      );
+      const back = await this.backUp(
+        id,
+        gone.map((r) => ({ part: r.part, id: r.to })),
+      );
+      await writeJson(path.join(this.dir, back.name), back.data);
+      await this.keep(id, { ...g, rows: {}, undo: { file: back.name, at: new Date().toISOString(), removed: true } });
+      for (const r of gone) {
+        await this.free(r.part, r.to);
+        await this.drop(r.part, r.to);
+      }
+      await this.tidy();
+      return { removed: gone.length };
+    });
+  }
+
+  /** Back to how it was before the last change to a game. */
+  undo(me: Profile, id: string) {
+    return this.one(async () => {
+      const g = this.games[id];
+      if (!g?.undo) throw no(404, 'There is nothing to undo.');
+      let b: Backup;
+      try {
+        b = JSON.parse(await fsp.readFile(path.join(this.dir, g.undo.file), 'utf8'));
+      } catch {
+        throw no(410, 'The backup is no longer there.');
+      }
+      const here = this.here();
+      for (const r of b.made)
+        if (here.has(keyOf(r))) {
+          await this.free(r.part, r.id);
+          await this.drop(r.part, r.id);
+        }
+      const notes: string[] = [];
+      if (b.file) {
+        const { packs, ...rest } = b.file;
+        for (const p of packs ?? []) await this.app.store.savePack(p.id, () => p);
+        const f: GameFile = { ...rest };
+        const rows = rowsOf(f);
+        if (rows.length) {
+          const at = this.here();
+          const to = Object.fromEntries(rows.filter((r) => at.has(keyOf(r))).map((r) => [keyOf(r), r.id]));
+          const write = this.files.prepare(f, to, true);
+          for (const r of rows) if (at.has(keyOf(r))) await this.free(r.part, r.id);
+          notes.push(...(await write(me, new Map())).notes);
+        }
+      }
+      if (Object.keys(b.shares).length) await this.app.handbook.putShares(b.shares);
+      if (b.tourney) await this.app.tourney.putRaw(b.tourney);
+      await this.keep(id, b.before);
+      return { notes };
+    });
+  }
+
+  private async backUp(id: string, list: { part: Part; id: string }[]) {
+    const { handbook, tourney } = this.app;
+    const keys = [...new Set(list.map(keyOf))];
+    const shares = handbook.shares();
+    const docs = new Set(list.filter((x) => x.part === 'docs').map((x) => x.id));
+    const data: Backup = {
+      before: this.games[id],
+      file: keys.length ? await this.files.make('Backup', keys) : null,
+      shares: Object.fromEntries(Object.entries(shares).filter(([k]) => docs.has(k))),
+      ...(keys.includes('tourney/program') ? { tourney: tourney.raw() } : {}),
+      made: [],
+    };
+    await fsp.mkdir(this.dir, { recursive: true });
+    return { name: `${id}-${Date.now()}.json`, data };
+  }
+  /** Old backups go, apart from the last few of each game and the ones that can still be undone. */
+  private async tidy() {
+    const used = new Set(Object.values(this.games).map((g) => g.undo?.file));
+    const all = (await fsp.readdir(this.dir)).filter((x) => /-\d+\.json$/.test(x)).sort((a, b) => stamp(b) - stamp(a));
+    const seen = new Map<string, number>();
+    for (const x of all) {
+      const g = x.replace(/-\d+\.json$/, '');
+      const n = (seen.get(g) ?? 0) + 1;
+      seen.set(g, n);
+      if (n > 5 && !used.has(x)) await fsp.rm(path.join(this.dir, x), { force: true });
+    }
+  }
+  /** Ends what is under way, so that it can be replaced or taken away. */
+  private async free(part: Part, id: string) {
+    if (part === 'encounters') await this.app.table.release(id);
+    if (part === 'tourney' && this.app.tourney.running) await this.app.tourney.shut();
+  }
+  private async drop(part: Part, id: string) {
+    const { store, table, kits, handbook, tourney, stage, posts } = this.app;
+    switch (part) {
+      case 'packs':
+        return store.savePack(id, () => null);
+      case 'characters':
+        return store.deleteCharacter(id);
+      case 'encounters':
+        return table.drop(id);
+      case 'kits': {
+        const x = kits.list().find((k) => k.kit.name === id);
+        return void (x && (await kits.remove(x.id)));
+      }
+      case 'docs':
+        return handbook.drop([id]);
+      case 'tourney':
+        return tourney.empty();
+      case 'scenes':
+        return stage.drop(id);
+      case 'kept':
+        return posts.drop(id);
+    }
+  }
+}
+const stamp = (x: string) => Number(/-(\d+)\.json$/.exec(x)![1]);

@@ -92,6 +92,11 @@ export function Join({ code, r, done }: { code: string; r: MapAnswer; done: (r: 
           This game uses the <b>{r.edition} rules</b>, and you don’t have a finished {r.edition} character yet.
           {list.some((c) => c.edition !== r.edition) && ' Characters made for the other rules can’t join.'}
         </p>
+        {me.rules && me.rules !== r.edition && (
+          <Note>
+            You chose to see only the {me.rules} rules. Switch to both in your <a href="#/profile">settings</a> first.
+          </Note>
+        )}
         <a class="btn primary" href="#/">
           Make a character
         </a>

@@ -62,6 +62,13 @@ export function useMedia(q: string) {
   }, [q]);
   return m;
 }
+/** On a phone a row of tabs can be wider than the screen: brings the one that is open into view. */
+export function useTabInView(tab?: string) {
+  useEffect(() => {
+    const a = document.querySelector<HTMLElement>('.tabs.plain a[aria-current]');
+    if (a?.parentElement) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 60;
+  }, [tab]);
+}
 export function useTitle(t: string) {
   useEffect(() => {
     document.title = t ? `${t} · Loreforge` : 'Loreforge';
@@ -92,6 +99,7 @@ export const hue = (cls?: string) =>
 // ---------------------------------------------------------------- small things
 
 const ICONS: Record<string, string> = {
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.500v.5',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   vote: 'M4 20h16M6 16V9M12 16V4M18 16v-5',
   ask: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
@@ -115,7 +123,7 @@ const ICONS: Record<string, string> = {
   back: 'M15 5l-7 7 7 7',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
-  undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12',
+  undo: 'M9 5L4 10l5 5M4 10h11a4.500 4.500 0 0 1 0 9h-4',
   theme: 'M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z',
   check: 'M5 13l4 4L19 7',
   right: 'M9 5l7 7-7 7',
@@ -132,7 +140,12 @@ export const Icon = ({ n }: { n: string }) => (
     <path d={ICONS[n]} />
   </svg>
 );
-export const Edition_ = ({ e }: { e: Edition }) => <span class={`edition e${e}`}>{e} rules</span>;
+/** Says which rules something is for. Someone who only uses those doesn’t need telling. */
+export function Edition_({ e, always }: { e: Edition; always?: boolean }) {
+  const app = useContext(AppContext) as AppCtx | null;
+  if (!always && app?.me.rules === e) return null;
+  return <span class={`edition e${e}`}>{e} rules</span>;
+}
 export const Note = ({ children, bad }: { children: ComponentChildren; bad?: boolean }) => (
   <p class={`note${bad ? ' bad' : ''}`} role={bad ? 'alert' : undefined}>
     {children}

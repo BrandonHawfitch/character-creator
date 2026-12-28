@@ -1,0 +1,367 @@
+# One line for each plain weapon, armor and piece of gear that the rules only list in a table.
+
+@club
+A stout length of wood with a weighted end.
+
+@dagger
+A short, pointed blade, easy to hide and balanced well enough to throw.
+
+@greatclub
+A heavy wooden club nearly as long as its wielder is tall.
+
+@handaxe
+A one-handed axe small enough to throw.
+
+@javelin
+A light spear made for throwing.
+
+@light-hammer
+A small hammer that can be thrown.
+
+@mace
+A metal head on a short shaft, made to crush armor.
+
+@quarterstaff
+A sturdy pole of hardwood, swung with one hand or two.
+
+@sickle
+A curved blade on a short handle, borrowed from farm work.
+
+@spear
+A long shaft with a pointed head. It can be thrust or thrown.
+
+@crossbow-light
+A crossbow light enough to carry all day, drawn by hand.
+
+@dart
+A small weighted missile thrown by hand.
+
+@shortbow
+A compact bow that is easy to carry and shoot on the move.
+
+@sling
+A leather cradle on two cords that hurls bullets or stones.
+
+@battleaxe
+A broad-bladed axe for one hand or two.
+
+@flail
+A spiked head on a chain, swung from a handle.
+
+@glaive
+A long pole that ends in a single-edged blade.
+
+@greataxe
+A huge axe that takes two hands to swing.
+
+@greatsword
+A two-handed sword almost as tall as a person.
+
+@halberd
+An axe blade and a spike on a long pole.
+
+@lance
+A long spear for fighting from the saddle.
+**Special.** You have disadvantage when you use a lance to attack a target within 5 feet of you. It also takes two hands to wield when you aren't mounted.
+
+@longsword
+A straight, double-edged sword for one hand or two.
+
+@maul
+A massive two-handed hammer.
+
+@morningstar
+A heavy club with a spiked metal head.
+
+@pike
+A very long spear, held in both hands to keep enemies at a distance.
+
+@rapier
+A slim, quick sword made for thrusting.
+
+@scimitar
+A light, curved sword made for slashing.
+
+@shortsword
+A short, light blade that suits fighting with a weapon in each hand.
+
+@trident
+A three-pronged spear that can be thrust or thrown.
+
+@war-pick
+A heavy spike on a handle, made to punch through plate.
+
+@warhammer
+A solid hammer for one hand or two.
+
+@whip
+A long braided lash that strikes from a distance.
+
+@net
+Weighted netting to throw over an enemy.
+**Special.** A Large or smaller creature hit by a net is restrained until it is freed. A net has no effect on creatures that are formless or Huge or larger. A creature can use its action to make a DC 10 Strength check, freeing itself or another creature within its reach on a success. Dealing 5 slashing damage to the net (AC 10) also frees the creature without harming it, and destroys the net.
+When you use an action, bonus action or reaction to attack with a net, you can make only one attack, however many you can normally make.
+
+@blowgun
+A narrow tube that shoots needles with a puff of breath.
+
+@crossbow-hand
+A crossbow small enough to shoot with one hand.
+
+@crossbow-heavy
+A large, powerful crossbow that takes both hands and a strong frame.
+
+@longbow
+A tall bow with a long range and a heavy draw.
+
+@padded-armor
+Quilted layers of cloth and batting. It is bulky enough to be noisy.
+
+@leather-armor
+A breastplate and shoulder guards of stiffened leather, with softer leather elsewhere.
+
+@studded-leather-armor
+Tough, flexible leather set with close rivets or spikes.
+
+@hide-armor
+Thick furs and pelts, crude but easy to make in the wild.
+
+@chain-shirt
+Interlocking metal rings, worn between layers of cloth or leather over the chest.
+
+@scale-mail
+A leather coat and leggings covered with overlapping pieces of metal.
+
+@breastplate
+A fitted metal chest piece worn over supple leather. It leaves the arms and legs free.
+
+@half-plate-armor
+Shaped metal plates over most of the body, but little on the legs beyond simple greaves.
+
+@ring-mail
+Leather armor with heavy rings sewn into it. It is cheaper and weaker than chain mail.
+
+@chain-mail
+Interlocking metal rings over quilted cloth, with gauntlets.
+
+@splint-armor
+Narrow strips of metal riveted to leather over cloth padding, with chain at the joints.
+
+@plate-armor
+Shaped, interlocking metal plates that cover the whole body, with buckles that spread the weight.
+
+@shield
+Wood or metal carried in one hand. It adds 2 to your Armor Class, and you can use only one at a time.
+
+@abacus
+A counting frame with sliding beads, for quick sums.
+
+@arrow
+Ammunition for bows. 20 arrows cost 1 gp and weigh 1 lb. After a fight, a minute of searching recovers half of what you shot.
+
+@blowgun-needle
+Ammunition for a blowgun. 50 needles cost 1 gp and weigh 1 lb. After a fight, a minute of searching recovers half of what you shot.
+
+@crossbow-bolt
+Ammunition for crossbows. 20 bolts cost 1 gp and weigh 1½ lb. After a fight, a minute of searching recovers half of what you shot.
+
+@sling-bullet
+Ammunition for a sling. 20 bullets cost 4 cp and weigh 1½ lb. After a fight, a minute of searching recovers half of what you shot.
+
+@backpack
+Holds 1 cubic foot or 30 pounds of gear. You can also strap things such as a bedroll or a coil of rope to the outside.
+
+@barrel
+Holds 40 gallons of liquid or 4 cubic feet of dry goods.
+
+@basket
+Holds 2 cubic feet or 40 pounds of gear.
+
+@bedroll
+A padded roll to sleep in on the road.
+
+@bell
+A small hand bell. It works well as a simple alarm on a string.
+
+@blanket
+A thick wool blanket.
+
+@bottle-glass
+Holds 1½ pints of liquid.
+
+@bucket
+Holds 3 gallons of liquid or half a cubic foot of dry goods.
+
+@chalk-1-piece
+For writing on stone or marking the way through a maze.
+
+@chest
+Holds 12 cubic feet or 300 pounds of gear.
+
+@clothes-common
+Plain, everyday clothing.
+
+@clothes-costume
+An outfit for a performance or a part you want to play.
+
+@clothes-fine
+Rich clothing, suitable for a court or a formal event.
+
+@clothes-travelers
+Sturdy clothing, with boots and a cloak for the road.
+
+@flask-or-tankard
+Holds 1 pint of liquid.
+
+@grappling-hook
+A hook with several prongs. Tie a rope to it and throw it to catch on a ledge or a railing.
+
+@hammer
+An ordinary tool for driving pitons and nails.
+
+@hammer-sledge
+A heavy two-handed hammer for breaking stone and doors.
+
+@hourglass
+Sand runs from one glass bulb to the other to measure an hour.
+
+@ink-1-ounce-bottle
+A 1-ounce bottle of black ink.
+
+@ink-pen
+A wooden pen with a nib. It needs ink.
+
+@jug-or-pitcher
+Holds 1 gallon of liquid.
+
+@ladder-10-foot
+A wooden ladder, 10 feet long.
+
+@mirror-steel
+A small polished mirror. It lets you look around a corner or signal with light.
+
+@paper-one-sheet
+One sheet of paper.
+
+@parchment-one-sheet
+One sheet of prepared animal skin for writing. It lasts longer than paper.
+
+@perfume-vial
+A vial of scented oil.
+
+@pick-miners
+A pick for breaking rock.
+
+@piton
+A metal spike with an eye for a rope. Hammer it into rock to climb or to anchor a line.
+
+@pole-10-foot
+A wooden pole, 10 feet long, for testing the floor ahead or pushing things from a distance.
+
+@pot-iron
+Holds 1 gallon of liquid, and can hang over a fire.
+
+@robes
+A long, loose garment, often worn by priests and scholars.
+
+@sack
+Holds 1 cubic foot or 30 pounds of gear.
+
+@sealing-wax
+Melt it over a fold and press a signet into it to seal a letter.
+
+@shovel
+For digging.
+
+@signal-whistle
+A small whistle with a sharp note that carries a long way.
+
+@signet-ring
+A ring engraved with a personal or family mark, for pressing into sealing wax.
+
+@soap
+A bar of soap.
+
+@spike-iron
+A thick iron spike for holding a door shut or fixing a rope. 10 spikes cost 1 gp and weigh 5 lb.
+
+@vial
+Holds 4 ounces of liquid.
+
+@waterskin
+Holds 4 pints of liquid. It weighs 5 lb. when full.
+
+@whetstone
+A stone for sharpening blades.
+
+@camel
+A mount that suits deserts. Speed 50 ft. It can carry 480 lb.
+
+@donkey
+A small, patient pack animal. Speed 40 ft. It can carry 420 lb.
+
+@mule
+A tough pack animal. Speed 40 ft. It can carry 420 lb.
+
+@elephant
+A huge mount that can carry a great load. Speed 40 ft. It can carry 1,320 lb.
+
+@horse-draft
+A powerful horse for pulling loads. Speed 40 ft. It can carry 540 lb.
+
+@horse-riding
+A fast horse for travel. Speed 60 ft. It can carry 480 lb.
+
+@mastiff
+A large dog that can guard a camp or carry a Small rider. Speed 40 ft. It can carry 195 lb.
+
+@pony
+A small horse for a small rider. Speed 40 ft. It can carry 225 lb.
+
+@warhorse
+A strong horse trained for battle. Speed 60 ft. It can carry 540 lb.
+
+@bit-and-bridle
+The headgear and reins used to steer a mount.
+
+@carriage
+A closed four-wheeled vehicle for passengers, pulled by animals. An animal can pull five times what it can carry, counting the vehicle's own weight.
+
+@cart
+A two-wheeled vehicle for goods, pulled by an animal. An animal can pull five times what it can carry, counting the vehicle's own weight.
+
+@chariot
+A light two-wheeled vehicle for racing or war. An animal can pull five times what it can carry, counting the vehicle's own weight.
+
+@animal-feed-1-day
+One day of feed for one animal.
+
+@saddle-pack
+A saddle that holds baggage instead of a rider.
+
+@saddle-riding
+An ordinary saddle for a rider.
+
+@saddlebags
+A pair of bags that hang behind a saddle.
+
+@sled
+A vehicle on runners for snow and ice. An animal can pull five times what it can carry, counting the vehicle's own weight.
+
+@stabling-1-day
+A stall and care for one animal for a day.
+
+@wagon
+A four-wheeled vehicle for heavy goods. An animal can pull five times what it can carry, counting the vehicle's own weight.
+
+@galley
+A seagoing ship moved by many oars, with sails. Speed 4 mph.
+
+@longship
+A long, narrow ship with oars and a sail, able to land on a beach. Speed 3 mph.
+
+@sailing-ship
+A merchant or passenger ship moved by sails. Speed 2 mph.
+
+@warship
+A ship built for battle, moved by oars and sails. Speed 2½ mph.

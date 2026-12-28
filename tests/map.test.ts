@@ -284,6 +284,28 @@ describe('fog and alliances', () => {
     t.map({ m: 'team', ids: [t.id('Bo')], to: 'two' });
     expect(all()).toEqual([1, 1]);
   });
+  it('and in a fight without characters, what the creatures that players run see', () => {
+    const t = table([]);
+    for (const name of ['Golem', 'Rat', 'Ghost']) t.do({ do: 'add-quick', name, hp: 10, ac: 10, init: 0, side: 'foe' });
+    t.do({ do: 'set', ids: [t.id('Ghost')], put: { hidden: true } });
+    t.map({ m: 'new', cols: 20, rows: 10 }).map({
+      m: 'place',
+      at: { [t.id('Golem')]: [2, 5], [t.id('Rat')]: [15, 5], [t.id('Ghost')]: [18, 5] },
+    });
+    const all = () => {
+      const s = sights(t.scene(), t.people());
+      const there = (name: string) =>
+        s.sees(
+          'all',
+          t.e.combatants.find((c) => c.name === name)!,
+        );
+      return [s.all().level[at(t.e.map!, 10, 5)], there('Golem'), there('Ghost')];
+    };
+    // the DM's own monsters give nothing away
+    expect(all()).toEqual([0, false, false]);
+    t.do({ do: 'set', ids: [t.id('Golem'), t.id('Ghost')], put: { players: ['ann'] } });
+    expect(all()).toEqual([3, true, false]);
+  });
 });
 
 describe('moving', () => {

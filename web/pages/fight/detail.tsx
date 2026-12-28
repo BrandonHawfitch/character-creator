@@ -19,6 +19,7 @@ import { unfinished } from '../../../shared/unfinished.ts';
 import { EntryForm } from '../../editor/index.tsx';
 import { lasts } from './fighter.tsx';
 import { type Do, type Full, vital } from './parts.tsx';
+import { PlayedBy } from './runs.tsx';
 import { PicturePick, StatBlock } from '../../statblock.tsx';
 import { CONDITION } from '../../tips.tsx';
 import { Dialog, Field, Icon, Note, NumberInput, Segmented, useApp } from '../../ui.tsx';
@@ -47,8 +48,7 @@ export function Detail({
   setAmount: (n: number) => void;
   onEdit: () => void;
 }) {
-  const { mode, setMode, say, profiles } = useApp();
-  const players = profiles.filter((x) => x.role !== 'dm');
+  const { mode, setMode, say } = useApp();
   const { e, people } = full;
   const p = c.character ? people[c.character] : undefined;
   const v = vital(c, p);
@@ -148,26 +148,7 @@ export function Detail({
           </button>
         )}
       </div>
-      {c.block && players.length > 0 && (
-        <label
-          class="row"
-          data-tip="That player moves it on their own map, sees its stat block and hit points, and ends its turns."
-        >
-          <span>Played by</span>
-          <select
-            style={{ width: 'auto' }}
-            value={players.some((x) => x.id === c.player) ? c.player : ''}
-            onChange={(x) => set({ player: x.currentTarget.value })}
-          >
-            <option value="">You</option>
-            {players.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {c.block && !c.fixed && <PlayedBy value={c.players ?? []} set={(players) => set({ players })} />}
       <Segmented
         label="Next d20 roll"
         value={mode}

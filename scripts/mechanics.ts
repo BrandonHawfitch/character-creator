@@ -1357,3 +1357,99 @@ export const EXTRA_ITEMS_2024: Item[] = [
     text: `When you drink this potion, your Strength score changes to ${n} for 1 hour. The potion has no effect on you if your Strength is equal to or greater than that score.`,
   })),
 ];
+
+/** Tool uses the structured data leaves out or has wrong. */
+export const TOOL_USES_2024: Record<string, [string, number][]> = {
+  'brewers-supplies': [
+    ['Detect poisoned drink', 15],
+    ['Identify alcohol', 10],
+  ],
+  'glassblowers-tools': [['Discern what a glass object held in the past 24 hours', 15]],
+};
+
+/** Prices, weights and weapon numbers the structured data has wrong. Ammunition weighs what one piece does. */
+/** Kinds of equipment, as a choice reads. */
+export const KIND_NAMES: Record<string, string> = {
+  'holy-symbols': 'a holy symbol',
+  'arcane-foci': 'an arcane focus',
+  'druidic-foci': 'a druidic focus',
+  'musical-instruments': 'a musical instrument',
+  'gaming-sets': 'a gaming set',
+  'artisans-tools': 'artisan’s tools',
+  'simple-weapons': 'any simple weapon',
+};
+/** Spells on the wrong class lists in the source files, checked against the lists in the SRD. */
+export const SPELL_LISTS: Record<string, Record<string, string[]>> = {
+  '2014': {
+    'faerie-fire': ['bard', 'druid'],
+    divination: ['cleric'],
+    'arcane-eye': ['wizard'],
+    'meld-into-stone': ['cleric', 'druid'],
+    'create-food-and-water': ['cleric', 'paladin'],
+  },
+};
+/** Spell numbers the source files got wrong, by edition and class. Checked against the class tables of the SRD. */
+export const SPELL_FIXES: Record<string, Record<string, { cantrips?: string; count?: string }>> = {
+  '2024': {
+    druid: { cantrips: 'step(classLevel, 1,2, 4,3, 10,4)' },
+    wizard: {
+      count:
+        'step(classLevel, 1,4, 2,5, 3,6, 4,7, 5,9, 6,10, 7,11, 8,12, 9,14, 10,15, 11,16, 13,17, 14,18, 15,19, 16,21, 17,22, 18,23, 19,24, 20,25)',
+    },
+  },
+};
+/** Items the source files got wrong or left out of a class's first gear option: [position, how many to replace, item or kind]. */
+export const GEAR_FIXES: Record<string, Record<string, [at: number, drop: number, what: string]>> = {
+  '2024': { bard: [2, 0, 'musical-instruments'], sorcerer: [0, 1, 'spear'] },
+};
+export const ITEM_FIXES: Record<
+  '2014' | '2024',
+  Record<string, Partial<Omit<Item, 'weapon'>> & { weapon?: Partial<NonNullable<Item['weapon']>> }>
+> = {
+  2014: {
+    arrow: { cost: '1 gp for 20', weight: 0.05 },
+    'blowgun-needle': { cost: '1 gp for 50', weight: 0.02 },
+    'crossbow-bolt': { cost: '1 gp for 20', weight: 0.075 },
+    'sling-bullet': { cost: '4 cp for 20', weight: 0.075 },
+    'spike-iron': { cost: '1 gp for 10', weight: 0.5 },
+    caltrops: { cost: '1 gp' },
+  },
+  2024: {
+    arrows: { cost: '1 gp for 20', weight: 0.05 },
+    bolts: { cost: '1 gp for 20', weight: 0.075 },
+    'bullets-firearm': { cost: '3 gp for 10', weight: 0.2 },
+    'bullets-sling': { cost: '4 cp for 20', weight: 0.075 },
+    needles: { cost: '1 gp for 50', weight: 0.02 },
+    'alchemists-fire': { cost: '50 gp' },
+    basket: { cost: '4 sp' },
+    bedroll: { cost: '1 gp', weight: 7 },
+    blanket: { cost: '5 sp' },
+    'burglars-pack': { weight: 42 },
+    caltrops: { cost: '1 gp' },
+    chain: { weight: 10 },
+    'chain-shirt': { weight: 20 },
+    chest: { cost: '5 gp', weight: 25 },
+    'climbers-kit': { weight: 12 },
+    'clothes-fine': { weight: 6 },
+    'clothes-travelers': { cost: '2 gp' },
+    'component-pouch': { cost: '25 gp', weight: 2 },
+    dart: { cost: '5 cp' },
+    'diplomat-pack': { weight: 39 },
+    'entertainers-pack': { weight: 58.5 },
+    'hand-crossbow': { cost: '75 gp', weight: 3 },
+    javelin: { cost: '5 sp' },
+    lance: { weapon: { properties: ['Heavy', 'Reach', 'Two-Handed (unless mounted)'] } },
+    longbow: { cost: '50 gp' },
+    mace: { weight: 4 },
+    parchment: { cost: '1 sp' },
+    pike: { weight: 18 },
+    'poisoners-kit': { cost: '50 gp' },
+    robe: { weight: 4 },
+    sack: { weight: 0.5 },
+    sling: { weapon: { type: 'bludgeoning' } },
+    spear: { cost: '1 gp', weight: 3 },
+    'spikes-iron': { weight: 5 },
+    trident: { weapon: { dice: '1d8', versatile: '1d10' } },
+    viol: { weight: 1 },
+  },
+};

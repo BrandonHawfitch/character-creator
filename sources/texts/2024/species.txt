@@ -1,0 +1,37 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@dwarf
+:about
+Short, tough and stubborn. Dwarves have extra hit points, resist poison, see far in the dark, and can sense movement through stone.
+
+@elf
+:about
+Graceful, keen-eyed and very long-lived. Elves see in the dark, resist being charmed, and rest in a trance instead of sleeping.
+
+@halfling
+:about
+Small, cheerful and lucky. Halflings slip past bigger folk and get a second try at their worst rolls.
+
+@human
+:about
+Adaptable and ambitious. Humans start with Heroic Inspiration, an extra skill and an extra feat.
+
+@dragonborn
+:about
+Proud folk with the blood of dragons. They breathe their ancestor’s energy, resist it, and later sprout wings of light.
+
+@gnome
+:about
+Small, curious and quick-witted. Gnomes see in the dark and their minds are hard to sway with magic.
+
+@tiefling
+:about
+People tied by blood to the Lower Planes, often marked by horns or a tail. Their legacy gives them a resistance and some magic.
+
+@goliath
+:about
+Descendants of giants. Goliaths are fast, carry a great deal, and have a gift from one kind of giant.
+
+@orc
+:about
+Strong and relentless. Orcs rush forward with extra speed, see far in the dark, and can stay standing when others would fall.

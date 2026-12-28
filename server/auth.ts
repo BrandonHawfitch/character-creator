@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Profile } from '../shared/types.ts';
+import { EDITIONS, type Edition, type Profile } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 import { newId, sha, writeJson } from './store.ts';
 
@@ -22,6 +22,8 @@ export class Auth {
   private files: { profiles: string; sessions: string };
   private writing: Promise<unknown> = Promise.resolve();
 
+  /** Someone joined, left, or changed their name or role. */
+  changed = () => {};
   constructor(dir: string) {
     this.files = { profiles: path.join(dir, 'profiles.json'), sessions: path.join(dir, 'sessions.json') };
     if (fs.existsSync(this.files.profiles))
@@ -40,7 +42,10 @@ export class Auth {
   private save(what: 'profiles' | 'sessions') {
     this.writing = this.writing
       .catch(() => undefined)
-      .then(() => writeJson(this.files[what], what === 'profiles' ? this.profiles : this.sessions));
+      .then(() => writeJson(this.files[what], what === 'profiles' ? this.profiles : this.sessions))
+      .then(() => {
+        if (what === 'profiles') this.changed();
+      });
     return this.writing;
   }
 
@@ -66,8 +71,15 @@ export class Auth {
       throw new HttpError(400, 'That name is taken.');
     return n;
   }
+  /** '2014' or '2024' for someone who uses only those; undefined for both. */
+  private rules(v: unknown): Edition | undefined {
+    if (v === undefined || v === 'both') return undefined;
+    if (!EDITIONS.includes(v as Edition)) throw new HttpError(400, 'Choose the 2014 rules, the 2024 rules or both.');
+    return v as Edition;
+  }
   async create(b: Record<string, unknown>, me: Profile | null): Promise<Profile> {
     const pin = await this.hash(b.pin);
+    const rules = this.rules(b.rules);
     // checked after the slow part, so two at once can't both be "first"
     const first = !this.profiles.length;
     if (b.role === 'dm' && !first && me?.role !== 'dm') throw new HttpError(403, 'Only a DM can add another DM.');
@@ -78,6 +90,7 @@ export class Auth {
       role: first || b.role === 'dm' ? 'dm' : 'player',
       color: /^#[0-9a-f]{6}$/i.test(String(b.color)) ? String(b.color) : '#5b7a8c',
       ...(pin ? { pin } : {}),
+      ...(rules ? { rules } : {}),
     };
     this.profiles.push(p);
     await this.save('profiles');
@@ -94,6 +107,11 @@ export class Auth {
       p.role = b.role === 'dm' ? 'dm' : 'player';
     }
     if (b.name !== undefined) p.name = this.clean(b.name, id);
+    if (b.rules !== undefined) {
+      const rules = this.rules(b.rules);
+      if (rules) p.rules = rules;
+      else delete p.rules;
+    }
     if (b.pin !== undefined) {
       const pin = await this.hash(b.pin);
       if (pin) p.pin = pin;

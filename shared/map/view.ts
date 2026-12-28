@@ -242,7 +242,7 @@ export function viewMap(
         {
           id,
           ...(c.character ? { character: c.character } : {}),
-          name: p?.name ?? c.name,
+          name: p?.name ?? (c.alias || `${c.name}${c.number ? ` ${c.number}` : ''}`),
           speed,
           left: feetLeft(t, speed),
           total: allowance(t, speed),

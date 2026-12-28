@@ -9,6 +9,7 @@ import { api, contentChanged, loadContent } from '../api.ts';
 import { unfinished } from '../../shared/unfinished.ts';
 import { EntryForm } from '../editor/index.tsx';
 import { ReportView, Tally, TestDrive, useReport } from '../report.tsx';
+import { EditionPick } from '../rules.tsx';
 import { StatBlock } from '../statblock.tsx';
 import { Dialog, errorText, Field, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
 
@@ -36,7 +37,8 @@ const asLists = (rows: Row[]) => {
 
 export function ImportPage() {
   const { say } = useApp();
-  const [edition, setEdition] = useState<Edition | null>(null);
+  const my = useApp().me.rules;
+  const [edition, setEdition] = useState<Edition | null>(my ?? null);
   const [from, setFrom] = useState<'url' | 'text' | 'file'>('url');
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -268,18 +270,14 @@ export function ImportPage() {
           <div class="stack tight">
             <h2>1. Which rules is it for?</h2>
             <div>
-              <Segmented
-                label="Edition"
-                value={edition ?? ('' as Edition)}
-                onSet={(e) => {
+              {edition && edition === my && <p>The {edition} rules, as you chose in your settings.</p>}
+              <EditionPick
+                v={edition ?? undefined}
+                set={(e) => {
                   setEdition(e);
                   setGot(null);
                   setRows([]);
                 }}
-                options={[
-                  { id: '2014', name: '2014 rules' },
-                  { id: '2024', name: '2024 rules' },
-                ]}
               />
             </div>
           </div>

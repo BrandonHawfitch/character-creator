@@ -6,6 +6,7 @@ import type { Post, Tools } from './posts.ts';
 import type { Scene } from './stage.ts';
 import type { Rules, Trial } from './tourney.ts';
 import { type Character, type Edition, type Pack, PACK_LISTS } from './types.ts';
+import { slug } from './util.ts';
 
 /** The parts of a game file, in the order they are listed and added: what others point to comes first. */
 export const PARTS = {
@@ -53,6 +54,8 @@ export interface GameFile {
   /** votes, questions, handouts and so on that weren't sent yet */
   kept?: (Pick<Post, 'tool' | 'text' | 'title' | 'options'> & { id: string; picture?: Inside })[];
   settings?: { table: TableSettings; tools: Tools };
+  /** things an earlier version of this game had and this one doesn't: adding this one takes them away */
+  retired?: { part: Part; id: string; name: string }[];
 }
 
 export interface Row {
@@ -65,6 +68,37 @@ export interface Row {
 export const keyOf = (r: Pick<Row, 'part' | 'id'>) => `${r.part}/${r.id}`;
 /** Whether a row is already in the app it is added to: what it would replace, or why it can't be added now. */
 export type State = { to?: string; busy?: string; adds?: boolean };
+
+/** What a file would do to one thing here. */
+export interface PlanRow extends Row {
+  /** `same`: the file has what it had last time, so the one here stays as it is */
+  is: 'new' | 'changed' | 'same' | 'blocked';
+  /** the one here */ to?: string;
+  /** changed here since it was added */ touched?: boolean;
+  /** in use: why, or for one that is blocked, why it can't be added */ busy?: string;
+}
+/** What replacing a whole game with the one in a file comes to. */
+export interface Plan {
+  /** to say yes to this very file without sending it again */ ticket: string;
+  id: string;
+  name: string;
+  made: string;
+  /** the version that is here */ had?: { made: string; added: string };
+  rows: PlanRow[];
+  /** here from an earlier version, and no longer in the game */ gone: (Row & { touched?: boolean; busy?: string })[];
+  /** a tournament with results, which starts over */ results?: boolean;
+}
+/** A game that was added from a file. */
+export interface Installed {
+  id: string;
+  name: string;
+  made: string;
+  added: string;
+  count: number;
+  /** the last change to it can be taken back: when it was, and whether it removed the whole game or first added it */
+  undo?: { at: string; removed?: boolean; first?: boolean };
+}
+export const gameId = (name: string) => slug(name).slice(0, 60) || 'game';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const LISTED: Partial<Record<(typeof PACK_LISTS)[number], [string, string]>> = {

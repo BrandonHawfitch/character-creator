@@ -36,7 +36,7 @@ describe('time for a turn', () => {
     expect(limitOf(t.do({ do: 'limit', seconds: null }).e, s)).toBe(90);
     t.do({ do: 'next' });
     expect(limitOf(t.e, s)).toBe(0);
-    t.do({ do: 'set', ids: [t.id('Wolf')], put: { player: 'ann' } });
+    t.do({ do: 'set', ids: [t.id('Wolf')], put: { players: ['ann'] } });
     expect(limitOf(t.e, s)).toBe(60);
   });
 });
@@ -174,7 +174,7 @@ it('on real devices: a player who is out votes, then runs a monster, and can do 
   const step = (who: { cookie: string }) =>
     call('POST', 'table', { do: 'map', map: { m: 'step', id: w, dx: 0, dy: 1, from: [9, 2] } }, who.cookie);
   expect((await step(ann)).status).toBe(403);
-  await act({ do: 'set', ids: [w], put: { player: ann.id } });
+  await act({ do: 'set', ids: [w], put: { players: [ann.id] } });
   expect((await step(ben)).status).toBe(403);
   const went = await step(ann);
   expect(went.status, JSON.stringify(went.body)).toBe(200);
@@ -186,12 +186,12 @@ it('on real devices: a player who is out votes, then runs a monster, and can do 
   // a rival is told neither its numbers nor who runs it
   const other = (await call('GET', 'table', undefined, ben.cookie)).body.combatants.find((c: any) => c.id === w);
   expect(other).toMatchObject({ health: 'healthy' });
-  for (const k of ['mine', 'hp', 'ac', 'block', 'player']) expect(other).not.toHaveProperty(k);
+  for (const k of ['mine', 'hp', 'ac', 'block', 'players', 'used', 'with']) expect(other).not.toHaveProperty(k);
   expect(
     (await call('POST', 'table', { do: 'suggest', targets: [b], kind: 'damage', amount: 4 }, ann.cookie)).status,
   ).toBe(200);
   expect((await call('POST', 'table', { do: 'end-turn', id: w }, ann.cookie)).status).toBe(200);
   // without the wolf, back to watching
-  await act({ do: 'set', ids: [w], put: { player: '' } });
+  await act({ do: 'set', ids: [w], put: { players: [] } });
   expect((await call('GET', 'table/map', undefined, ann.cookie)).body.map.mine).toEqual([]);
 });

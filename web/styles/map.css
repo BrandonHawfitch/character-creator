@@ -950,3 +950,52 @@ nav.seg a.on {
   font-weight: 700;
   padding-right: 0.5rem;
 }
+
+/* the falling floor's tools */
+.toolgrid.two {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 0.3rem;
+}
+.toolgrid.two button {
+  gap: 0.4rem;
+}
+.floornow {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 9px;
+  background: var(--raise);
+}
+.tilecount {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+}
+.tilecount li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+i.tile {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid #8a8f86;
+  border-radius: 2px;
+  background: #cfd0c4;
+}
+i.tile.t1 {
+  border-color: #b3261a;
+  background: repeating-linear-gradient(135deg, #e0452f 0 3px, #f7c2b6 3px 6px);
+}
+i.tile.t2 {
+  border-color: #5a4a40;
+  background: #160a08;
+}
+i.tile.t3 {
+  border-color: #2f9a5b;
+  background: radial-gradient(#2f9a5b 30%, #d9ecdc 35%);
+}
+.redtile {
+  color: var(--bad);
+}

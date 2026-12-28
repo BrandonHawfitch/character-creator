@@ -1,6 +1,6 @@
 /** Who is where, and what they have with them. */
 import type { ComponentChildren } from 'preact';
-import { type Combatant, type Encounter, isDown, type Person } from '../../../shared/fight/index.ts';
+import { type Combatant, type Encounter, inReserve, isDown, type Person } from '../../../shared/fight/index.ts';
 import {
   allowance,
   type BattleMap,
@@ -14,6 +14,8 @@ import {
   teamOf,
 } from '../../../shared/map/index.ts';
 
+import type { Do } from '../fight/parts.tsx';
+import { Reserve } from '../fight/runs.tsx';
 import { type Aim, LIGHTS } from './tools.ts';
 
 import { Field, Icon, NumberInput } from '../../ui.tsx';
@@ -42,7 +44,9 @@ export function MovePanel({
   see,
   ears,
   pointOut,
+  act,
 }: {
+  act: Do;
   e: Encounter;
   m: BattleMap;
   op: (o: MapOp) => Promise<boolean>;
@@ -100,63 +104,73 @@ export function MovePanel({
         )}
       </div>
       <ol class="slim">
-        {e.combatants.map((c) => {
-          const v = person(c) ?? c;
-          const t = m.tokens[c.id];
-          return (
-            <li
-              key={c.id}
-              class={`${c.id === e.active ? 'now' : ''}${picked.includes(c.id) ? ' on' : ''}${isDown(c, person(c)) ? ' down' : ''}`}
-            >
-              <button
-                aria-pressed={picked.includes(c.id)}
-                onClick={(x) => {
-                  if (x.ctrlKey || x.shiftKey || x.metaKey)
-                    setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]);
-                  else setPicked([c.id]);
-                  show(c.id);
-                }}
+        {e.combatants
+          .filter((c) => !inReserve(e, c))
+          .map((c) => {
+            const v = person(c) ?? c;
+            const t = m.tokens[c.id];
+            return (
+              <li
+                key={c.id}
+                class={`${c.id === e.active ? 'now' : ''}${picked.includes(c.id) ? ' on' : ''}${isDown(c, person(c)) ? ' down' : ''}`}
               >
-                {e.running && (
-                  <span
-                    class="ini_"
-                    data-tip={
-                      c.ko
-                        ? 'Knocked out. “More” at the bottom brings them back.'
-                        : c.out
-                          ? 'Not in this fight. “More” at the bottom lets them join.'
-                          : undefined
+                <button
+                  aria-pressed={picked.includes(c.id)}
+                  onClick={(x) => {
+                    if (x.ctrlKey || x.shiftKey || x.metaKey)
+                      setPicked(picked.includes(c.id) ? picked.filter((i) => i !== c.id) : [...picked, c.id]);
+                    else setPicked([c.id]);
+                    show(c.id);
+                  }}
+                >
+                  {e.running && (
+                    <span
+                      class="ini_"
+                      data-tip={
+                        c.ko
+                          ? 'Knocked out. “More” at the bottom brings them back.'
+                          : c.out
+                            ? 'Not in this fight. “More” at the bottom lets them join.'
+                            : undefined
+                      }
+                    >
+                      {c.out ? 'out' : (c.initiative ?? '–')}
+                    </span>
+                  )}
+                  <b class="grow">{name(c)}</b>
+                  {unseen(c) && (
+                    <span class="unseen_" data-tip={tipFor(c)}>
+                      <Icon n="hide" />
+                      {see.noticing(c.id, ears).filter((x) => x.how !== 'no').length || ''}
+                    </span>
+                  )}
+                  {c.hidden && !t && <Icon n="hide" />}
+                  <span>
+                    {v.hp}/{v.max}
+                  </span>
+                </button>
+                {!t && (
+                  <button
+                    class={placing.includes(c.id) ? 'primary' : ''}
+                    onClick={() =>
+                      setPlacing(placing.includes(c.id) ? placing.filter((i) => i !== c.id) : [...placing, c.id])
                     }
                   >
-                    {c.out ? 'out' : (c.initiative ?? '–')}
-                  </span>
+                    Place
+                  </button>
                 )}
-                <b class="grow">{name(c)}</b>
-                {unseen(c) && (
-                  <span class="unseen_" data-tip={tipFor(c)}>
-                    <Icon n="hide" />
-                    {see.noticing(c.id, ears).filter((x) => x.how !== 'no').length || ''}
-                  </span>
-                )}
-                {c.hidden && !t && <Icon n="hide" />}
-                <span>
-                  {v.hp}/{v.max}
-                </span>
-              </button>
-              {!t && (
-                <button
-                  class={placing.includes(c.id) ? 'primary' : ''}
-                  onClick={() =>
-                    setPlacing(placing.includes(c.id) ? placing.filter((i) => i !== c.id) : [...placing, c.id])
-                  }
-                >
-                  Place
-                </button>
-              )}
-            </li>
-          );
-        })}
+              </li>
+            );
+          })}
       </ol>
+      <Reserve
+        {...{ e, act, picked }}
+        onPick={(id) => setPicked([id])}
+        brought={(id) => {
+          setPicked([id]);
+          if (!m.tokens[id]) setPlacing([id]);
+        }}
+      />
       {one && tok && sel.length === 1 && unseen(one) && (
         <Noticing {...{ e, m, c: one, see, ears, name, person, op, pointOut }} />
       )}

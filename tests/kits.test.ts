@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { buildKit, type Kit, kitSchema, kitText } from '../shared/kits.ts';
-import { checkCharacter } from '../shared/schema.ts';
+import { usesOf } from '../shared/monsters.ts';
+import { checkOp } from '../shared/schema.ts';
 import { testApp } from './app.ts';
 
 const kit: Kit = {
@@ -24,36 +25,84 @@ const kit: Kit = {
     { name: 'Head', options: [{ name: 'Lamp', text: 'Shines.', best: 'Blinds.' }] },
   ],
 };
-const who = { name: 'Clank', owner: 'p', edition: '2014' as const, id: 'x' };
 const { call, join } = testApp('kits');
 
 it('puts a creature together from its parts, with the best text only where it was earned', () => {
-  const c = buildKit(
+  const m = buildKit(
     kit,
     [
       { option: 1, quality: 'best' },
       { option: 0, quality: 'poor' },
     ],
-    { ...who, extra: 'Hums.' },
+    { name: 'Clank', extra: 'Hums.\nZap (1/Event): 5d8 lightning damage.' },
   );
-  expect(checkCharacter(JSON.parse(JSON.stringify(c)))).toBeTruthy();
-  expect(c.overrides).toEqual({ hp: 70, ac: 12, speed: 30, initiative: 0 });
+  expect(checkOp({ do: 'add-monsters', block: JSON.parse(JSON.stringify(m)), qty: 1 })).toBeTruthy();
+  expect(m).toMatchObject({ name: 'Clank', hp: 70, ac: 12, speed: '30 ft.', size: 'Large', initiative: 0 });
+  const all = JSON.stringify(m.traits);
   for (const x of [
     'Attacks with +6.',
-    'Size: Large.',
     'Stilts (Superb)',
     'And over people.',
     'Lamp (Wobbly)',
     'breaks on a 1',
     'Hums.',
   ])
-    expect(c.details.notes).toContain(x);
-  expect(c.details.notes).not.toContain('Blinds.');
+    expect(all).toContain(x);
+  expect(all).not.toContain('Blinds.');
+  expect(usesOf(m)).toMatchObject([{ name: 'Zap', max: 1 }]);
   const text = kitText(kit);
   for (const x of ['50 hit points', 'Wheels', 'Rolls uphill.', 'Athletics']) expect(text).toContain(x);
 });
 
-it('keeps parts lists for DMs only, and hands what was built to the player who runs it', async () => {
+it('uses the lines of a stat block where a part has them, so that players can roll them', () => {
+  const claw = (n: number) => ({ actions: [{ name: 'Claw', text: `+6 to hit. Hit: ${n}d6 slashing damage.` }] });
+  const k = kitSchema.parse({
+    ...kit,
+    parts: [
+      {
+        name: 'Arm',
+        options: [{ name: 'Claw', text: 'Cuts.', best: 'Cuts more.', powers: claw(1), bestPowers: claw(2) }],
+      },
+    ],
+  });
+  const made = (quality: 'plain' | 'best') => buildKit(k, [{ option: 0, quality }], { name: '' });
+  expect(made('plain').actions).toEqual(claw(1).actions);
+  expect(made('best').actions).toEqual(claw(2).actions);
+  expect(made('best').name).toBe('Robot');
+  expect(JSON.stringify(made('best').traits)).not.toContain('Cuts');
+});
+
+it('adds what other parts bring to the damage', () => {
+  const k = kitSchema.parse({
+    ...kit,
+    parts: [
+      {
+        name: 'Arm',
+        options: [
+          {
+            name: 'Fist',
+            text: 'Hits.',
+            best: 'Hits.',
+            powers: {
+              actions: [{ name: 'Punch', text: '+6 to hit. Hit: 1d8{+3} bludgeoning, or 1d4{+0} cold damage.' }],
+            },
+          },
+        ],
+      },
+      { name: 'Core', options: [{ name: 'Fire', text: 'Hot.', best: 'Hot.', set: { damage: 2 } }] },
+    ],
+  });
+  const one = { option: 0, quality: 'plain' } as const;
+  expect(buildKit(k, [one, one], { name: '' }).actions![0].text).toBe(
+    '+6 to hit. Hit: 1d8 + 5 bludgeoning, or 1d4 + 2 cold damage.',
+  );
+  delete k.parts[1].options[0].set;
+  expect(buildKit(k, [one, one], { name: '' }).actions![0].text).toBe(
+    '+6 to hit. Hit: 1d8 + 3 bludgeoning, or 1d4 cold damage.',
+  );
+});
+
+it('keeps parts lists for DMs only', async () => {
   const dm = (await call('POST', 'profiles', { name: 'Dee' })).cookie;
   const ann = await join('Ann');
   expect((await call('GET', 'kits', undefined, ann.cookie)).status).toBe(403);
@@ -66,20 +115,5 @@ it('keeps parts lists for DMs only, and hands what was built to the player who r
   expect(l).toHaveLength(1);
   expect(l[0].kit.base.hp).toBe(60);
 
-  const me = (await call('GET', 'state', undefined, ann.cookie)).body.me.id;
-  const sheet = buildKit(
-    kitSchema.parse(l[0].kit),
-    [
-      { option: 0, quality: 'plain' },
-      { option: 0, quality: 'best' },
-    ],
-    {
-      ...who,
-      owner: me,
-    },
-  );
-  const made = (await call('POST', 'characters', sheet, dm)).body;
-  expect(made.ownerId).toBe(me);
-  expect((await call('GET', `characters/${made.id}`, undefined, ann.cookie)).body.details.notes).toContain('Blinds.');
   expect((await call('DELETE', `kits/${l[0].id}`, undefined, dm)).body).toEqual([]);
 });

@@ -17,8 +17,10 @@ type News =
   | 'fx'
   | 'ping'
   | 'tourney'
-  | 'handbook';
-type Hear = (what: News, data: { id?: string; rev?: number; x?: number; y?: number }) => void;
+  | 'handbook'
+  | 'creature'
+  | 'people';
+type Hear = (what: News, data: { id?: string; name?: string; rev?: number; x?: number; y?: number }) => void;
 const ears = new Set<Hear>();
 /** A page left open since before an update fetches the new one: at once at the table, elsewhere on the way there, so nobody loses what they're typing. */
 const build = /assets\/(index-[\w-]+)\.js/.exec(import.meta.url)?.[1];
@@ -50,6 +52,8 @@ const open = () => {
     'ping',
     'tourney',
     'handbook',
+    'creature',
+    'people',
   ] as News[])
     source.addEventListener(n, (e) => {
       const d = JSON.parse((e as MessageEvent).data || '{}');

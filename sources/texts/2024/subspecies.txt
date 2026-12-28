@@ -1,0 +1,97 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@draconic-ancestor-black
+:about
+Your breath deals Acid damage, and you have Resistance to it.
+
+@draconic-ancestor-blue
+:about
+Your breath deals Lightning damage, and you have Resistance to it.
+
+@draconic-ancestor-brass
+:about
+Your breath deals Fire damage, and you have Resistance to it.
+
+@draconic-ancestor-bronze
+:about
+Your breath deals Lightning damage, and you have Resistance to it.
+
+@draconic-ancestor-copper
+:about
+Your breath deals Acid damage, and you have Resistance to it.
+
+@draconic-ancestor-gold
+:about
+Your breath deals Fire damage, and you have Resistance to it.
+
+@draconic-ancestor-green
+:about
+Your breath deals Poison damage, and you have Resistance to it.
+
+@draconic-ancestor-red
+:about
+Your breath deals Fire damage, and you have Resistance to it.
+
+@draconic-ancestor-silver
+:about
+Your breath deals Cold damage, and you have Resistance to it.
+
+@draconic-ancestor-white
+:about
+Your breath deals Cold damage, and you have Resistance to it.
+
+@elven-lineage-drow
+:about
+Elves of the underground. Your Darkvision reaches farther, and you learn magic of light and darkness.
+
+@elven-lineage-high-elf
+:about
+Elves steeped in arcane magic. You know a wizard cantrip that you can change after each rest, and learn spells of detection and movement.
+
+@elven-lineage-wood-elf
+:about
+Elves of the deep forest. You are faster on foot and learn magic that helps you move unseen.
+
+@gnomish-lineage-forest-gnome
+:about
+Gnomes of the woods, who make small illusions and can talk to animals.
+
+@gnomish-lineage-rock-gnome
+:about
+Gnomes who tinker. You know two handy cantrips and can build tiny clockwork devices.
+
+@giant-ancestry-clouds-jaunt
+:about
+The gift of cloud giants: teleport a short way.
+
+@giant-ancestry-fires-burn
+:about
+The gift of fire giants: burn a target you hit.
+
+@giant-ancestry-frosts-chill
+:about
+The gift of frost giants: chill and slow a target you hit.
+
+@giant-ancestry-hills-tumble
+:about
+The gift of hill giants: knock a target you hit off its feet.
+
+@giant-ancestry-stones-endurance
+:about
+The gift of stone giants: shrug off part of the damage you take.
+
+@giant-ancestry-storms-thunder
+:about
+The gift of storm giants: strike back with thunder when you are hurt.
+
+@fiendish-legacy-abyssal
+:about
+A legacy of the Abyss. You resist Poison damage and learn sickening magic.
+
+@fiendish-legacy-chthonic
+:about
+A legacy of planes such as Hades. You resist Necrotic damage and learn deathly magic.
+
+@fiendish-legacy-infernal
+:about
+A legacy of the Nine Hells. You resist Fire damage and learn fiery magic.

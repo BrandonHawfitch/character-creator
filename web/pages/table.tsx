@@ -5,7 +5,6 @@ import { type Check, HEALTH, type Seen } from '../../shared/fight/index.ts';
 import { api } from '../api.ts';
 import { clock, type SeenTable, useFresh, useLeft, useSeconds, useTable } from '../live.ts';
 import { AudiencePick } from '../audience.tsx';
-import { hasBlock, StatBlock } from '../statblock.tsx';
 import { StatsView } from './fight/parts.tsx';
 import { Shown } from './screen.tsx';
 import { PlayerPage, useTourney } from './tourney.tsx';
@@ -91,6 +90,33 @@ function OutNote({ v, tell }: { v: View; tell: (b: object) => Promise<boolean> }
   );
 }
 
+/** The creatures this player runs, with the way to what each can do. */
+export const MyCreatures = ({ v, not }: { v: View; /** the one that is open */ not?: string }) => {
+  const list = v.combatants.filter((c) => c.mine && c.block && c.id !== not);
+  return list.length ? (
+    <section class="panel stack tight mycreatures" aria-label="Creatures you play">
+      {list.map((c) => (
+        <a key={c.id} class="line" href={`#/creature/${c.id}`}>
+          {c.image && <img src={c.image} alt="" />}
+          <span class="grow">
+            You play <b>{c.name}</b>
+            <small class="block">
+              {[
+                c.hp && `${c.hp} HP`,
+                c.waiting && 'not in the fight yet',
+                c.with && `shared with ${c.with.join(' and ')}`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </small>
+          </span>
+          <span>What it can do</span>
+        </a>
+      ))}
+    </section>
+  ) : null;
+};
+
 /** What is counted for everyone together. */
 const Tallies = ({ list }: { list?: { name: string; value: number; max?: number }[] }) =>
   list?.length ? (
@@ -128,6 +154,7 @@ export function Order({
           <b>{c.name}</b>
           {c.active && v.running && <span class="st here">{v.between ? 'Just went' : 'Now'}</span>}
           {c.reaction && <span class="flag_">Reaction used</span>}
+          {c.waiting && <span class="flag_">Not in the fight yet</span>}
         </span>
         {(c.tags.length > 0 || c.counts) && (
           <span class="tags_">
@@ -185,7 +212,7 @@ export function Order({
             class={`seen${c.active && v.running ? ' now' : ''}${c.mine ? ' mine' : ''}${c.health === 'down' ? ' down' : ''}${v.activeFirst && at > 0 && i === v.combatants.length - at ? ' wrap' : ''}`}
             style={c.color ? ({ '--mark': c.color } as any) : undefined}
           >
-            {!plain && <span class="ini">{c.initiative ?? '–'}</span>}
+            {!plain && <span class="ini">{c.waiting ? '–' : (c.initiative ?? '–')}</span>}
             {onPick ? (
               <button class="body" aria-pressed={picked?.includes(c.id)} onClick={() => onPick(c.id)}>
                 {row(c)}
@@ -297,6 +324,7 @@ function OnTable() {
         <AtTable key={c.id} id={c.character!} />
       ))}
       {v && me.role !== 'dm' && <OutNote v={v} tell={send} />}
+      {v && me.role !== 'dm' && <MyCreatures v={v} />}
       <Shown from="shown" />
     </>
   );
@@ -350,15 +378,11 @@ export const PartyBoard = ({ list, big }: { list: Seen[]; big?: boolean }) => (
 
 /** The fight as this player's characters know it, and what they can do in it. */
 function Fight() {
-  const { me, say } = useApp();
+  const { me } = useApp();
   const t = useTable();
   const tell = useTell(t.again);
   const [on, setOn] = useState<string[]>([]);
-  const [n, setN] = useState('');
-  const [kind, setKind] = useState<'damage' | 'heal' | 'tag'>('damage');
-  const [cond, setCond] = useState('');
   const [ini, setIni] = useState<Seen | null>(null);
-  const [block, setBlock] = useState<Seen | null>(null);
   useTitle('Turn order');
   const v = t.v;
   if (v === undefined) return t.error ? <Note bad>{errorText(t.error)}</Note> : <p>Loading…</p>;
@@ -412,21 +436,6 @@ function Fight() {
   const mine = v.combatants.filter((c) => c.mine);
   const turn = v.running && !v.between ? mine.find((c) => c.active) : undefined;
   const targets = v.combatants.filter((c) => on.includes(c.id));
-  const suggest = async () => {
-    if (
-      await tell({
-        do: 'suggest',
-        targets: targets.map((c) => c.id),
-        kind,
-        ...(kind === 'tag' ? { text: cond } : { amount: Number(n) }),
-      })
-    ) {
-      say('Sent to the DM.');
-      setOn([]);
-      setN('');
-      setCond('');
-    }
-  };
   return (
     <div class="stack">
       <div class="pagehead" style={{ marginBottom: 0 }}>
@@ -458,13 +467,9 @@ function Fight() {
           <h2>{mine.length > 1 ? `${turn.name}’s turn` : 'It’s your turn'}</h2>
           <TimeLeft v={v} mine />
           <div class="row">
-            {turn.character ? (
-              <a class="btn" href={`#/c/${turn.character}/play`}>
-                Open my sheet
-              </a>
-            ) : (
-              turn.block && hasBlock(turn.block) && <button onClick={() => setBlock(turn)}>Its stat block</button>
-            )}
+            <a class="btn" href={turn.character ? `#/c/${turn.character}/play` : `#/creature/${turn.id}`}>
+              {turn.character ? 'Open my sheet' : 'What it can do'}
+            </a>
             <button class="primary" onClick={() => tell({ do: 'end-turn', id: turn.id })}>
               End my turn
             </button>
@@ -487,6 +492,7 @@ function Fight() {
             </div>
           </div>
         ))}
+      <MyCreatures v={v} />
       <Order
         v={v}
         picked={on}
@@ -507,11 +513,6 @@ function Fight() {
             ))}
         </div>
       )}
-      {block?.block && (
-        <Dialog wide title={block.name} onClose={() => setBlock(null)}>
-          <StatBlock m={block.block} name={block.name} plain />
-        </Dialog>
-      )}
       {v.suggest && (!v.out || mine.some((c) => c.block)) && (
         <section class="panel stack tight">
           <h2>Suggest to the DM</h2>
@@ -520,55 +521,7 @@ function Fight() {
               <p>
                 For <b>{targets.map((c) => c.name).join(', ')}</b>
               </p>
-              <Segmented
-                label="Kind"
-                value={kind}
-                onSet={setKind}
-                options={[
-                  { id: 'damage', name: 'Damage' },
-                  { id: 'heal', name: 'Healing' },
-                  { id: 'tag', name: 'Condition' },
-                ]}
-              />
-              <form
-                class="row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void suggest();
-                }}
-              >
-                {kind === 'tag' ? (
-                  <>
-                    <input
-                      class="grow"
-                      style={{ width: 'auto' }}
-                      list="conds"
-                      aria-label="Condition"
-                      placeholder="Prone, on fire…"
-                      maxLength={120}
-                      value={cond}
-                      onInput={(e) => setCond(e.currentTarget.value)}
-                    />
-                    <datalist id="conds">
-                      {CONDITIONS.map((x) => (
-                        <option key={x} value={x} />
-                      ))}
-                    </datalist>
-                  </>
-                ) : (
-                  <input
-                    class="num"
-                    inputMode="numeric"
-                    aria-label="Amount"
-                    placeholder="0"
-                    value={n}
-                    onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))}
-                  />
-                )}
-                <button class="primary" disabled={kind === 'tag' ? !cond.trim() : !Number(n)}>
-                  Send
-                </button>
-              </form>
+              <Suggest targets={on} tell={tell} done={() => setOn([])} />
             </>
           ) : (
             <p class="soft">Tap someone in the list first.</p>
@@ -590,6 +543,90 @@ function Fight() {
         />
       )}
     </div>
+  );
+}
+
+/** What a player tells the DM about others: damage, healing or a condition. */
+export function Suggest({
+  targets,
+  tell,
+  done,
+  amount,
+}: {
+  targets: string[];
+  tell: (b: object) => Promise<boolean>;
+  done?: () => void;
+  /** just rolled */ amount?: { n: number };
+}) {
+  const { say } = useApp();
+  const [n, setN] = useState('');
+  const [kind, setKind] = useState<'damage' | 'heal' | 'tag'>('damage');
+  const [cond, setCond] = useState('');
+  useEffect(() => {
+    if (!amount) return;
+    setN(String(amount.n));
+    setKind('damage');
+  }, [amount]);
+  const suggest = async () => {
+    if (await tell({ do: 'suggest', targets, kind, ...(kind === 'tag' ? { text: cond } : { amount: Number(n) }) })) {
+      say('Sent to the DM.');
+      setN('');
+      setCond('');
+      done?.();
+    }
+  };
+  return (
+    <>
+      <Segmented
+        label="Kind"
+        value={kind}
+        onSet={setKind}
+        options={[
+          { id: 'damage', name: 'Damage' },
+          { id: 'heal', name: 'Healing' },
+          { id: 'tag', name: 'Condition' },
+        ]}
+      />
+      <form
+        class="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void suggest();
+        }}
+      >
+        {kind === 'tag' ? (
+          <>
+            <input
+              class="grow"
+              style={{ width: 'auto' }}
+              list="conds"
+              aria-label="Condition"
+              placeholder="Prone, on fire…"
+              maxLength={120}
+              value={cond}
+              onInput={(e) => setCond(e.currentTarget.value)}
+            />
+            <datalist id="conds">
+              {CONDITIONS.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+          </>
+        ) : (
+          <input
+            class="num"
+            inputMode="numeric"
+            aria-label="Amount"
+            placeholder="0"
+            value={n}
+            onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))}
+          />
+        )}
+        <button class="primary" disabled={!targets.length || (kind === 'tag' ? !cond.trim() : !Number(n))}>
+          Send
+        </button>
+      </form>
+    </>
   );
 }
 
@@ -623,11 +660,11 @@ function Initiative({ c, onClose, send }: { c: Seen; onClose: () => void; send: 
 }
 
 /** On the character's own sheet: what the fight wants from them. */
-export function AtTable({ id }: { id: string }) {
+export function AtTable({ id }: { /** a character’s, or a creature’s in the fight */ id: string }) {
   const t = useTable();
   const tell = useTell(t.again);
   const v = t.v;
-  const me = v?.combatants.find((c) => c.character === id);
+  const me = v?.combatants.find((c) => c.character === id || c.id === id);
   if (v?.out && !me) return <OutNote v={v} tell={tell} />;
   if (!v || !me?.mine) return null;
   const checks = v.checks.filter((k) => k.who === me.id);
@@ -660,6 +697,7 @@ export function AtTable({ id }: { id: string }) {
       </div>
     ) : null;
   const now = v.combatants.find((c) => c.active);
+  if (me.waiting) return null;
   const next = !me.active && v.next;
   const turn = me.active && !v.between;
   return (

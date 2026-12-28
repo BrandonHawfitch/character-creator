@@ -11,6 +11,8 @@ import {
   sizeOf,
   stepTo,
   turnArea,
+  floorLasts,
+  newFloor,
   unfloored,
   viewMap,
   type Area,
@@ -192,6 +194,24 @@ describe('a falling floor', () => {
     expect(reach(g, me, 10, [], { edition: '2014', diagonals: 'simple' }).has(at(t.e.map!, 8, 6))).toBe(false);
     t.map({ m: 'token', ids: [id], put: { height: 5 } }).map({ m: 'step', id, dx: 1, dy: 0, from: [7, 6] });
     expect(t.e.map!.tokens[id].x).toBe(8);
+  });
+  it('drops and warns apart from each other, and says how long it lasts', () => {
+    const t = start([1, 1, 1, 1]);
+    t.map({ m: 'fall', only: 'drop' });
+    expect([count(t, '!'), count(t, 'o')]).toEqual([0, 1]);
+    t.map({ m: 'fall', only: 'warn' });
+    // a ring is due whenever the DM asks for more, and one more tile by chance
+    expect([count(t, '!'), count(t, 'o')]).toEqual([24, 1]);
+    // the round itself still goes on as it would have
+    t.do({ do: 'next' }).do({ do: 'next' });
+    expect(count(t, 'o')).toBe(25);
+    const g = { cols: 10, rows: 10 };
+    const f = newFloor(g, 2);
+    expect(floorLasts(g, { ...f, random: 0, ring: 1 }, 1)).toBe(4);
+    expect(floorLasts(g, { ...f, random: 5, ring: 0 }, 1)).toBe(6);
+    expect(floorLasts(g, { ...f, random: 0, ring: 0 }, 1)).toBeUndefined();
+    expect(floorLasts(g, { ...f, random: 0, ring: 0, state: 'o'.repeat(24) + '!' }, 5)).toBe(5);
+    expect(floorLasts(g, { ...f, random: 0, ring: 1, state: '#'.repeat(25) }, 5)).toBe(5);
   });
   it('can be run by hand, and put back', () => {
     const t = start([49]);

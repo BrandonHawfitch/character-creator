@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { INSTRUMENTS, LANGUAGES, TOOLS } from '../../shared/engine.ts';
 import { spellFinder, spellTitle } from '../../shared/spells.ts';
 import type { Content, PackList } from '../../shared/types.ts';
-import { slug } from '../../shared/util.ts';
+import { SCHOOLS, slug } from '../../shared/util.ts';
 import { Bonuses, Casting, Features, Gear } from './classes.tsx';
 import {
   abil,
@@ -429,6 +429,14 @@ export function EntryForm({
             )}
           </div>
           <Bonuses v={e.abilities} set={(abilities) => set({ abilities })} />
+          {list === 'subspecies' && !!content.species[e.speciesId]?.features.length && (
+            <Pickers
+              label={`Traits of the ${content.species[e.speciesId].name} it doesn’t have`}
+              v={e.replaces}
+              set={(replaces) => set({ replaces: replaces.length ? replaces : undefined })}
+              options={content.species[e.speciesId].features.map((f): [string, string] => [f.id, f.name])}
+            />
+          )}
         </>
       )}
       {list === 'backgrounds' && (
@@ -497,21 +505,7 @@ export function EntryForm({
               set={(v) => set({ level: Number(v) })}
               options={Array.from({ length: 10 }, (_, i) => [String(i), i ? `Level ${i}` : 'Cantrip'])}
             />
-            <Sel
-              label="School"
-              v={e.school}
-              set={(school) => set({ school })}
-              options={[
-                'Abjuration',
-                'Conjuration',
-                'Divination',
-                'Enchantment',
-                'Evocation',
-                'Illusion',
-                'Necromancy',
-                'Transmutation',
-              ].map((s) => [s, s])}
-            />
+            <Sel label="School" v={e.school} set={(school) => set({ school })} options={SCHOOLS.map((s) => [s, s])} />
             <Txt label="Casting time" v={e.time} set={(time) => set({ time })} />
             <Txt label="Range" v={e.range} set={(range) => set({ range })} />
             <Txt label="Components" v={e.components} set={(components) => set({ components })} />

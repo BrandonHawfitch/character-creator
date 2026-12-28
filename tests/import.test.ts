@@ -170,6 +170,21 @@ describe('importing', () => {
       .entry as import('../shared/types.ts').Subspecies;
     expect(e.features.flatMap((f) => f.choices ?? [])).toEqual([]);
   });
+  it('a race with points to place, and its size from its text', () => {
+    const src = {
+      races: [
+        {
+          name: 'Tinkerfolk',
+          basicscores: 'true',
+          features: [{ featuretextwithbullet: 'Size: You are Small.' }],
+        },
+      ],
+    };
+    const e = importText(JSON.stringify(src), c14, { edition: '2014' }).drafts[0]
+      .entry as import('../shared/types.ts').Species;
+    expect(e.size).toBe('Small');
+    expect(e.features.flatMap((f) => f.choices ?? [])).toMatchObject([{ kind: 'ability', count: '3', repeat: true }]);
+  });
   it('reads Windows-1252 files', () => expect(decode(new Uint8Array([0x64, 0x92, 0x73]))).toBe('d’s'));
 
   const dir = new URL('../../DnD Scraper/debug/', import.meta.url);

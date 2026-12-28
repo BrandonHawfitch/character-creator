@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { describeEffect } from '../../../shared/import/effects.ts';
 import { crText } from '../../../shared/monsters.ts';
+import { itemFact, weaponTerm } from '../../../shared/terms.ts';
 import {
   ABILITY_NAMES,
   type Content,
@@ -17,6 +18,7 @@ import {
 import { levelName } from '../../choices.tsx';
 import { does } from './entry.tsx';
 import { listName, LISTS } from './index.tsx';
+import { Term } from '../../tips.tsx';
 import { hue, Icon, Note, Segmented } from '../../ui.tsx';
 
 export type Any = Record<string, any>;
@@ -29,15 +31,22 @@ type At = (...p: string[]) => string;
 export interface P {
   content: Content;
   at: At;
+  /** says what to list when only one source is wanted */
+  has?: (l: PackList, id: string) => boolean;
 }
+const listed = <T extends { id: string }>(l: T[], list: PackList, has: P['has']) =>
+  has ? l.filter((x) => has(list, x.id)) : l;
 
-export function ClassTree({ content, at }: P) {
-  const subs = sorted(content.subclasses);
+export function ClassTree({ content, at, has }: P) {
+  const subs = listed(sorted(content.subclasses), 'subclasses', has);
+  const classes = sorted(content.classes).filter(
+    (k) => !has || has('classes', k.id) || subs.some((s) => s.classId === k.id),
+  );
   const lost = subs.filter((s) => !content.classes[s.classId]);
   return (
     <>
       <div class="tree">
-        {sorted(content.classes).map((k) => {
+        {classes.map((k) => {
           const mine = subs.filter((s) => s.classId === k.id);
           return (
             <section key={k.id} style={hue(k.id)} class="treecard">
@@ -62,6 +71,7 @@ export function ClassTree({ content, at }: P) {
           );
         })}
       </div>
+      {!classes.length && <Note>No classes or subclasses from there.</Note>}
       {lost.length > 0 && (
         <Note>These subclasses belong to a class that isn’t in the library: {lost.map((s) => s.name).join(', ')}.</Note>
       )}
@@ -69,9 +79,9 @@ export function ClassTree({ content, at }: P) {
   );
 }
 
-export function List({ list, content, at, edition, dm }: P & { list: PackList; edition: Edition; dm: boolean }) {
+export function List({ list, content, at, has, edition, dm }: P & { list: PackList; edition: Edition; dm: boolean }) {
   const [q, setQ] = useState('');
-  const all = sorted(content[list] as Record<string, any>) as Any[];
+  const all = listed(sorted(content[list] as Record<string, any>), list, has) as Any[];
   const hit = (x: Any) => x.name.toLowerCase().includes(q.trim().toLowerCase());
   const head = (
     <div class="row between">
@@ -88,37 +98,41 @@ export function List({ list, content, at, edition, dm }: P & { list: PackList; e
     return (
       <div class="stack">
         {head}
-        <ClassTree {...{ content, at }} />
+        <ClassTree {...{ content, at, has }} />
       </div>
     );
   if (list === 'spells')
     return (
       <div class="stack">
         {head}
-        <Spells {...{ content, at }} />
+        <Spells {...{ content, at, has }} />
       </div>
     );
   if (list === 'monsters')
     return (
       <div class="stack">
         {head}
-        {dm ? <Monsters {...{ content, at }} /> : <Note>Only DMs can look up monsters.</Note>}
+        {dm ? <Monsters {...{ content, at, has }} /> : <Note>Only DMs can look up monsters.</Note>}
       </div>
     );
   if (list === 'items')
     return (
       <div class="stack">
         {head}
-        <Items {...{ content, at }} />
+        <Items {...{ content, at, has }} />
       </div>
     );
   if (list === 'species') {
-    const subs = sorted(content.subspecies);
+    const subs = listed(sorted(content.subspecies), 'subspecies', has);
+    // a variant from another book is listed under what it belongs to
+    const shown = sorted(content.species).filter(
+      (s) => !has || has('species', s.id) || subs.some((x) => x.speciesId === s.id),
+    );
     return (
       <div class="stack">
         {head}
         <div class="tree">
-          {all.map((s) => (
+          {shown.map((s) => (
             <section class="treecard" key={s.id}>
               <h3>
                 <a href={at('species', s.id)}>{s.name}</a>
@@ -138,6 +152,7 @@ export function List({ list, content, at, edition, dm }: P & { list: PackList; e
             </section>
           ))}
         </div>
+        {!shown.length && <Note>Nothing from there.</Note>}
       </div>
     );
   }
@@ -262,15 +277,18 @@ function More({
   );
 }
 
-export function Spells({ content, at }: P) {
+export function Spells({ content, at, has }: P) {
   const [q, setQ] = useState('');
   const [lv, setLv] = useState('');
   const [cl, setCl] = useState('');
   const [sc, setSc] = useState('');
   const [tag, setTag] = useState('');
   const all = useMemo(
-    () => Object.values(content.spells).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)),
-    [content],
+    () =>
+      listed(Object.values(content.spells), 'spells', has).sort(
+        (a, b) => a.level - b.level || a.name.localeCompare(b.name),
+      ),
+    [content, has],
   );
   const rows = all.filter(
     (s) =>
@@ -363,11 +381,11 @@ export function Spells({ content, at }: P) {
   );
 }
 
-export function Monsters({ content, at }: P) {
+export function Monsters({ content, at, has }: P) {
   const [q, setQ] = useState('');
   const [cr, setCr] = useState('');
   const [ty, setTy] = useState('');
-  const all = useMemo(() => sorted(content.monsters), [content]);
+  const all = useMemo(() => listed(sorted(content.monsters), 'monsters', has), [content, has]);
   const kind = (m: Monster) => m.type.replace(/ \(.*/, '');
   const rows = all.filter(
     (m) =>
@@ -441,14 +459,23 @@ export function Monsters({ content, at }: P) {
   );
 }
 
+const KINDS = [
+  { id: 'weapon', name: 'Weapons' },
+  { id: 'armor', name: 'Armor' },
+  { id: 'magic', name: 'Magic items' },
+  { id: 'gear', name: 'Other gear' },
+] as const;
 const sortOf = (i: Item) => (i.kind === 'magic' ? 'magic' : i.kind === 'shield' ? 'armor' : i.kind);
 
-function Items({ content, at }: P) {
+function Items({ content, at, has }: P) {
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState<'weapon' | 'armor' | 'magic' | 'gear'>('weapon');
+  const [chosen, setKind] = useState<'weapon' | 'armor' | 'magic' | 'gear'>('weapon');
   const [ra, setRa] = useState('');
   const [cat, setCat] = useState('');
-  const all = useMemo(() => sorted(content.items), [content]);
+  const all = useMemo(() => listed(sorted(content.items), 'items', has), [content, has]);
+  const kinds = KINDS.filter((k) => all.some((i) => sortOf(i) === k.id));
+  // one source may only have magic items
+  const kind = kinds.some((k) => k.id === chosen) ? chosen : (kinds[0]?.id ?? 'weapon');
   // a search looks everywhere, so nobody has to know which tab a thing is under
   const here = q.trim()
     ? all.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()))
@@ -471,23 +498,20 @@ function Items({ content, at }: P) {
   const m = kind === 'magic' && !q.trim();
   return (
     <>
-      <div class="row">
-        <Segmented
-          label="Kind"
-          value={kind}
-          onSet={(k) => {
-            setKind(k);
-            setCat('');
-            setQ('');
-          }}
-          options={[
-            { id: 'weapon', name: 'Weapons' },
-            { id: 'armor', name: 'Armor' },
-            { id: 'magic', name: 'Magic items' },
-            { id: 'gear', name: 'Other gear' },
-          ]}
-        />
-      </div>
+      {kinds.length > 1 && (
+        <div class="row">
+          <Segmented
+            label="Kind"
+            value={kind}
+            onSet={(k) => {
+              setKind(k);
+              setCat('');
+              setQ('');
+            }}
+            options={kinds}
+          />
+        </div>
+      )}
       <div class="filterbar">
         <input
           type="search"
@@ -562,9 +586,17 @@ function Items({ content, at }: P) {
                           {i.weapon?.dice} {i.weapon?.type}
                         </td>
                         <td>
-                          {[...(i.weapon?.properties ?? []), i.weapon?.mastery && `Mastery: ${i.weapon.mastery}`]
-                            .filter(Boolean)
-                            .join(', ') || '–'}
+                          {i.weapon?.properties.length || i.weapon?.mastery ? (
+                            <span class="termline">
+                              {[...i.weapon.properties, ...(i.weapon.mastery ? [i.weapon.mastery] : [])].map((x) => (
+                                <Term key={x} tip={weaponTerm(x, content.edition)}>
+                                  {x === i.weapon?.mastery ? `${x} mastery` : x}
+                                </Term>
+                              ))}
+                            </span>
+                          ) : (
+                            '–'
+                          )}
                         </td>
                         <td>
                           {i.weapon?.martial ? 'Martial' : 'Simple'} {i.weapon?.ranged ? 'ranged' : 'melee'}
@@ -573,11 +605,7 @@ function Items({ content, at }: P) {
                       </>
                     ) : a ? (
                       <>
-                        <td>
-                          {i.armor
-                            ? `${i.armor.base}${i.armor.kind === 'heavy' ? '' : i.armor.dexMax !== undefined ? ` + Dex (max ${i.armor.dexMax})` : ' + Dex'}`
-                            : '+2'}
-                        </td>
+                        <td>{i.armor ? itemFact(i).slice(3) : '+2'}</td>
                         <td>{i.armor ? i.armor.kind[0].toUpperCase() + i.armor.kind.slice(1) : 'Shield'}</td>
                         <td>{i.armor?.strength ?? '–'}</td>
                         <td>{i.armor?.stealthDis ? 'Disadvantage' : '–'}</td>

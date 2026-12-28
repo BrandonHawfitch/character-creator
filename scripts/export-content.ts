@@ -4,6 +4,7 @@
  *   npm run export-content                  2014 → data/exports/loreforge-2014.json
  *   npm run export-content -- 2024
  * Fills in data/fills/*.json are applied on the way: better text for features that only name a rule.
+ * Texts in private/library/<edition>/*.txt are applied after that: see scripts/library.ts.
  * Books synced from Open5e are left out: sync them on the other side.
  */
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ import path from 'node:path';
 import { checkPack } from '../shared/schema.ts';
 import { unfinished } from '../shared/unfinished.ts';
 import { mergePacks } from '../shared/engine.ts';
+import { applyTexts } from './library.ts';
 import { worked } from './worked.ts';
 import { PACK_LISTS, type Edition, type Feature, type OptionSet, type Pack } from '../shared/types.ts';
 
@@ -33,6 +35,16 @@ interface Fill {
   features: Record<string, Partial<Feature>>;
 }
 type Entry = { id: string; name: string };
+/** The texts written for an edition, if this computer has any. */
+export function textsFor(edition: Edition) {
+  const dir = path.join(root, 'private/library', edition);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.txt'))
+    .sort()
+    .map((f) => ({ name: f.replace(/\.txt$/, ''), text: fs.readFileSync(path.join(dir, f), 'utf8') }));
+}
 /** What the Import screen would refuse to save. */
 export function refused(pack: Pack, builtin: Pack): string[] {
   const content = mergePacks(pack.edition, [builtin, pack]);
@@ -76,7 +88,8 @@ export function gather(
   packs: Pack[],
   builtin: Pack,
   fills: Fill[],
-): { pack: Pack; dropped: string[]; filled: number; unused: string[] } {
+  texts: { name: string; text: string }[] = [],
+): { pack: Pack; dropped: string[]; filled: number; unused: string[]; problems: string[] } {
   const own = packs
     .filter((p) => p.edition === edition && !p.synced)
     .sort((a, b) => Number(a.id.startsWith('homebrew-')) - Number(b.id.startsWith('homebrew-')));
@@ -142,7 +155,7 @@ export function gather(
   const text = JSON.stringify(out).replace(/"spell":"([\w-]+)"/g, (w, id) =>
     rename[id] ? `"spell":"${rename[id]}"` : w,
   );
-  const pack = checkPack({
+  const raw = {
     format: 'loreforge.pack',
     version: 1,
     id: `my-library-${edition}`,
@@ -150,9 +163,11 @@ export function gather(
     edition,
     description: 'Exported from another Loreforge.',
     ...JSON.parse(text),
-  });
+  } as Pack;
+  const { problems } = texts.length ? applyTexts(raw, builtin, texts) : { problems: [] };
   return {
-    pack,
+    pack: checkPack(raw),
+    problems,
     dropped,
     filled,
     unused: fills
@@ -165,7 +180,14 @@ export function gather(
 if (process.argv[1] === import.meta.filename) {
   const edition: Edition = process.argv[2] === '2024' ? '2024' : '2014';
   const builtin = read(path.join(root, `content/srd-${edition}.json`)) as Pack;
-  const { pack, dropped, filled, unused } = gather(edition, filesIn('data/packs'), builtin, filesIn('data/fills'));
+  const { pack, dropped, filled, unused, problems } = gather(
+    edition,
+    filesIn('data/packs'),
+    builtin,
+    filesIn('data/fills'),
+    textsFor(edition),
+  );
+  for (const p of problems) console.warn(`  ! ${p}`);
   const bad = refused(pack, builtin);
   if (bad.length) {
     console.error(`Not written, because the Import screen would refuse these:\n${bad.map((b) => `- ${b}`).join('\n')}`);

@@ -1,23 +1,24 @@
 /** Putting a creature together from a parts list, and handing it to a player. */
 import { useEffect, useState } from 'preact/hooks';
 import { buildKit, type Kit, kitText, type Pick, type Quality } from '../../../shared/kits.ts';
-import type { Character } from '../../../shared/types.ts';
 import { readFiles } from '../../../shared/util.ts';
 import { api } from '../../api.ts';
-import { errorText, Field, Icon, Note, Segmented, useApp } from '../../ui.tsx';
-import type { Do, Full } from './parts.tsx';
+import { errorText, Field, Icon, Segmented, useApp } from '../../ui.tsx';
+import type { Do } from './parts.tsx';
+import { PlayedBy } from './runs.tsx';
 
 type Kept = { id: string; kit: Kit };
 const fresh = (k?: Kit): Pick[] => k?.parts.map(() => ({ option: 0, quality: 'plain' as Quality })) ?? [];
 
-export function FromParts({ full, act }: { full: Full; act: Do }) {
-  const { say, profiles, me } = useApp();
+export function FromParts({ act }: { act: Do }) {
+  const { say, profiles } = useApp();
   const [list, setList] = useState<Kept[] | null>(null);
   const [id, setId] = useState('');
   const [picks, setPicks] = useState<Pick[]>([]);
   const [name, setName] = useState('');
   const [extra, setExtra] = useState('');
-  const [owner, setOwner] = useState(me.id);
+  const [by, setBy] = useState<string[]>([]);
+  const [side, setSide] = useState<'foe' | 'ally'>('ally');
   const [busy, setBusy] = useState(false);
   const show = (l: Kept[], want = id) => {
     const k = l.find((x) => x.id === want) ?? l[0];
@@ -77,10 +78,13 @@ export function FromParts({ full, act }: { full: Full; act: Do }) {
     if (!kit) return;
     setBusy(true);
     try {
-      const sheet = buildKit(kit, picks, { name, extra, owner, edition: full.e.edition, id: 'new' });
-      const c = await api<Character>('POST', 'characters', sheet);
-      if (await act({ do: 'add-characters', ids: [c.id] })) {
-        say(`${c.name} is ready, played by ${profiles.find((p) => p.id === owner)?.name ?? 'you'}.`);
+      const m = buildKit(kit, picks, { name, extra });
+      if (
+        await act({ do: 'add-monsters', block: m, qty: 1, hp: 'average', side, ...(by.length ? { players: by } : {}) })
+      ) {
+        const who = profiles.filter((p) => by.includes(p.id)).map((p) => p.name);
+        say(`${m.name} is ready, played by ${who.join(' and ') || 'you'}.`);
+        setBy([]);
         setPicks(fresh(kit));
         setName('');
         setExtra('');
@@ -98,10 +102,6 @@ export function FromParts({ full, act }: { full: Full; act: Do }) {
         {file}
       </div>
     );
-  const big = kit.parts.some((p, i) => {
-    const s = p.options[picks[i]?.option ?? 0]?.set?.size;
-    return s && s !== 'Medium';
-  });
   return (
     <form
       class="stack kit"
@@ -178,24 +178,25 @@ export function FromParts({ full, act }: { full: Full; act: Do }) {
           </fieldset>
         );
       })}
-      <Field label="Anything else" tip="Whatever the team adds themselves. It goes on the sheet as you write it.">
+      <Field
+        label="Anything else"
+        hint="One on each line, such as “Fireball (1/Event): …”. The part in brackets adds a box to tick off."
+        tip="Whatever the team adds themselves. It goes into the stat block as you write it."
+      >
         <textarea rows={2} maxLength={2000} value={extra} onInput={(x) => setExtra(x.currentTarget.value)} />
       </Field>
       <div class="edgrid">
         <Field label="Name">
           <input maxLength={120} value={name} placeholder={kit.name} onInput={(x) => setName(x.currentTarget.value)} />
         </Field>
-        <Field label="Played by" tip="They move it on their own phone, and see its parts on its sheet.">
-          <select value={owner} onChange={(x) => setOwner(x.currentTarget.value)}>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+        <Field label="Side">
+          <select value={side} onChange={(x) => setSide(x.currentTarget.value as 'ally')}>
+            <option value="ally">Ally</option>
+            <option value="foe">Enemy</option>
           </select>
         </Field>
       </div>
-      {big && <Note>This one is large. Once it’s on the map, select it and set Size to 2×2.</Note>}
+      <PlayedBy value={by} set={setBy} />
       <div class="row end">
         <button class="primary" disabled={busy}>
           Build it and add it

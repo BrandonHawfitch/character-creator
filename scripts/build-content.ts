@@ -25,8 +25,10 @@ import {
   type Subclass,
   type Subspecies,
 } from '../shared/types.ts';
-import { slug, stepFormula } from '../shared/util.ts';
+import { ordinal, slug, stepFormula } from '../shared/util.ts';
 import { itemMechanics } from '../shared/import/items.ts';
+import { applyTexts } from './library.ts';
+import { DASHES, ELSEWHERE, JOINED, REPAIRS, TYPOS } from './repairs.ts';
 import * as M from './mechanics.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -37,11 +39,32 @@ const load = (y: Edition, f: string): any[] =>
 /** Repairs text that was lifted from a PDF: words split by line-end hyphens, stray breaks. */
 const clean = (t: unknown): string =>
   (Array.isArray(t) ? t.join('\n\n') : String(t ?? ''))
+    // a word split at the end of a line, unless it had a hyphen of its own
+    .replace(/(\d(?:st|nd|rd|th)|\bfast|\btwo)- ([a-z])/g, '$1-$2')
     .replace(/([a-z])- (?!and\b|or\b|to\b)([a-z])/g, '$1$2')
     .replace(/([a-z,;])\n(?=[a-z])/g, '$1 ')
+    .replace(/([a-z,)])--(?=[a-z])/gi, '$1—')
     .replace(/\n {2}(?=\S)/g, '\n\n')
     .replace(/\*\*\*(.+?)\*\*\*/g, '**$1**')
     .trim();
+
+/** what a 2024 tool is for: the data has it in pieces */
+const toolText = (e: any): string => {
+  const uses = (M.TOOL_USES_2024[e.index] ?? (e.utilize ?? []).map((u: any) => [u.name, u.dc.dc_value])).map(
+    ([name, dc]: [string, number], i: number) => {
+      const n = name.replace(/^[\s:]+/, '');
+      return `${i ? n[0].toLowerCase() : n[0].toUpperCase()}${n.slice(1)} (DC ${dc})`;
+    },
+  );
+  const made = [...new Set((e.craft ?? []).map((c: any) => c.name.replace(/^([\w ]+), ([\w ]+)$/, '$2 $1')))];
+  return [
+    `**Ability:** ${{ str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }[e.ability.index as string]}`,
+    uses.length ? `**Utilize:** ${uses.join(', or ')}` : '',
+    made.length ? `**Craft:** ${made.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+};
 
 const ARMOR_PROF: Record<string, string[]> = {
   'all-armor': ['light', 'medium', 'heavy'],
@@ -105,6 +128,20 @@ const SUB_NAME_14: Record<string, string> = {
 function build(y: Edition): Pack {
   const mech: Record<string, any> = y === '2014' ? M.MECHANICS_2014 : M.MECHANICS_2024;
   const used = new Set<string>();
+  const spellIndex = new Map(load(y, 'Spells').map((s) => [s.name.toLowerCase(), s.index]));
+  const spellName = new Map(load(y, 'Spells').map((s) => [s.index, s.name]));
+  /** The table of spells a subclass brings, by class level. */
+  const spellTable = (head: string, list: { level: number; spell: string }[], at = (n: number) => String(n)) =>
+    [
+      `| ${head} | Spells |`,
+      ...[...new Set(list.map((a) => a.level))].map(
+        (l) =>
+          `| ${at(l)} | ${list
+            .filter((a) => a.level === l)
+            .map((a) => spellName.get(a.spell))
+            .join(', ')} |`,
+      ),
+    ].join('\n');
   const apply = (id: string, f: Feature): Feature | null => {
     if (id in mech) {
       used.add(id);
@@ -163,7 +200,9 @@ function build(y: Edition): Pack {
       const kind = (e.armor_category ?? cats.find((c) => /(light|medium|heavy)-armor|shields/.test(c)) ?? '')
         .toLowerCase()
         .replace('-armor', '')
-        .replace('shields', 'shield');
+        .replace('shields', 'shield')
+        // armor that caps Dexterity at 2 is medium, whatever the data files it under
+        .replace('light', e.armor_class.max_bonus ? 'medium' : 'light');
       if (kind === 'shield') {
         it.kind = 'shield';
         it.category = 'Shield';
@@ -179,7 +218,10 @@ function build(y: Edition): Pack {
         };
       }
     }
-    items.push(it);
+    if (e.ability && !it.text) it.text = toolText(e);
+    const { weapon, ...right } = M.ITEM_FIXES[y][it.id] ?? {};
+    if (weapon && it.weapon) Object.assign(it.weapon, weapon);
+    items.push({ ...it, ...right });
   }
   for (const e of load(y, 'Magic-Items')) {
     if (items.some((i) => i.id === e.index) || e.variants?.length) continue;
@@ -199,7 +241,14 @@ function build(y: Edition): Pack {
   const itemName = (id: string) => items.find((i) => i.id === id)?.name ?? id.replace(/-/g, ' ');
   function gear(o: any, into: GearOption): void {
     if (!o) return;
-    if (o.option_type === 'counted_reference') into.items.push({ item: o.of.index, qty: o.count });
+    // a kind of thing ("Holy Symbols") is a choice between everything of that kind
+    if (o.option_type === 'counted_reference' && categories[o.of.index] && !items.some((i) => i.id === o.of.index))
+      (into.picks ??= []).push({
+        label: M.KIND_NAMES[o.of.index] ?? o.of.name,
+        count: o.count,
+        from: categories[o.of.index],
+      });
+    else if (o.option_type === 'counted_reference') into.items.push({ item: o.of.index, qty: o.count });
     else if (o.option_type === 'money') into.gold = (into.gold ?? 0) + o.count / (o.unit === 'sp' ? 10 : 1);
     else if (o.option_type === 'multiple') o.items.forEach((x: any) => gear(x, into));
     else if (o.option_type === 'choice') {
@@ -207,9 +256,13 @@ function build(y: Edition): Pack {
       const ids =
         from.option_set_type === 'equipment_category'
           ? (categories[from.equipment_category.index] ?? [])
-          : (from.options ?? []).map((x: any) => x.of?.index ?? x.item?.index).filter(Boolean);
+          : (from.options ?? [])
+              .flatMap((x: any) =>
+                x.choice ? (categories[x.choice.from.equipment_category?.index] ?? []) : [x.of?.index ?? x.item?.index],
+              )
+              .filter(Boolean);
       (into.picks ??= []).push({
-        label: o.choice.desc ?? from.equipment_category?.name ?? 'item',
+        label: M.KIND_NAMES[from.equipment_category?.index] ?? o.choice.desc ?? from.equipment_category?.name ?? 'item',
         count: o.choice.choose,
         from: ids,
       });
@@ -221,6 +274,24 @@ function build(y: Edition): Pack {
       ...(g.picks ?? []).map((p) => p.label),
       ...(g.gold ? [`${g.gold} gp`] : []),
     ].join(', ');
+  /** The source's options with what it missed put in. */
+  const mended = (cls: string, options: any[] = []) => {
+    const fix = M.GEAR_FIXES[y]?.[cls];
+    // the 2014 paladin's "any simple melee weapon" points at every simple weapon
+    if (y === '2014' && cls === 'paladin')
+      options = JSON.parse(
+        JSON.stringify(options)
+          .replace(/"simple-weapons"/g, '"simple-melee-weapons"')
+          .replace(/any simple weapon/g, 'any simple melee weapon'),
+      );
+    if (fix)
+      options[0].from.options[0].items.splice(fix[0], fix[1], {
+        option_type: 'counted_reference',
+        count: 1,
+        of: { index: fix[2], name: fix[2] },
+      });
+    return options;
+  };
   function gearChoices(fixed: any[] = [], choices: any[] = [], gold?: any): GearChoice[] {
     const out: GearChoice[] = [];
     if (fixed.length || gold) {
@@ -234,9 +305,7 @@ function build(y: Edition): Pack {
     }
     for (const c of choices) {
       const opts =
-        c.from.option_set_type === 'equipment_category'
-          ? [{ option_type: 'choice', choice: { ...c, desc: c.from.equipment_category.name } }]
-          : c.from.options;
+        c.from.option_set_type === 'equipment_category' ? [{ option_type: 'choice', choice: c }] : c.from.options;
       const options = opts
         .map((o: any) => {
           const g: GearOption = { label: '', items: [] };
@@ -301,7 +370,18 @@ function build(y: Edition): Pack {
                   .spells.filter((s: any) => s.prerequisites.some((p: any) => p.index === k.index))
               : [];
             if (terrain.length) {
-              o.text = 'Circle spells: ' + terrain.map((s: any) => s.spell.name).join(', ') + '.';
+              o.text = spellTable(
+                'Druid level',
+                terrain.map((s: any) => ({
+                  level: Number(
+                    s.prerequisites
+                      .find((p: any) => p.type === 'level')
+                      .index.split('-')
+                      .pop(),
+                  ),
+                  spell: s.spell.index,
+                })),
+              );
               o.effects = terrain.map((s: any): Effect => ({
                 type: 'spell',
                 spell: s.spell.index,
@@ -357,6 +437,7 @@ function build(y: Edition): Pack {
         cantrips: stepFormula(sc('cantrips_known')),
         count,
         list: c.index,
+        ...M.SPELL_FIXES[y]?.[c.index],
       };
     }
     const features: Feature[] = [];
@@ -364,7 +445,11 @@ function build(y: Edition): Pack {
       if (f.class.index !== c.index || f.subclass || childIds.has(f.index)) continue;
       const level = typeof f.level === 'number' ? f.level : Number(f.level.index.split('-').pop());
       const made = featureOf(f, level);
-      if (made) features.push(made);
+      if (!made) continue;
+      // the 2014 feature is only its introduction; the rules are kept with the class
+      if (y === '2014' && c.spellcasting?.info && /^(spellcasting-|pact-magic$)/.test(f.index))
+        made.text = [made.text, ...c.spellcasting.info.map((i: any) => `**${i.name}.** ${clean(i.desc)}`)].join('\n\n');
+      features.push(made);
     }
     for (const l of ASI[c.index] ?? [4, 8, 12, 16, 19]) {
       if (y === '2024' && l === 19) continue;
@@ -435,12 +520,11 @@ function build(y: Edition): Pack {
       subclassLabel: y === '2014' ? SUB_LABEL_14[c.index] : `${c.name} subclass`,
       spellcasting,
       features,
-      equipment: gearChoices(c.starting_equipment, c.starting_equipment_options),
+      equipment: gearChoices(c.starting_equipment, mended(c.index, c.starting_equipment_options)),
     };
   });
 
   // ---- subclasses
-  const spellIndex = new Map(load(y, 'Spells').map((s) => [s.name.toLowerCase(), s.index]));
   const subclasses: Subclass[] = load(y, 'Subclasses').map((s): Subclass => {
     const id = y === '2014' ? slug(SUB_NAME_14[s.index] ?? s.name) : s.index;
     const features: Feature[] = [];
@@ -453,6 +537,8 @@ function build(y: Edition): Pack {
     if (y === '2014' && s.index !== 'land')
       for (const x of s.spells ?? [])
         always.push({ level: Number(x.prerequisites[0].index.split('-').pop()), spell: x.spell.index });
+    // the source leaves one out
+    if (id === 'life-domain') always.push({ level: 7, spell: 'guardian-of-faith' });
     if (y === '2024') {
       for (const f of features) {
         if (!/-spells$/.test(f.id) || f.id.startsWith('land')) continue;
@@ -469,6 +555,10 @@ function build(y: Edition): Pack {
       }
       const land = features.find((f) => f.id === 'land-circle-of-the-land-spells');
       if (land) {
+        // the source's tables lack three cantrips and spells
+        land.text = land.text
+          .replace('Fog Cloud, Hold Person\n', 'Fog Cloud, Hold Person, Ray of Frost\n')
+          .replace('/ Misty Step\n', '/ Misty Step, Shocking Grasp, Sleep\n');
         land.choices = [
           {
             id: 'land',
@@ -488,7 +578,10 @@ function build(y: Edition): Pack {
               return {
                 id: slug(n),
                 name: n,
-                text: got.map((g) => g.id!.replace(/-/g, ' ')).join(', '),
+                text: spellTable(
+                  'Druid level',
+                  got.map((g) => ({ level: g.level, spell: g.id! })),
+                ),
                 effects: got.map((g): Effect => ({ type: 'spell', spell: g.id!, when: `classLevel >= ${g.level}` })),
               };
             }),
@@ -505,7 +598,11 @@ function build(y: Edition): Pack {
           id: 'fiend-expanded-spells',
           name: 'Expanded Spell List',
           level: 1,
-          text: `You can also choose these as warlock spells: ${always.map((a) => a.spell.replace(/-/g, ' ')).join(', ')}.`,
+          text: `The Fiend lets you choose from an expanded list of spells when you learn a warlock spell. These are added to the warlock spell list for you.\n\n${spellTable(
+            'Spell level',
+            always.map((a) => ({ ...a, level: (a.level + 1) / 2 })),
+            ordinal,
+          )}`,
           effects: [{ type: 'spell-list', spells: always.map((a) => a.spell) }],
         });
       else if (host) host.effects = effects;
@@ -514,7 +611,7 @@ function build(y: Edition): Pack {
           id: `${id}-spells`,
           name: 'Always-prepared spells',
           level: always[0].level,
-          text: 'You always have these spells prepared, and they don’t count against the number you can prepare.',
+          text: `You always have these spells prepared once you reach their level in this class. They don’t count against the number you can prepare, and they are spells of your class even if they aren’t on its list.\n\n${spellTable(`${s.class.name} level`, always)}`,
           effects,
         });
     }
@@ -796,13 +893,14 @@ function build(y: Edition): Pack {
       school: s.school.name,
       classes: [
         ...new Set<string>([
-          ...s.classes.map((c: any) => c.index),
+          ...(M.SPELL_LISTS[y]?.[s.index] ?? s.classes.map((c: any) => c.index)),
           ...(artificer.delete(s.index) ? ['artificer'] : []),
         ]),
       ],
       time: s.casting_time,
-      range: s.range,
-      components: s.components.join(', '),
+      // some have "30 feet Component: V, S" in one field
+      range: s.range.replace(/\s*Components?:.*$/, ''),
+      components: s.components.join(', ') || (s.range.match(/Components?:\s*(.*)$/)?.[1] ?? ''),
       material: s.material,
       duration: s.duration.replace(/^up to/i, 'Up to'),
       concentration: s.concentration || undefined,
@@ -1011,8 +1109,88 @@ function build(y: Edition): Pack {
   };
 }
 
+/** A creature's numbers and powers, which the 2024 source runs into one line after "at higher levels". */
+function creatureBlock(sp: Spell): void {
+  const at = sp.higher?.search(/\b(Large|Huge)( or Smaller)? \w+[^.]*? AC \d/) ?? -1;
+  if (at < 0) return;
+  const s = sp.higher!.slice(at);
+  const name = sp.text.match(/uses the (.+?) stat block/)?.[1] ?? sp.name;
+  const words = 'AC|HP|Speed|MOD SAVE|Resistances|Immunities|Senses|Languages|CR|Traits|Actions|Bonus Actions';
+  // each heading's words up to the next heading
+  const part = (k: string, from = s) =>
+    from.match(new RegExp(`(?:^|\\s)${k}\\s+(.*?)(?=\\s(?:${words})\\s|$)`, 's'))?.[1].trim();
+  const [head, ...tail] = s.split(/(?<!Bonus)\s(?=(?:Traits|Bonus Actions|Actions) {2,})/);
+  const scores = [...head.matchAll(/\b(str|dex|con|int|wis|cha)\s+(\d+)\s+([+-]\d+)/gi)];
+  const row = (k: string, v?: string) => (v ? `| ${k} | ${v} |` : '');
+  sp.higher = sp.higher!.slice(0, at).trim() || undefined;
+  sp.text += [
+    `\n\n**${name}.** ${head.split(/ AC (?=\d)/)[0]}`,
+    '',
+    row('Armor Class', part('AC', head)),
+    row('Hit Points', part('HP', head)),
+    row('Speed', part('Speed', head)),
+    row(
+      'Scores',
+      scores.map((m) => `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]} (${m[3]})`).join(', '),
+    ),
+    row('Resistances', part('Resistances', head)),
+    row('Immunities', part('Immunities', head)),
+    row('Senses', part('Senses', head)),
+    row('Languages', part('Languages', head)),
+  ]
+    .filter((x, i) => x || i === 1)
+    .join('\n');
+  for (const t of tail) {
+    const [, title, body] = t.match(/^(Traits|Bonus Actions|Actions)\s+(.*)$/s)!;
+    // "Fey Step (Fey Only; …). The steed …": a name in capitals starts each one
+    const each = body.trim().replace(/(^|\. )((?:[A-Z][a-z]+ ?){1,3}(?:\([^)]*\))?)\. (?=[A-Z])/g, '$1\n**$2.** ');
+    sp.text += `\n\n**${title}**${each.startsWith('\n') ? '' : '\n'}${each}`;
+  }
+}
+
+/** Puts right what the source files garbled; says which repairs no longer have anything to do. */
+function repair(pack: Pack, y: Edition): string[] {
+  const done = new Set<string>();
+  const tidy = (t: string) => {
+    for (const [find, put] of y === '2024' ? [...DASHES, ...JOINED, ...TYPOS] : [...DASHES, ...ELSEWHERE])
+      t = t.replace(find, put);
+    // every table row between bars, so it reads as one
+    return t
+      .replace(/^(?!\|)([^|\n]+(?: \| [^|\n]*)+)$/gm, '| $1 |')
+      .replace(/^(\|.*[^|\s])\s*$/gm, '$1 |')
+      .trim();
+  };
+  const walk = (x: any): void => {
+    if (Array.isArray(x)) x.forEach(walk);
+    else if (x && typeof x === 'object') {
+      const id = String(x.id ?? '');
+      if (typeof x.text === 'string') {
+        const was = x.text;
+        for (const [find, put] of REPAIRS[y][id] ?? []) x.text = x.text.replace(find, put);
+        if (x.text !== was) done.add(id);
+      }
+      for (const k of ['text', 'higher', 'material']) if (typeof x[k] === 'string') x[k] = tidy(x[k]);
+      Object.values(x).forEach(walk);
+    }
+  };
+  if (y === '2024') pack.spells!.forEach(creatureBlock);
+  walk(pack);
+  return Object.keys(REPAIRS[y])
+    .filter((id) => !done.has(id))
+    .map((id) => `nothing to repair in ${id}`);
+}
+
 for (const y of ['2014', '2024'] as Edition[]) {
   const pack = build(y);
+  // descriptions the data lacks or has damaged
+  const dir = path.join(root, 'sources', 'texts', y);
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.txt'))
+    .map((f) => ({ name: f.replace(/\.txt$/, ''), text: fs.readFileSync(path.join(dir, f), 'utf8') }));
+  const { problems } = applyTexts(pack, pack, files, false);
+  problems.push(...repair(pack, y));
+  for (const p of problems) console.warn(`  ${y} texts: ${p}`);
   const file = path.join(root, 'content', `srd-${y}.json`);
   fs.writeFileSync(file, `${JSON.stringify(pack, null, 1)}\n`);
   console.log(

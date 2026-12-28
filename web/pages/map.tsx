@@ -30,7 +30,6 @@ import { buzz, Dialog, errorText, Icon, Note, Segmented, typing, useApp, useTitl
 import { HEALTH, type SeenAudience } from '../../shared/fight/index.ts';
 import { AS } from '../as.ts';
 import { AudiencePick } from '../audience.tsx';
-import { hasBlock, StatBlock } from '../statblock.tsx';
 
 export interface MapAnswer {
   map: MapView | null;
@@ -185,7 +184,6 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const [note, setNote] = useState('');
   /** choosing a square for the audience */
   const [aim, setAim] = useState<{ favor: string; name: string } | null>(null);
-  const [sheet, setSheet] = useState(false);
   const [plan, setPlan] = useState<Plan[]>([]);
   const queue = useRef<Plan[]>([]);
   const busy = useRef(false);
@@ -540,12 +538,24 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
       setNote(`The audience chose ${r.favor!.name}${r.favor!.on ? `, for ${r.favor!.on}` : ''}.`);
     cheer.current = key;
   }, [r.favor?.name, r.favor?.round]);
-  const beast = mine && t.v?.combatants.find((c) => c.id === mine.id)?.block;
   const move = (what: 'take' | 'leave', x: SeenThing) => {
     setItems(null);
     void send({ m: what, id: mine!.id, thing: x.id });
   };
   const checks = t.v?.checks ?? [];
+  const doing = mine && !(mine.character && AS) && (
+    <a
+      class="btn"
+      href={mine.character ? `#/c/${mine.character}/play` : `#/creature/${mine.id}`}
+      data-tip={
+        mine.character
+          ? 'Attacks, spells, features and items. Map brings you back.'
+          : 'Its attacks and powers, with their rolls. Map brings you back.'
+      }
+    >
+      {mine.character ? 'My actions' : 'What it can do'}
+    </a>
+  );
   const waiting = r.next
     ? `${r.active ? `${r.active.name} is acting. ` : ''}You’re next.`
     : r.active
@@ -656,6 +666,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
             ) : (
               <span class="soft">The controls appear on your turn.</span>
             )}
+            {!mine.character && doing}
           </div>
         ) : (
           <>
@@ -747,20 +758,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
                   Snatch {x.name} from {rivals.find((k) => k.id === x.by)?.name}
                 </button>
               ))}
-              {mine.character && !AS && (
-                <a
-                  class="btn"
-                  href={`#/c/${mine.character}/play`}
-                  data-tip="Attacks, spells, features and items. Map brings you back."
-                >
-                  My actions
-                </a>
-              )}
-              {beast && hasBlock(beast) && (
-                <button data-tip="What it can do, with its rolls" onClick={() => setSheet(true)}>
-                  Its stat block
-                </button>
-              )}
+              {doing}
               {loose.length > 0 && (
                 <button
                   data-tip="Something beside you. It costs nothing."
@@ -844,11 +842,6 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
           <b>{aim.name}: tap a square on the map.</b>
           <button onClick={() => setAim(null)}>Cancel</button>
         </div>
-      )}
-      {sheet && beast && (
-        <Dialog wide title={mine.name} onClose={() => setSheet(false)}>
-          <StatBlock m={beast} name={mine.name} plain />
-        </Dialog>
       )}
       {sneaking && mine && <Sneak me={mine} send={send} note={note} onClose={() => setSneaking(false)} />}
       {list && (

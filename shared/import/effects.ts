@@ -522,6 +522,7 @@ const TARGETS: Record<string, string> = {
   'spell-dc': 'spell save DC',
   'spell-attack': 'spell attacks',
   'passive-perception': 'passive Perception',
+  attunement: 'the number of magic items attuned at once',
   skill: 'all skills',
   death: 'death saves',
   'damage.this': 'damage with this weapon',

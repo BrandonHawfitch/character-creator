@@ -4,6 +4,7 @@
  */
 import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
 import { learnable, renamed, spellFinder, withSpells } from './spells.ts';
+import { weaponTerm } from './terms.ts';
 import {
   type Subclass,
   ABILITIES,
@@ -36,7 +37,7 @@ export const hpForLevel = (hp: 'max' | 'avg' | number, die: number) =>
   hp === 'max' ? die : hp === 'avg' ? die / 2 + 1 : hp;
 
 /** Spell slots by full-caster level. */
-const SLOTS = [
+export const SLOTS = [
   [],
   [2],
   [3],
@@ -62,7 +63,7 @@ const SLOTS = [
 const pad9 = (row: number[]) => Array.from({ length: 9 }, (_, i) => row[i] ?? 0);
 
 /** The slot-table row a single-class caster of this level reads. */
-function ownCasterLevel(p: Spellcasting['progression'], level: number): number {
+export function ownCasterLevel(p: Spellcasting['progression'], level: number): number {
   switch (p) {
     case 'full':
       return level;
@@ -93,7 +94,7 @@ function sharedCasterLevel(p: Spellcasting['progression'], level: number): numbe
       return 0;
   }
 }
-const pactSlots = (level: number) => ({
+export const pactSlots = (level: number) => ({
   count: level >= 17 ? 4 : level >= 11 ? 3 : level >= 2 ? 2 : 1,
   level: Math.min(5, Math.ceil(level / 2)),
 });
@@ -189,7 +190,7 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     if (!s) continue;
     found.add(s.id);
     for (const f of s.features)
-      if (f.level <= Math.max(1, charLevel))
+      if (f.level <= Math.max(1, charLevel) && !(s === species && subspecies?.replaces?.includes(f.id)))
         visit(f, { key: s.id, source: s.name, group: 'species', charLevel: f.level }, f.level, f.level);
   }
   const bg = content.backgrounds[c.build.background ?? ''];
@@ -343,6 +344,9 @@ export function compute(c: Character, content: Content): Sheet {
       classLevel: level,
       armor: armorWorn?.item?.armor?.kind ?? 'none',
       shield: !!shieldWorn,
+      // melee weapons in hand, and magic items attuned to
+      weapons: worn.filter((w) => w.item?.weapon && !w.item.weapon.ranged).length,
+      attuned: c.inventory.filter((e) => e.attuned).length,
       speed: 30,
       spellAttack: prof + Math.max(...(['int', 'wis', 'cha'] as const).map((a) => mod(scores[a]))),
       class: '',
@@ -614,7 +618,9 @@ export function compute(c: Character, content: Content): Sheet {
     }),
   ) as Record<Ability, SkillStat>;
 
-  const stealthDis = armorWorn?.item?.armor?.stealthDis;
+  // Medium Armor Master: medium armor no longer gets in the way of hiding
+  const stealthDis =
+    armorWorn?.item?.armor?.stealthDis && !(armorWorn.item.armor.kind === 'medium' && bonuses('medium-dex-max').length);
   const skills = Object.fromEntries(
     Object.entries(SKILLS).map(([id, s]) => {
       const p = skillProf[id] ?? 0;
@@ -867,7 +873,9 @@ export function compute(c: Character, content: Content): Sheet {
   if (shieldWorn && attacks.some((a) => a.id !== 'unarmed' && a.properties.some((p) => /^two-handed/i.test(p))))
     warnings.push('A two-handed weapon can’t be used while holding a shield. Put one of them away.');
   const attuned = c.inventory.filter((e) => e.attuned);
-  if (attuned.length > 3) warnings.push(`Attuned to ${attuned.length} magic items: the limit is three.`);
+  const attunement = 3 + sumParts(bonuses('attunement'));
+  if (attuned.length > attunement)
+    warnings.push(`Attuned to ${attuned.length} magic items: the limit is ${attunement}.`);
   for (const w of worn)
     if (w.item?.base?.length && !w.item.weapon && !w.item.armor && w.item.kind !== 'shield')
       warnings.push(
@@ -965,6 +973,7 @@ export function compute(c: Character, content: Content): Sheet {
 
   // ---- resources
   const resources: Sheet['resources'] = [];
+  const more: Sheet['resources'] = [];
   for (const l of got.live) {
     for (const r of l.feature.resources ?? []) {
       const v = localEnv(l.ctx.classLevel);
@@ -978,9 +987,16 @@ export function compute(c: Character, content: Content): Sheet {
         source: l.feature.name,
       };
       const i = resources.findIndex((x) => x.id === r.id);
-      if (i < 0) resources.push(res);
+      if (r.adds) more.push(res);
+      else if (i < 0) resources.push(res);
       else if (max >= resources[i].max) resources[i] = res;
     }
+  }
+  // "you gain one more superiority die", or the first one
+  for (const r of more) {
+    const have = resources.find((x) => x.id === r.id);
+    if (have) have.max += r.max;
+    else resources.push(r);
   }
 
   const inUse: Sheet['items'] = [];
@@ -1065,6 +1081,7 @@ export function compute(c: Character, content: Content): Sheet {
     items: inUse,
     values,
     attuned: attuned.length,
+    attunement,
     weight,
     ...(unready.length
       ? { noCasting: `You can’t cast spells while using ${unready.join(' or ')} without proficiency.` }
@@ -1238,7 +1255,7 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
         .map((i) => ({
           id: i.id,
           name: i.name,
-          text: `${i.weapon!.mastery} · ${i.weapon!.dice} ${i.weapon!.type}`,
+          text: `**${i.weapon!.mastery}** · ${i.weapon!.dice} ${i.weapon!.type}. ${weaponTerm(i.weapon!.mastery!, content.edition) ?? ''}`,
           locked: sheet.proficiencies.weapon.some(
             (p) =>
               p === i.id ||
@@ -1272,6 +1289,7 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
         .filter(
           (s) =>
             (!lists || lists.some((l) => s.classes.includes(l)) || own.some((k) => learnable(s, k))) &&
+            (!choice.schools?.length || choice.schools.some((x) => x.toLowerCase() === s.school.toLowerCase())) &&
             (choice.spellLevel === undefined ? s.level > 0 && s.level <= max : s.level === choice.spellLevel),
         )
         .map((s) => ({

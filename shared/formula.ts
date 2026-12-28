@@ -210,5 +210,7 @@ const FORMULA_NAMES = [
   'shield',
   'speed',
   'spellAttack',
+  'weapons',
+  'attuned',
   'class',
 ];

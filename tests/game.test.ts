@@ -155,7 +155,6 @@ it('adds nothing at all when one thing in it is broken', async () => {
   expect((await add(pi, pam.cookie, { format: 'loreforge.pack' })).status).toBe(400);
   expect((await add(pi, pam.cookie, only(file, new Set()))).status).toBe(400);
   expect((await pi.call('GET', 'game', undefined, pam.cookie)).body).toEqual([
-    expect.objectContaining({ part: 'tourney' }),
     expect.objectContaining({ part: 'settings' }),
   ]);
 });

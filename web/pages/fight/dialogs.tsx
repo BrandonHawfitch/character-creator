@@ -190,7 +190,7 @@ export function TagDialog({ full, sel, act, onClose }: { full: Full; sel: Combat
 export function Start({ full, act, onAdd, onClose }: { full: Full; act: Do; onAdd: () => void; onClose: () => void }) {
   const { say } = useApp();
   const { e, people } = full;
-  const [out, setOut] = useState<string[]>([]);
+  const [out, setOut] = useState<string[]>(e.combatants.filter((c) => c.reserve).map((c) => c.id));
   const [ffa, setFfa] = useState(!!e.ffa);
   const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
   // players may already be standing on another map
@@ -265,7 +265,8 @@ export function Start({ full, act, onAdd, onClose }: { full: Full; act: Do; onAd
     )
     .map((c) => c.id);
   const chars = rows.filter((c) => c.character);
-  const others = rows.filter((c) => !c.character);
+  const others = rows.filter((c) => !c.character && !c.reserve);
+  const kept = rows.filter((c) => c.reserve);
   return (
     <Dialog title="Roll for initiative" onClose={onClose}>
       <form
@@ -335,6 +336,12 @@ export function Start({ full, act, onAdd, onClose }: { full: Full; act: Do; onAd
             <h3>Monsters and others</h3>
             {others.map(row)}
           </section>
+        )}
+        {kept.length > 0 && (
+          <details>
+            <summary>In reserve ({kept.length})</summary>
+            {kept.map(row)}
+          </details>
         )}
         <div class="row end">
           <button type="button" onClick={onClose}>

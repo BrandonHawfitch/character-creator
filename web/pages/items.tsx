@@ -4,41 +4,28 @@ import { playActions } from '../../shared/actions.ts';
 import { doAction } from '../../shared/combat.ts';
 import { lacks, resolveItem, signed } from '../../shared/engine.ts';
 import { equip } from '../../shared/gear.ts';
+import { itemFact } from '../../shared/terms.ts';
 import type { InventoryEntry, Item } from '../../shared/types.ts';
+import { GROUPS, groupOf, ItemBrowser } from '../gear.tsx';
 import { plainText, Term } from '../tips.tsx';
 import { Dialog, Field, Icon, Note, NumberInput, useApp, useChar } from '../ui.tsx';
 import { ItemView } from './library/entry.tsx';
 import { uid } from '../../shared/util.ts';
 
-export const itemLine = (i?: Item) =>
+/** An item in one line, where there's no room to explain its words. */
+const itemLine = (i?: Item) =>
   !i
     ? ''
     : [
-        i.weapon && `${i.weapon.dice} ${i.weapon.type}`,
+        itemFact(i),
         i.weapon?.properties.join(', ').toLowerCase(),
-        i.armor && `${i.armor.kind} armor, AC ${i.armor.base}`,
+        i.armor && `${i.armor.kind} armor`,
         i.kind === 'shield' && '+2 AC',
         i.rarity,
         i.attunement && 'needs attunement',
       ]
         .filter(Boolean)
         .join(' · ');
-const groupOf = (i?: Item) =>
-  !i
-    ? 'Your own'
-    : i.weapon
-      ? 'Weapons'
-      : i.armor || i.kind === 'shield'
-        ? 'Armor and shields'
-        : /potion|scroll/i.test(i.category ?? '') || i.actions?.some((a) => a.consume)
-          ? 'Potions and scrolls'
-          : i.kind === 'magic'
-            ? 'Magic items'
-            : /ammunition/i.test(i.category ?? '')
-              ? 'Ammunition'
-              : 'Gear';
-const GROUPS = ['Weapons', 'Armor and shields', 'Magic items', 'Potions and scrolls', 'Ammunition', 'Gear', 'Your own'];
-
 export function Inventory() {
   const { c, content, sheet, update } = useChar();
   const { say, dice } = useApp();
@@ -72,8 +59,8 @@ export function Inventory() {
       );
   };
   const attune = (e: InventoryEntry) => {
-    if (!e.attuned && sheet.attuned >= 3) {
-      say('You can be attuned to three items. End another one first.', true);
+    if (!e.attuned && sheet.attuned >= sheet.attunement) {
+      say(`You can be attuned to ${sheet.attunement} items. End another one first.`, true);
       return;
     }
     update((x) => ({
@@ -151,7 +138,7 @@ export function Inventory() {
               AC <b>{sheet.ac.value}</b>
             </span>
             <span>
-              Attuned <b>{sheet.attuned}</b> of 3
+              Attuned <b>{sheet.attuned}</b> of {sheet.attunement}
             </span>
           </span>
         </div>
@@ -412,79 +399,16 @@ function ItemDialog({
 }
 
 function AddItem({ onClose, onAdd }: { onClose: () => void; onAdd: (e: Omit<InventoryEntry, 'id'>) => void }) {
-  const { content, sheet } = useChar();
-  const [q, setQ] = useState('');
-  const [kind, setKind] = useState('');
-  const [fits, setFits] = useState(false);
-  const list = useMemo(
-    () =>
-      Object.values(content.items)
-        .filter(
-          (i) =>
-            (!kind || groupOf(i) === kind) &&
-            (!fits || !lacks({ id: '', qty: 1 }, i, sheet)) &&
-            i.name.toLowerCase().includes(q.trim().toLowerCase()),
-        )
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [content, q, kind, fits],
-  );
+  const { content } = useChar();
+  const items = useMemo(() => Object.values(content.items), [content]);
   return (
     <Dialog title="Add item" onClose={onClose} wide>
-      <div class="filterbar">
-        <input
-          type="search"
-          autoFocus
-          placeholder="Search, or type anything"
-          aria-label="Item name"
-          value={q}
-          onInput={(e) => setQ(e.currentTarget.value)}
-        />
-        <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
-          <option value="">All kinds</option>
-          {GROUPS.slice(0, -1).map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </select>
-        <label class="check">
-          <input type="checkbox" checked={fits} onChange={() => setFits(!fits)} />
-          Only what I’m trained with
-        </label>
-      </div>
-      {q.trim() && (
-        <div>
-          <button
-            onClick={() => {
-              onAdd({ name: q.trim(), qty: 1 });
-              setQ('');
-            }}
-          >
-            <Icon n="plus" />
-            Add “{q.trim()}” as your own item
-          </button>
-        </div>
-      )}
-      <ul class="inv pick">
-        {list.slice(0, 60).map((i) => {
-          const l = lacks({ id: '', qty: 1 }, i, sheet);
-          return (
-            <li key={i.id}>
-              <span data-tip={plainText(i.text)} data-tip-more data-tip-title={i.name}>
-                <b>{i.name}</b>
-                <small class="block">
-                  {itemLine(i) || i.category}
-                  {i.cost && ` · ${i.cost}`}
-                  {l && <b class="danger"> not trained with {l}</b>}
-                </small>
-              </span>
-              <button onClick={() => onAdd({ item: i.id, qty: 1 })} aria-label={`Add ${i.name}`}>
-                Add
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {list.length > 60 && <Note>{list.length - 60} more. Type to narrow the list.</Note>}
-      {!list.length && <Note>Nothing matches.</Note>}
+      <ItemBrowser
+        items={items}
+        verb="Add"
+        onPick={(i) => onAdd({ item: i.id, qty: 1 })}
+        own={(name) => onAdd({ name, qty: 1 })}
+      />
     </Dialog>
   );
 }

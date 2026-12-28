@@ -1,10 +1,13 @@
 /** Everything a character can be made from, to read and, for DMs, to change. */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Content, Edition, Pack, PackList } from '../../../shared/types.ts';
 import { loadContent } from '../../api.ts';
+import { EditionPick, startWith } from '../../rules.tsx';
+import { origins } from '../../../shared/sources.ts';
 import { Entry } from './entry.tsx';
+import { type From, isFrom, Source, SourcePick, Sources } from './sources.tsx';
 import { type Any, ClassTree, List, type P } from './lists.tsx';
-import { errorText, Icon, Note, Segmented, useApp, useTitle } from '../../ui.tsx';
+import { errorText, Icon, Note, useApp, useTitle } from '../../ui.tsx';
 
 export const LISTS: Record<PackList, string> = {
   classes: 'Classes',
@@ -53,29 +56,36 @@ const ORDER: PackList[] = [
 
 export function Library({ path }: { path: string[] }) {
   const [year, l, raw] = path;
-  const edition: Edition =
-    year === '2024' || (year !== '2014' && localStorage.getItem('edition') === '2024') ? '2024' : '2014';
+  const { me } = useApp();
+  const edition: Edition = year === '2014' || year === '2024' ? year : startWith(me);
   const list = ORDER.includes(l as PackList) ? (l as PackList) : undefined;
   const id = raw ? decodeURIComponent(raw) : undefined;
-  const { me } = useApp();
   const [content, setContent] = useState<Content | null>(null);
-  const [books, setBooks] = useState<Pack[]>([]);
+  const [packs, setPacks] = useState<Pack[]>([]);
+  // stays while moving between the lists
+  const [src, setSrc] = useState('');
+  const from: From | null = useMemo(() => content && origins(content, packs), [content, packs]);
+  const has = useMemo(
+    () => (src && from ? (x: PackList, i: string) => isFrom(from(x, i), src) : undefined),
+    [src, from],
+  );
   const [error, setError] = useState('');
   useEffect(() => {
     setContent(null);
+    setSrc('');
     loadContent(edition).then(
       (x) => {
         setContent(x.content);
-        setBooks(x.packs.filter((p) => p.synced && p.license));
+        setPacks(x.packs);
       },
       (e) => setError(errorText(e)),
     );
   }, [edition]);
   const e = list && id && content ? (content[list] as Any)[id] : undefined;
-  useTitle(e?.name ?? (list ? listName(list, edition) : 'Library'));
+  const bySource = l === 'sources';
+  useTitle(e?.name ?? (list ? listName(list, edition) : bySource ? 'By source' : 'Library'));
   const at = (...p: string[]) => `#/library/${[edition, ...p.map(encodeURIComponent)].join('/')}`;
   const pick = (y: Edition) => {
-    localStorage.setItem('edition', y);
     location.hash = `#/library/${y}${list ? `/${list}` : ''}`;
   };
   const dm = me.role === 'dm';
@@ -84,15 +94,7 @@ export function Library({ path }: { path: string[] }) {
       <div class="pagehead" style={{ marginBottom: 0 }}>
         <h1>Library</h1>
         <div class="row">
-          <Segmented
-            label="Edition"
-            value={edition}
-            onSet={pick}
-            options={[
-              { id: '2014', name: '2014 rules' },
-              { id: '2024', name: '2024 rules' },
-            ]}
-          />
+          <EditionPick v={edition} set={pick} />
           {dm && (
             <a class="btn onlywide" href="#/workshop">
               <Icon n="edit" />
@@ -102,24 +104,37 @@ export function Library({ path }: { path: string[] }) {
         </div>
       </div>
       {error && <Note bad>{error}</Note>}
-      {!content ? (
+      {!content || !from ? (
         !error && <p>Loading…</p>
       ) : (
         <div class="lib">
           <nav class={`libnav${list ? ' picked' : ''}`} aria-label="Library sections">
+            <a href={at('sources')} aria-current={bySource ? 'page' : undefined}>
+              <span>
+                By source
+                <small>books and packs</small>
+              </span>
+            </a>
             {ORDER.filter((x) => dm || x !== 'monsters').map((x) => (
               <a key={x} href={at(x)} aria-current={x === list ? 'page' : undefined}>
                 <span>
                   {listName(x, edition)}
                   <small>{HINT[x]}</small>
                 </span>
-                <small class="n">{Object.keys(content[x]).length}</small>
+                <small class="n">{Object.keys(content[x]).filter((i) => !has || has(x, i)).length}</small>
               </a>
             ))}
           </nav>
-          <div>
-            {!list ? (
-              <Front content={content} at={at} />
+          <div class="stack">
+            {!id && !bySource && <SourcePick {...{ content, packs, from, dm }} v={src} set={setSrc} />}
+            {bySource ? (
+              id ? (
+                <Source key={id} {...{ content, packs, from, at, dm, edition, id }} />
+              ) : (
+                <Sources {...{ content, packs, from, at, dm, edition }} />
+              )
+            ) : !list ? (
+              <Front {...{ content, at, has }} />
             ) : id ? (
               e ? (
                 <Entry {...{ list, e, content, at, dm, edition }} />
@@ -127,7 +142,7 @@ export function Library({ path }: { path: string[] }) {
                 <Note>That entry isn’t in the {edition} library.</Note>
               )
             ) : (
-              <List {...{ list, content, at, edition, dm }} />
+              <List key={list} {...{ list, content, at, has, edition, dm }} />
             )}
           </div>
         </div>
@@ -145,9 +160,11 @@ export function Library({ path }: { path: string[] }) {
             Structured SRD data comes from the 5e-bits project (MIT License). Loreforge is not affiliated with Wizards
             of the Coast.
           </p>
-          {books.map((p) => (
-            <p key={p.id}>{p.license}</p>
-          ))}
+          {packs
+            .filter((p) => p.synced && p.license)
+            .map((p) => (
+              <p key={p.id}>{p.license}</p>
+            ))}
         </div>
       </details>
     </div>

@@ -1,4 +1,5 @@
 /** Starting equipment: taken once, remembered, and handed back exactly. Also what can be worn together. */
+import { compute, signed } from './engine.ts';
 import type { Character, Content, GearChoice, InventoryEntry, Item } from './types.ts';
 import { uid } from './util.ts';
 
@@ -120,4 +121,21 @@ export function equip(c: Character, id: string, sort: (e: InventoryEntry) => 'ar
           : o,
     ),
   };
+}
+
+/** What each weapon or armor would do for this character: "+5 to hit, 1d12 + 3" or "AC 16". */
+export function tryOn(c: Character, content: Content, items: Item[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const hold = (l: Item[]) =>
+    compute(
+      { ...c, inventory: l.map((i) => ({ id: i.id, item: i.id, qty: 1, equipped: true, attuned: !!i.attunement })) },
+      content,
+    );
+  const weapons = items.filter((i) => i.weapon);
+  if (weapons.length)
+    for (const a of hold(weapons).attacks)
+      if (content.items[a.id])
+        out[a.id] = `${signed(a.toHit.value)} to hit, ${a.damage}${a.dis?.length ? ', with disadvantage' : ''}`;
+  for (const i of items) if (i.armor || i.kind === 'shield') out[i.id] = `AC ${hold([i]).ac.value}`;
+  return out;
 }

@@ -374,6 +374,39 @@ details.feature > summary small {
   border: 1px solid var(--line);
   vertical-align: top;
 }
+/* a class's numbers by level: the level stays in view while the rest scrolls sideways */
+.classtable table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.92rem;
+}
+.classtable th,
+.classtable td {
+  padding: 0.3rem 0.55rem;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.classtable thead th {
+  vertical-align: bottom;
+  line-height: 1.15;
+}
+.classtable .wide {
+  text-align: left;
+  min-width: 13rem;
+}
+.classtable tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  font-weight: 700;
+}
+.panel .classtable tr > :first-child {
+  background: var(--panel);
+}
+.classtable .now > *,
+.panel .classtable .now > :first-child {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+}
 .scroll {
   overflow-x: auto;
   max-width: 100%;
@@ -470,6 +503,12 @@ dialog::backdrop {
   box-shadow: var(--shadow);
   max-width: 26rem;
   animation: rise 0.18s ease-out;
+}
+.toast a {
+  color: inherit;
+  font-weight: 700;
+  padding: 0.6rem 0 0.6rem 0.7rem;
+  pointer-events: auto;
 }
 .toast.rolled {
   display: grid;
@@ -741,25 +780,119 @@ button.small {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 .gearopt {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.gearopt > label {
   display: flex;
   gap: 0.7rem;
   align-items: center;
-  min-height: 48px;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
+  min-height: 44px;
+  margin-block: -0.4rem;
   cursor: pointer;
+}
+.gearopt > label > b::first-letter,
+.gearopt > b::first-letter {
+  text-transform: uppercase;
+}
+.gearopt > b,
+.gearopt > label > b {
+  display: block;
 }
 .gearopt.on {
   border-color: var(--accent);
   background: var(--tint);
 }
-.gearopt:has(:focus-visible) {
+.gearopt:has(> label :focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
-.gearopt :focus-visible {
+.gearopt > label :focus-visible {
   outline: none;
+}
+.gearitem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.gearitem > .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* items to choose between: numbers, words with their meaning, details */
+.itemfacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.8rem;
+}
+.itemfacts .fact {
+  white-space: nowrap;
+}
+.itemfacts .you {
+  color: var(--good);
+  font-weight: 700;
+}
+.termline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+}
+.itemlist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.itemlist li > .grow {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.itembtns {
+  display: flex;
+  gap: 0.4rem;
+}
+.itemmore {
+  flex: 1 0 100%;
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid var(--accent);
+  background: var(--tint);
+  border-radius: 0 8px 8px 0;
+}
+.meaning {
+  min-height: 2.8em;
+}
+.meanings {
+  display: grid;
+  gap: 0.45rem;
+  margin-block: 0.7rem;
+}
+.meanings > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 0 0.8rem;
+}
+.meanings dt {
+  font-weight: 700;
+}
+.meanings dd {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .meanings > div {
+    grid-template-columns: 1fr;
+  }
 }
 .done h2 {
   display: flex;

@@ -6,12 +6,13 @@ import type { Content, Monster } from '../../../shared/types.ts';
 import { api, loadContent } from '../../api.ts';
 import { FromParts } from './kit.tsx';
 import type { Do, Full } from './parts.tsx';
+import { PlayedBy } from './runs.tsx';
 
 import { StatBlock } from '../../statblock.tsx';
 import { Dialog, errorText, Field, Icon, Note, NumberInput, Segmented, useApp } from '../../ui.tsx';
 
 export function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () => void }) {
-  const { say } = useApp();
+  const { say, profiles } = useApp();
   const { e, settings } = full;
   const [tab, setTab] = useState<'monsters' | 'party' | 'quick' | 'parts' | 'saved'>('monsters');
   const [content, setContent] = useState<Content | null>(null);
@@ -23,6 +24,8 @@ export function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () =
   const [hp, setHp] = useState<'average' | 'rolled' | 'max' | 'minion'>(settings.hpFrom);
   const [hidden, setHidden] = useState(false);
   const [ally, setAlly] = useState(false);
+  const [reserve, setReserve] = useState(false);
+  const [by, setBy] = useState<string[]>([]);
   const [look, setLook] = useState<Monster | null>(null);
   const [party, setParty] = useState<{ people: Person[]; away: string[] } | null>(null);
   const [on, setOn] = useState<string[]>([]);
@@ -75,9 +78,24 @@ export function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () =
   useEffect(() => setN(40), [q, cr, type]);
   const add = async (m: Monster) => {
     if (
-      await act({ do: 'add-monsters', block: m, qty, hp, ...(hidden ? { hidden } : {}), side: ally ? 'ally' : 'foe' })
-    )
-      say(`Added ${qty > 1 ? `${qty} × ` : ''}${m.name}.`);
+      await act({
+        do: 'add-monsters',
+        block: m,
+        qty,
+        hp,
+        ...(hidden ? { hidden } : {}),
+        ...(reserve ? { reserve } : {}),
+        ...(by.length ? { players: by } : {}),
+        side: ally ? 'ally' : 'foe',
+      })
+    ) {
+      const who = profiles.filter((p) => by.includes(p.id)).map((p) => p.name);
+      say(
+        `Added ${qty > 1 ? `${qty} × ` : ''}${m.name}${who.length ? `, played by ${who.join(' and ')}` : ''}${reserve ? ', in reserve' : ''}.`,
+      );
+      // the next one is probably somebody else's
+      setBy([]);
+    }
   };
   const people = party?.people.filter((p) => p.edition === e.edition) ?? [];
   return (
@@ -167,7 +185,15 @@ export function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () =
                 <input type="checkbox" checked={ally} onChange={() => setAlly(!ally)} />
                 Ally
               </label>
+              <label
+                class="check"
+                data-tip="Ready, but outside the fight until you press Bring in. Handy for reinforcements, or for creatures players will choose from."
+              >
+                <input type="checkbox" checked={reserve} onChange={() => setReserve(!reserve)} />
+                In reserve
+              </label>
             </div>
+            <PlayedBy value={by} set={setBy} />
             {!content ? (
               <p>Loading…</p>
             ) : (
@@ -349,7 +375,7 @@ export function Add({ full, act, onClose }: { full: Full; act: Do; onClose: () =
           </div>
         </form>
       )}
-      {tab === 'parts' && <FromParts {...{ full, act }} />}
+      {tab === 'parts' && <FromParts act={act} />}
       {tab === 'saved' &&
         (!saved ? (
           <p>Loading…</p>

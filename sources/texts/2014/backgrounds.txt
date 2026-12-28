@@ -1,0 +1,5 @@
+# Short introductions, for choosing. The rules give these none, or a page.
+
+@acolyte
+:about
+You served in a temple, and know its rites and its people.

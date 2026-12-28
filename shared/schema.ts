@@ -85,6 +85,7 @@ const resource = z.object({
   shortRegain: formula.optional(),
   die: formula.optional(),
   regain: name.optional(),
+  adds: z.boolean().optional(),
 });
 const buff = z.object({
   id,
@@ -148,6 +149,7 @@ const choice: z.ZodType = z.lazy(() =>
     grant: z.enum(['full', 'expertise']).optional(),
     spellLevel: z.number().int().min(0).max(9).optional(),
     maxSpellLevel: formula.optional(),
+    schools: z.array(name).max(20).optional(),
     repeat: z.boolean().optional(),
     given: z.array(id).max(50).optional(),
     text: text.optional(),
@@ -291,6 +293,7 @@ const LISTS = {
     speciesId: id,
     abilities: abilities.optional(),
     replacesAbilities: z.boolean().optional(),
+    replaces: strings.optional(),
     speed: count.optional(),
     languages: strings.optional(),
     features,
@@ -496,7 +499,7 @@ const tag = z.object({
   left: whole.optional(),
   over: whole.optional(),
 });
-const combatant = z.object({
+const combatantIs = z.object({
   id: cid,
   name,
   number: count.optional(),
@@ -516,19 +519,26 @@ const combatant = z.object({
   hidden: z.boolean().optional(),
   showAc: z.boolean().optional(),
   out: z.boolean().optional(),
+  reserve: z.boolean().optional(),
   fixed: z.boolean().optional(),
   ko: count.optional(),
   won: z.literal(true).optional(),
   color: color.optional(),
   notes: text.optional(),
   image: picture,
-  player: cid.optional(),
+  players: z.array(cid).max(30).optional(),
   counts: z.record(cid, whole).optional(),
   scored: count.optional(),
   held: count.optional(),
   rounds: count,
   ms: z.number().min(0),
 });
+/** Until creatures could be shared, one player was kept under another name. */
+const combatant = z.preprocess((c) => {
+  if (!c || typeof c !== 'object' || !('player' in c)) return c;
+  const { player, ...rest } = c as Record<string, unknown>;
+  return player && !('players' in rest) ? { ...rest, players: [player] } : rest;
+}, combatantIs);
 const square = z
   .number()
   .int()
@@ -828,7 +838,7 @@ const mapOp = z.discriminatedUnion('m', [
   z.object({ m: z.literal('area-turn'), id: cid, about: z.enum(['self', 'map']) }),
   z.object({ m: z.literal('floor'), put: z.object(floorPlan).partial().nullable() }),
   z.object({ m: z.literal('tiles'), at: z.array(spot).max(LONG), to: z.enum(['.', '!', 'o', '#']) }),
-  z.object({ m: z.literal('fall') }),
+  z.object({ m: z.literal('fall'), only: z.enum(['drop', 'warn']).optional() }),
   z.object({ m: z.literal('rooms'), put: rooms }),
   z.object({ m: z.literal('rooms-off'), keep: z.boolean().optional(), home: z.boolean().optional() }),
   z.object({ m: z.literal('rooms-home') }),
@@ -946,6 +956,8 @@ const opSchema = z.discriminatedUnion('do', [
     hp: z.enum(['average', 'rolled', 'max', 'minion']).optional(),
     hidden: z.boolean().optional(),
     side: side.optional(),
+    players: z.array(cid).max(30).optional(),
+    reserve: z.boolean().optional(),
   }),
   z.object({
     do: z.literal('add-quick'),
@@ -968,7 +980,8 @@ const opSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('reset'), map: putBack.optional(), close: z.boolean().optional() }),
   ...plain('clean', 'clear', 'end', 'next', 'previous', 'restore-party'),
   z.object({ do: z.literal('start'), rolls: z.record(cid, whole).optional(), out: ids.optional() }),
-  z.object({ do: z.literal('fight'), ids, on: z.boolean() }),
+  z.object({ do: z.literal('fight'), ids, on: z.boolean(), reserve: z.boolean().optional() }),
+  z.object({ do: z.literal('restore'), ids }),
   z.object({ do: z.literal('turn'), id: cid }),
   z.object({ do: z.literal('initiative'), set: z.record(cid, whole.nullable()) }),
   z.object({ do: z.literal('roll-initiative'), ids: ids.optional() }),
@@ -1005,11 +1018,12 @@ const opSchema = z.discriminatedUnion('do', [
       side: side.optional(),
       hidden: z.boolean().optional(),
       showAc: z.boolean().optional(),
+      reserve: z.boolean().optional(),
       reaction: z.boolean().optional(),
       color: z.union([color, z.literal('')]).optional(),
       notes: text.optional(),
       image: z.union([picture, z.literal('')]).optional(),
-      player: z.string().max(80).optional(),
+      players: z.array(cid).max(30).optional(),
     }),
   }),
   z.object({ do: z.literal('block'), id: cid, block: monster }),

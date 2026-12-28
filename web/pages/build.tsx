@@ -1,8 +1,9 @@
 /** Guided creation: any step, any order. Everything saves as you go. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { signed } from '../../shared/engine.ts';
+import { ClassTable } from '../classtable.tsx';
+import { lacks, signed } from '../../shared/engine.ts';
 import { gearComplete, gearGroups, gearTaken, returnGear, takeGear, takenAt, type Taken } from '../../shared/gear.ts';
-import { ABILITY_NAMES, SKILLS } from '../../shared/types.ts';
+import { ABILITY_NAMES, type GearOption, type Item, SKILLS } from '../../shared/types.ts';
 import {
   AbilityEditor,
   ChoiceBox,
@@ -14,8 +15,23 @@ import {
   type Editing,
   type Step,
 } from '../choices.tsx';
-import { Confirm, Edition_, Field, go, hue, Icon, Note, PickList, Prose, useApp, useChar, useTitle } from '../ui.tsx';
-import { Inventory, itemLine } from './items.tsx';
+import {
+  Confirm,
+  Dialog,
+  Edition_,
+  Field,
+  go,
+  hue,
+  Icon,
+  Note,
+  PickList,
+  Prose,
+  useApp,
+  useChar,
+  useTitle,
+} from '../ui.tsx';
+import { AboutItem, ItemBrowser, ItemFacts } from '../gear.tsx';
+import { Inventory } from './items.tsx';
 
 const STEPS: Step[] = ['class', 'species', 'background', 'abilities', 'spells', 'equipment', 'review'];
 
@@ -247,6 +263,12 @@ function ClassStep({ e }: { e: Editing }) {
           features={sheet.features.filter((f) => f.group === 'class').map((f) => ({ ...f.feature, level: f.level }))}
         />
       )}
+      {cls && (
+        <details class="panel">
+          <summary>The {cls.name} table, levels 1 to 20</summary>
+          <ClassTable k={cls} level={c.build.levels.filter((l) => l.class === cls.id).length} />
+        </details>
+      )}
     </>
   );
 }
@@ -444,7 +466,6 @@ function EquipmentStep() {
         </div>
         {groups.map((g, i) => {
           const t = takenAt(g, taken[i]);
-          const o = g.choice.options[t.option];
           const one = g.choice.options.length === 1;
           return (
             <fieldset class="gearrow" key={i}>
@@ -453,50 +474,24 @@ function EquipmentStep() {
                 <small>from {g.from}</small>
               </legend>
               <div class="gearopts">
-                {g.choice.options.map((x, j) =>
-                  one ? (
-                    <p key={j}>{x.label}</p>
-                  ) : (
-                    <label key={j} class={`gearopt${t.option === j ? ' on' : ''}`}>
-                      <input
-                        type="radio"
-                        name={`gear${i}`}
-                        checked={t.option === j}
-                        onChange={() => setTaken({ ...taken, [i]: { option: j, picks: [] } })}
-                      />
-                      <span>{x.label}</span>
-                    </label>
-                  ),
-                )}
+                {g.choice.options.map((x, j) => (
+                  <GearCard
+                    key={j}
+                    o={x}
+                    name={`gear${i}`}
+                    on={one || t.option === j}
+                    onChoose={one ? undefined : () => setTaken({ ...taken, [i]: { option: j, picks: [] } })}
+                    picks={t.option === j ? t.picks : []}
+                    onPick={(at, n, id) => {
+                      const picks = [...t.picks];
+                      const row = [...(picks[at] ?? [])];
+                      row[n] = id;
+                      picks[at] = row;
+                      setTaken({ ...taken, [i]: { option: j, picks } });
+                    }}
+                  />
+                ))}
               </div>
-              {o?.picks?.map((p, j) => (
-                <div class="row" key={j}>
-                  {Array.from({ length: p.count }, (_, n) => (
-                    <Field key={n} label={`${p.label}${p.count > 1 ? ` (${n + 1} of ${p.count})` : ''}`}>
-                      <select
-                        value={t.picks[j]?.[n] ?? ''}
-                        onChange={(ev) => {
-                          const picks = [...t.picks];
-                          const row = [...(picks[j] ?? [])];
-                          row[n] = ev.currentTarget.value;
-                          picks[j] = row;
-                          setTaken({ ...taken, [i]: { ...t, picks } });
-                        }}
-                      >
-                        <option value="">Choose…</option>
-                        {p.from.map((id) => (
-                          <option key={id} value={id}>
-                            {content.items[id]?.name ?? id}
-                            {content.items[id] && itemLine(content.items[id])
-                              ? ` (${itemLine(content.items[id])})`
-                              : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  ))}
-                </div>
-              ))}
             </fieldset>
           );
         })}
@@ -520,6 +515,89 @@ function EquipmentStep() {
         <Inventory />
       </details>
     </>
+  );
+}
+
+/** One of the things to start with: what's in it, and what each item does. */
+function GearCard({
+  o,
+  name,
+  on,
+  onChoose,
+  picks,
+  onPick,
+}: {
+  o: GearOption;
+  name: string;
+  on: boolean;
+  onChoose?: () => void;
+  picks: string[][];
+  onPick: (at: number, n: number, id: string) => void;
+}) {
+  const { content, sheet } = useChar();
+  const [asking, setAsking] = useState<[number, number] | null>(null);
+  const known = o.items.map((x) => content.items[x.item]).filter(Boolean);
+  const card = (i: Item) => (
+    <div class="gearitem" key={i.id}>
+      <div class="grow">
+        {o.items.length + (o.picks?.length ?? 0) > 1 && <b class="name">{i.name}</b>}
+        <ItemFacts i={i} untrained={lacks({ id: '', qty: 1 }, i, sheet)} />
+      </div>
+      <AboutItem i={i} />
+    </div>
+  );
+  return (
+    <div class={`gearopt${on && onChoose ? ' on' : ''}`}>
+      {onChoose ? (
+        <label>
+          <input type="radio" name={name} checked={on} onChange={onChoose} />
+          <b>{o.label}</b>
+        </label>
+      ) : (
+        <b>{o.label}</b>
+      )}
+      {known.map(card)}
+      {(o.picks ?? []).flatMap((p, at) =>
+        Array.from({ length: p.count }, (_, n) => {
+          const i = content.items[picks[at]?.[n] ?? ''];
+          const what = `${p.label.replace(/^(an?|any|one|two) /i, '')}${p.count > 1 ? ` ${n + 1} of ${p.count}` : ''}`;
+          return (
+            <div class="gearitem" key={`${at}-${n}`}>
+              <div class="grow">
+                {i ? (
+                  <>
+                    <b class="name">{i.name}</b>
+                    <ItemFacts i={i} untrained={lacks({ id: '', qty: 1 }, i, sheet)} />
+                  </>
+                ) : (
+                  <span class="soft">{p.from.length} to choose from</span>
+                )}
+              </div>
+              <button
+                type="button"
+                class={on && !i ? 'primary' : ''}
+                aria-label={i ? `Change ${i.name}` : `Choose: ${what}`}
+                onClick={() => setAsking([at, n])}
+              >
+                {i ? 'Change' : 'Choose…'}
+              </button>
+            </div>
+          );
+        }),
+      )}
+      {asking && (
+        <Dialog wide title={`Choose: ${o.picks![asking[0]].label}`} onClose={() => setAsking(null)}>
+          <ItemBrowser
+            items={o.picks![asking[0]].from.map((id) => content.items[id]).filter(Boolean)}
+            verb="Choose"
+            onPick={(i) => {
+              onPick(asking[0], asking[1], i.id);
+              setAsking(null);
+            }}
+          />
+        </Dialog>
+      )}
+    </div>
   );
 }
 

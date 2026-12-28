@@ -26,6 +26,7 @@ import {
   type Subclass,
   type Subspecies,
 } from '../types.ts';
+import { gearFromWords } from './gear.ts';
 import { spellFinder, withSpells } from '../spells.ts';
 import { slug, title } from '../util.ts';
 
@@ -96,6 +97,7 @@ export function convertKammerer(
       classes?: Record<string, { id: string }>;
       species?: Record<string, { id: string; features?: Feature[] }>;
       spells?: Record<string, unknown>;
+      items?: Record<string, Item>;
     };
   },
 ): Converted {
@@ -677,6 +679,24 @@ export function convertKammerer(
     description: 'Converted from Kammerer custom data.',
   };
 
+  /** its ability scores are left to the player: +2 and +1, or +1 three times */
+  const floating = (r: J): Choice[] =>
+    String(r.basicscores) === 'true'
+      ? [
+          {
+            id: 'abilities',
+            label: 'Ability score increases',
+            kind: 'ability',
+            count: '3',
+            repeat: true,
+            text: 'Place three points. No ability can take more than two.',
+          },
+        ]
+      : [];
+  const sizeOf = (r: J) => {
+    const m = /\b(?:size is|you are) (Tiny|Small|Large)\b/i.exec(JSON.stringify(r.features ?? ''))?.[1];
+    return m && m[0].toUpperCase() + m.slice(1).toLowerCase();
+  };
   const heritage = (r: J, id: string, extra: Choice[]): Feature[] => {
     const f = features(r.features, 1, nameOf(r), id);
     // subraces here repeat their race's traits: don't ask for the same choice twice
@@ -708,11 +728,11 @@ export function convertKammerer(
     return {
       id,
       name: nameOf(r),
-      size: 'Medium',
+      size: sizeOf(r) ?? subs.map(sizeOf).find(Boolean) ?? 'Medium',
       speed: Number(r.speed ?? subs[0]?.speed ?? 30),
       abilities: a.out,
       languages: l.known,
-      features: heritage(r, id, [...a.choices, ...l.choices]),
+      features: heritage(r, id, [...floating(r), ...a.choices, ...l.choices]),
       ...(subs.length ? { subspeciesLabel: 'Subrace' } : {}),
       ...src(r),
     };
@@ -727,10 +747,10 @@ export function convertKammerer(
       speciesId: slug(r.race),
       name: nameOf(r),
       abilities: a.out,
-      replacesAbilities: arr(r.abilityscorebonuses).length > 0,
+      replacesAbilities: arr(r.abilityscorebonuses).length > 0 || !!floating(r).length,
       ...(r.speed ? { speed: Number(r.speed) } : {}),
       ...(l.known.length ? { languages: l.known } : {}),
-      features: heritage(r, id, [...a.choices, ...l.choices]),
+      features: heritage(r, id, [...floating(r), ...a.choices, ...l.choices]),
       ...src(r),
     };
   });
@@ -763,21 +783,7 @@ export function convertKammerer(
       tools: tools.lines,
       languages: l.known,
       features: f,
-      equipment:
-        eq.length || gp
-          ? [
-              {
-                label: 'You also start with',
-                options: [
-                  {
-                    label: [...eq, gp ? `${gp} gp` : ''].filter(Boolean).join(', '),
-                    items: eq.map((x: string) => ({ item: `text:${x}`, qty: 1 })),
-                    gold: gp,
-                  },
-                ],
-              },
-            ]
-          : [],
+      equipment: gearFromWords(eq, gp, Object.values(meta.known?.items ?? {})),
       ...src(g),
     };
   });

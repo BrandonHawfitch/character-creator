@@ -377,7 +377,12 @@ export function sights(s: Scene, people: People) {
       })
       .sort((a, b) => a.feet - b.feet);
   };
-  const placed = () => s.combatants.filter((c) => c.character && m.tokens[c.id]);
+  /** Whose eyes the table looks through: every character's, or, where none takes part, the creatures that players run. */
+  const placed = () => {
+    const on = s.combatants.filter((c) => m.tokens[c.id]);
+    const own = on.filter((c) => c.character);
+    return own.length ? own : on.filter((c) => c.players?.length && !c.hidden);
+  };
   /** Whether any of these know where someone is; "all" is for the table, which needs every character to. */
   const sees = (ids: string[] | 'all', c: Combatant): boolean => {
     if (ids !== 'all') return ids.some((id) => notices(id, c));
@@ -505,7 +510,7 @@ export function remember(s: Scene, people: People): BattleMap {
   const see = sights(s, people);
   let seen = m.seen;
   for (const c of s.combatants) {
-    if (!m.tokens[c.id] || !(c.character || c.player || teamOf(m, c))) continue;
+    if (!m.tokens[c.id] || !(c.character || c.players?.length || teamOf(m, c))) continue;
     const had = unpack(m.seen[c.id], m.cols * m.rows);
     const { level } = see.of(c.id);
     let more = false;

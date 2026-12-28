@@ -68,8 +68,12 @@ export class Store {
     for (const y of EDITIONS)
       this.builtin.push(JSON.parse(fs.readFileSync(path.join(contentDir, `srd-${y}.json`), 'utf8')));
     const load = <T extends { id: string }>(sub: string, check: (d: unknown) => T, into: Map<string, T>) => {
-      for (const f of fs.readdirSync(path.join(dir, sub))) {
-        if (!f.endsWith('.json')) continue;
+      // oldest first: where two packs have the same entry, the one that came last counts (see packsFor)
+      const age = (f: string) => fs.statSync(path.join(dir, sub, f)).mtimeMs;
+      const found = fs.readdirSync(path.join(dir, sub)).filter((f) => f.endsWith('.json'));
+      const files =
+        sub === 'packs' ? found.map((f) => ({ f, at: age(f) })).sort((a, b) => a.at - b.at) : found.map((f) => ({ f }));
+      for (const { f } of files) {
         // a file edited by hand may be broken: say so and leave it alone
         try {
           const x = check(JSON.parse(fs.readFileSync(path.join(dir, sub, f), 'utf8')));
@@ -198,6 +202,8 @@ export class Store {
       } else {
         const ok = checkPack(next);
         await writeJson(this.file('packs', id), ok);
+        // to the end, as it will be after a restart
+        this.packs.delete(id);
         this.packs.set(id, ok);
         this.onPacks();
       }

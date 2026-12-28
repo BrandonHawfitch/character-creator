@@ -25,30 +25,33 @@ data/      what people created. Never in git
 | --- | --- |
 | `types.ts`, `schema.ts` | The file formats, and the check that everything from outside goes through |
 | `engine.ts`, `formula.ts` | From a character to a sheet; the small formula language |
-| `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment; which spells may be picked |
+| `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, and what an item would be for someone; which spells may be picked |
+| `progression.ts`, `terms.ts` | A class's table by level; what words such as Heavy or Finesse mean |
+| `sources.ts`, `quality.ts` | Which book and pack an entry is from; what looks missing in its text |
 | `merge.ts` | Two people changed one character at once |
 | `fight/` | `encounter.ts` what a fight is, `act.ts` every action in it, `view.ts` what players see |
 | `map/` | `grid.ts` the map itself, `sight.ts` who sees what, `moving.ts` steps and distances, `change.ts` every map action, `layers.ts` areas, falling floor and objects, `rooms.ts` rooms that slide and turn, `view.ts` a player's map, `kept.ts` the starting point |
 | `monsters.ts` | Reading stat blocks, and how hard a fight is |
 | `tourney.ts`, `posts.ts`, `stage.ts` | The tournament, table tools and the table |
 | `kits.ts` | Parts lists, and the creature made from one |
-| `game.ts` | Game files: what is in one, and choosing from it |
+| `game.ts` | Game files: what is in one, choosing from it, and what an update would do |
 | `markdown.ts` | Reading and searching the handbook's documents |
 | `import/` | `blocks.ts` turns any text into headings, paragraphs and tables; `recognise.ts` finds entries; `mechanics.ts` and `effects.ts` find rules; one file each for Kammerer, Open5e, items, monsters and AI |
 
 ## server/
 
-`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
+`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it; `games.ts` remembers what each one brought, so that a newer version can replace it as a whole and be undone. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
 
 ## web/
 
-`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items.tsx` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
+`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items.tsx` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's, `library/` has the lists, entries and sources, `games.tsx` updates whole games, and `creature.tsx` is what a player sees of a creature they run. `rules.tsx` keeps the rules someone doesn't use out of sight. `gear.tsx` and `classtable.tsx` show items and class tables. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
 
 ## To change something
 
 | To | Go to |
 | --- | --- |
 | Correct built-in rules | `scripts/mechanics.ts`, then `npm run content` |
+| Complete a built-in text | `sources/texts/` for whole texts, `scripts/repairs.ts` for small corrections, then `npm run content` |
 | Add a kind of effect | `types.ts`, `schema.ts`, `engine.ts`, the form in `web/editor/rules.tsx`, and [CONTENT-FORMAT](CONTENT-FORMAT.md) |
 | Add an action in a fight | `shared/fight/act.ts` and `schema.ts`. For the map: `shared/map/change.ts`; to let players use it, `PLAYER_OPS` there |
 | Show players something new | `shared/fight/view.ts` or `shared/map/view.ts`, with a test that what is hidden stays hidden |
@@ -60,9 +63,10 @@ data/      what people created. Never in git
 | --- | --- |
 | `engine`, `combat`, `content`, `spells`, `item-actions`, `small-parts` | The rules, both editions, every class at every level |
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
-| `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `contest`, `tourney` | Fights, maps and tournaments |
+| `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
+| `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
-| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
+| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `games`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
 | `docs`, `qr` | That these documents match the code; QR codes |
 
 `tests/table.ts` sets up a fight without a server, and `tests/app.ts` a real server with an empty data folder.

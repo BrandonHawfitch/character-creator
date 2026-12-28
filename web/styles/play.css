@@ -249,9 +249,6 @@
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--line);
 }
-.inv.pick li {
-  grid-template-columns: minmax(0, 1fr) 5.5rem;
-}
 .inv li.on .rowname > b {
   color: var(--accent);
 }

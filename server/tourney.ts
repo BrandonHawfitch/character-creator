@@ -225,6 +225,31 @@ export class Tourney {
     if (!r.success) throw no(400, `${r.error.issues[0].path.join('.')}: ${r.error.issues[0].message}`);
     return r.data;
   }
+  /** the whole tournament, with who takes part and what happened, to put it back later */
+  raw = (): unknown => structuredClone(this.s);
+  async putRaw(raw: unknown) {
+    const r = state.safeParse(raw);
+    if (r.success)
+      await this.change((s) => {
+        for (const k of Object.keys(s)) delete (s as unknown as Record<string, unknown>)[k];
+        Object.assign(s, r.data);
+      });
+  }
+  shut = () =>
+    this.change((s) => {
+      s.on = false;
+    });
+  /** No program at all. Those who take part stay. */
+  empty = () =>
+    this.change((s) => {
+      const { folk } = s;
+      for (const k of Object.keys(s)) delete (s as unknown as Record<string, unknown>)[k];
+      Object.assign(s, structuredClone(NEW), { folk });
+    });
+  /** something was already played, so a new program means starting over */
+  get played() {
+    return this.s.trials.some((t) => t.vote || t.result);
+  }
   /** Takes the place of the whole program here. Those who take part stay. */
   async take(p: Program) {
     if (this.s.trials.length)

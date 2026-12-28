@@ -6,6 +6,7 @@ import {
   countsOf,
   type Encounter,
   isDown,
+  inReserve,
   isPlace,
   nameOf,
   type Person,
@@ -46,6 +47,7 @@ import {
 } from '../../board.tsx';
 import { useFresh, usePings } from '../../live.ts';
 import { AREA_TIP, AreaPanel, colorOf, KIT, type Kit } from './areas.tsx';
+import { floorHint, floorMarks, paintTo, wholeTiles } from './floor.tsx';
 import { roomAt, roomMarks, type SlideRooms, wayAt } from './rooms.tsx';
 import { boxOf, corner, dab, nearest, run } from './drawing.ts';
 import { Lay } from './picture.tsx';
@@ -321,6 +323,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
     measure: draft.measure,
     slide: draft.slide,
     rooms: tab === 'areas' && kit.part === 'rooms' ? roomMarks(m, kit.rooms, over) : undefined,
+    floor: tab === 'areas' && kit.part === 'floor' ? floorMarks(m, kit.floor, over) : undefined,
     strokes: tab === 'fog' ? m.brush[who] : undefined,
     cells: draft.cells
       ? [
@@ -478,7 +481,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
           start('area', a!.id);
           return true;
         }
-        start(size === 'box' ? 'box' : 'brush');
+        start(kit.part !== 'floor' && size === 'box' ? 'box' : 'brush');
         onDrag('move', q, held);
         return true;
       }
@@ -533,14 +536,16 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
       return;
     }
     if (d.kind === 'brush') {
+      // tiles are painted whole, however wide the brush is set elsewhere
+      const tiles = tab === 'areas' && kit.part === 'floor';
       const [a, b] = [d.from, q];
       const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2));
       for (let i = 0; i <= n; i++)
-        dab(m, { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }, Number(size)).forEach((i) =>
-          d.cells.add(i),
+        dab(m, { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }, tiles ? 1 : Number(size)).forEach(
+          (i) => d.cells.add(i),
         );
       d.from = q;
-      setDraft({ cells: [...d.cells] });
+      setDraft({ cells: tiles ? wholeTiles(m, [...d.cells]) : [...d.cells] });
     }
     if (d.kind === 'box') {
       const cells = boxOf(m, d.from, q);
@@ -639,7 +644,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
     if (tab === 'areas') {
       if (!cells.length) return;
       if (kit.part === 'floor') {
-        void op({ m: 'tiles', at: cells, to: kit.tile });
+        void op({ m: 'tiles', at: cells, to: paintTo(m, cells, kit.floor.paint) });
         return;
       }
       const a = m.areas?.find((k) => k.id === kit.area);
@@ -761,7 +766,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
   }, [e.active]);
 
   // whoever is out, and the place itself, aren't waiting to be put down
-  const off = e.combatants.filter((c) => !m.tokens[c.id] && !c.ko && !isPlace(e, c));
+  const off = e.combatants.filter((c) => !m.tokens[c.id] && !c.ko && !isPlace(e, c) && !inReserve(e, c));
   const sel = e.combatants.filter((c) => picked.includes(c.id) && m.tokens[c.id]);
   const people_ = e.combatants.filter((c) => c.character);
   const rest = e.combatants.filter((c) => !c.character);
@@ -866,7 +871,9 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
               door: 'Closed door. Click to open it.',
               open: 'Open door. Click to close it.',
             }[overDoor.kind]
-          : '';
+          : tab === 'areas' && kit.part === 'floor' && m.floor && square
+            ? floorHint(m, kit.floor, ...square)
+            : '';
 
   return (
     <div ref={page} class={`dmmap${slim ? ' slim_' : ''}`} data-edit={tab === 'move' ? undefined : tab}>
@@ -906,6 +913,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
           {tab === 'move' && (
             <MovePanel
               {...{
+                act,
                 e,
                 m,
                 op,
@@ -978,7 +986,9 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
                   (aim && tab === 'move') ||
                   tab === 'build' ||
                   tab === 'fog' ||
-                  (tab === 'areas' && (kit.part !== 'areas' || !!kit.fresh || kit.how !== 'move'))
+                  (tab === 'areas' &&
+                    (kit.part !== 'floor' || !!m.floor) &&
+                    (kit.part !== 'areas' || !!kit.fresh || kit.how !== 'move'))
                 ? 'crosshair'
                 : overDoor
                   ? 'pointer'

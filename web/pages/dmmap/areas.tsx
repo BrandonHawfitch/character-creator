@@ -5,14 +5,13 @@ import { nameOf, type Encounter, type Op, type Person } from '../../../shared/fi
 import {
   DIRS,
   feetBetween,
-  TILES,
   whereIs,
   type Area,
   type BattleMap,
   type MapOp,
   type Thing,
-  type Tile,
 } from '../../../shared/map/index.ts';
+import { FallingFloor, FLOOR_KIT, type FloorKit } from './floor.tsx';
 import { MovingRooms, type RoomKit, type SlideRooms } from './rooms.tsx';
 import { Field, Icon, NumberInput, Segmented, useApp } from '../../ui.tsx';
 import { uid } from '../../../shared/util.ts';
@@ -24,7 +23,7 @@ export interface Kit {
   area: string;
   how: 'add' | 'cut' | 'move';
   /** the next shape drawn becomes a new area */ fresh?: 'area' | 'smoke';
-  tile: Tile;
+  floor: FloorKit;
   thing: string;
   mold: Mold;
   rooms: RoomKit;
@@ -33,7 +32,7 @@ export const KIT: Kit = {
   part: 'areas',
   area: '',
   how: 'move',
-  tile: '!',
+  floor: FLOOR_KIT,
   thing: '',
   mold: { name: 'Trophy', color: '#c22a3a', lamp: [0, 10], worth: 1 },
   rooms: { mode: 'move' },
@@ -147,7 +146,7 @@ export function AreaPanel({
         onSet={(part) => set({ part, fresh: undefined })}
         options={[
           { id: 'areas', name: 'Areas', tip: 'Named, colored parts of the map, and smoke' },
-          { id: 'floor', name: 'Falling floor', tip: 'Tiles that give warning, then fall' },
+          { id: 'floor', name: 'Falling floor', tip: 'Ground that breaks away: tiles turn red, then fall' },
           { id: 'rooms', name: 'Rooms', tip: 'Rooms that slide and turn, with everyone in them' },
           { id: 'things', name: 'Objects', tip: 'Trophies, keys and anything else to pick up' },
         ]}
@@ -155,7 +154,7 @@ export function AreaPanel({
       {kit.part === 'areas' ? (
         <Areas {...{ e, m, op, act, kit, set, sizes, onSize }} />
       ) : kit.part === 'floor' ? (
-        <Falling {...{ e, m, op, kit, set, sizes }} />
+        <FallingFloor {...{ e, m, people, op }} kit={kit.floor} set={(k) => set({ floor: { ...kit.floor, ...k } })} />
       ) : kit.part === 'rooms' ? (
         <MovingRooms {...{ m, op, slide }} kit={kit.rooms} set={(k) => set({ rooms: { ...kit.rooms, ...k } })} />
       ) : (
@@ -413,135 +412,6 @@ function Areas({
           </Tick>
         </section>
       )}
-    </>
-  );
-}
-
-function Falling({
-  e,
-  m,
-  op,
-  kit,
-  set,
-  sizes,
-}: {
-  e: Encounter;
-  m: BattleMap;
-  op: (o: MapOp) => Promise<boolean>;
-  kit: Kit;
-  set: (k: Partial<Kit>) => void;
-  sizes: ComponentChildren;
-}) {
-  const f = m.floor;
-  const [size, setSize] = useState('2');
-  if (!f)
-    return (
-      <>
-        <p>
-          The floor is made of tiles. Each gives warning, then falls. Nobody can walk onto a gap, but anyone with a{' '}
-          <b>height</b> can fly over it.
-        </p>
-        <Segmented
-          label="Size of a tile"
-          value={size}
-          onSet={setSize}
-          options={[
-            { id: '1', name: '5 ft' },
-            { id: '2', name: '10 ft' },
-            { id: '3', name: '15 ft' },
-          ]}
-        />
-        <button
-          class="primary"
-          onClick={() => void op({ m: 'floor', put: { size: Number(size), auto: true, random: 1, ring: 2 } })}
-        >
-          Add a falling floor
-        </button>
-      </>
-    );
-  const count = (c: string) => f.state.split(c).length - 1;
-  return (
-    <>
-      <p>
-        <b>{count('.')}</b> standing, <b>{count('!')}</b> about to fall, <b>{count('o')}</b> gone.
-      </p>
-      <div>
-        <b>Click tiles to make them</b>
-        <Segmented
-          label="Click tiles to make them"
-          value={kit.tile}
-          onSet={(tile) => set({ tile })}
-          options={(['!', 'o', '.', '#'] as Tile[]).map((id) => ({
-            id,
-            name: TILES[id],
-            tip: {
-              '!': 'Red and striped: falls next',
-              o: 'Gone. Walkers can’t enter it.',
-              '.': 'Whole again',
-              '#': 'Never chosen by itself. You can still make it fall.',
-            }[id],
-          }))}
-        />
-      </div>
-      {sizes}
-      <Tick
-        on={f.auto}
-        set={(auto) => void op({ m: 'floor', put: { auto } })}
-        hint="Warned tiles fall and the next ones give warning. Round 1 only gives warning."
-      >
-        Goes on when a round begins
-      </Tick>
-      <div class="row">
-        <Field label="Random tiles a round">
-          <NumberInput value={f.random} min={0} max={50} onSet={(random) => void op({ m: 'floor', put: { random } })} />
-        </Field>
-        <Field label="Outer ring">
-          <select
-            value={f.ring}
-            onChange={(x) => void op({ m: 'floor', put: { ring: Number(x.currentTarget.value) } })}
-          >
-            <option value={0}>Never</option>
-            <option value={1}>Every round</option>
-            <option value={2}>Every 2nd round</option>
-            <option value={3}>Every 3rd round</option>
-          </select>
-        </Field>
-      </div>
-      <div class="row">
-        <button
-          data-tip={`What is about to fall falls, and the next tiles give warning. ${f.auto && e.running ? 'This is on top of what happens each round.' : ''}`}
-          onClick={() => void op({ m: 'fall' })}
-        >
-          Do one step now
-        </button>
-        <button
-          data-tip="Everything stands again, apart from tiles that never fall"
-          onClick={() =>
-            void op({
-              m: 'tiles',
-              at: Array.from({ length: m.cols * m.rows }, (_, i) => i).filter(
-                (i) =>
-                  f.state[
-                    Math.floor(Math.floor(i / m.cols) / f.size) * Math.ceil(m.cols / f.size) +
-                      Math.floor((i % m.cols) / f.size)
-                  ] !== '#',
-              ),
-              to: '.',
-            })
-          }
-        >
-          All whole again
-        </button>
-        <button
-          data-tip="The map is ordinary ground again. You can undo it."
-          onClick={() => void op({ m: 'floor', put: null })}
-        >
-          Remove
-        </button>
-      </div>
-      <p class="soft">
-        Whoever has no floor left under them is listed at the top of the page. You decide what happens to them.
-      </p>
     </>
   );
 }

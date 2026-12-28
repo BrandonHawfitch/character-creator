@@ -1,0 +1,191 @@
+# One line for each plain weapon, armor and piece of gear that the rules only list in a table.
+# Tools get their text from the structured data: see scripts/build-content.ts.
+
+@club
+A stout length of wood with a weighted end.
+
+@dagger
+A short, pointed blade, easy to hide and balanced well enough to throw.
+
+@greatclub
+A heavy wooden club nearly as long as its wielder is tall.
+
+@handaxe
+A one-handed axe small enough to throw.
+
+@javelin
+A light spear made for throwing.
+
+@light-hammer
+A small hammer that can be thrown.
+
+@mace
+A metal head on a short shaft, made to crush armor.
+
+@quarterstaff
+A sturdy pole of hardwood, swung with one hand or two.
+
+@sickle
+A curved blade on a short handle, borrowed from farm work.
+
+@spear
+A long shaft with a pointed head. It can be thrust or thrown.
+
+@light-crossbow
+A crossbow light enough to carry all day, drawn by hand.
+
+@dart
+A small weighted missile thrown by hand.
+
+@shortbow
+A compact bow that is easy to carry and shoot on the move.
+
+@sling
+A leather cradle on two cords that hurls bullets or stones.
+
+@battleaxe
+A broad-bladed axe for one hand or two.
+
+@flail
+A spiked head on a chain, swung from a handle.
+
+@glaive
+A long pole that ends in a single-edged blade.
+
+@greataxe
+A huge axe that takes two hands to swing.
+
+@greatsword
+A two-handed sword almost as tall as a person.
+
+@halberd
+An axe blade and a spike on a long pole.
+
+@lance
+A long spear for fighting from the saddle.
+
+@longsword
+A straight, double-edged sword for one hand or two.
+
+@maul
+A massive two-handed hammer.
+
+@morningstar
+A heavy club with a spiked metal head.
+
+@pike
+A very long spear, held in both hands to keep enemies at a distance.
+
+@rapier
+A slim, quick sword made for thrusting.
+
+@scimitar
+A light, curved sword made for slashing.
+
+@shortsword
+A short, light blade that suits fighting with a weapon in each hand.
+
+@trident
+A three-pronged spear that can be thrust or thrown.
+
+@war-pick
+A heavy spike on a handle, made to punch through plate.
+
+@warhammer
+A solid hammer for one hand or two.
+
+@whip
+A long braided lash that strikes from a distance.
+
+@blowgun
+A narrow tube that shoots needles with a puff of breath.
+
+@hand-crossbow
+A crossbow small enough to shoot with one hand.
+
+@heavy-crossbow
+A large, powerful crossbow that takes both hands and a strong frame.
+
+@longbow
+A tall bow with a long range and a heavy draw.
+
+@musket
+A long gun that fires a single bullet and takes both hands.
+
+@pistol
+A small gun fired with one hand.
+
+@padded-armor
+Quilted layers of cloth and batting. It is bulky enough to be noisy.
+
+@leather-armor
+A breastplate and shoulder guards of stiffened leather, with softer leather elsewhere.
+
+@studded-leather-armor
+Tough, flexible leather set with close rivets or spikes.
+
+@hide-armor
+Thick furs and pelts, crude but easy to make in the wild.
+
+@chain-shirt
+Interlocking metal rings, worn between layers of cloth or leather over the chest.
+
+@scale-mail
+A leather coat and leggings covered with overlapping pieces of metal.
+
+@breastplate
+A fitted metal chest piece worn over supple leather. It leaves the arms and legs free.
+
+@half-plate-armor
+Shaped metal plates over most of the body, but little on the legs beyond simple greaves.
+
+@ring-mail
+Leather armor with heavy rings sewn into it. It is cheaper and weaker than chain mail.
+
+@chain-mail
+Interlocking metal rings over quilted cloth, with gauntlets.
+
+@splint-armor
+Narrow strips of metal riveted to leather over cloth padding, with chain at the joints.
+
+@plate-armor
+Shaped, interlocking metal plates that cover the whole body, with buckles that spread the weight.
+
+@shield
+Wood or metal carried in one hand. It adds 2 to your Armor Class, and you can use only one at a time.
+
+@arrows
+Ammunition for bows. 20 arrows cost 1 GP and weigh 1 lb. They are usually kept in a quiver. After a fight, a minute of searching recovers half of what you shot.
+
+@bolts
+Ammunition for crossbows. 20 bolts cost 1 GP and weigh 1½ lb. They are usually kept in a case. After a fight, a minute of searching recovers half of what you shot.
+
+@bullets-firearm
+Ammunition for firearms. 10 bullets cost 3 GP and weigh 2 lb. They are usually kept in a pouch. After a fight, a minute of searching recovers half of what you shot.
+
+@bullets-sling
+Ammunition for slings. 20 bullets cost 4 CP and weigh 1½ lb. They are usually kept in a pouch. After a fight, a minute of searching recovers half of what you shot.
+
+@needles
+Ammunition for blowguns. 50 needles cost 1 GP and weigh 1 lb. They are usually kept in a pouch. After a fight, a minute of searching recovers half of what you shot.
+
+@crystal
+A crystal that is jeweled, painted or carved to channel arcane magic. A Sorcerer, Warlock or Wizard can use it as a Spellcasting Focus.
+
+@orb
+An orb that is jeweled, painted or carved to channel arcane magic. A Sorcerer, Warlock or Wizard can use it as a Spellcasting Focus.
+
+@rod
+A rod that is jeweled, painted or carved to channel arcane magic. A Sorcerer, Warlock or Wizard can use it as a Spellcasting Focus.
+
+@staff
+A staff that is jeweled, painted or carved to channel arcane magic. A Sorcerer, Warlock or Wizard can use it as a Spellcasting Focus. It can also be used as a Quarterstaff.
+
+@wand
+A wand that is jeweled, painted or carved to channel arcane magic. A Sorcerer, Warlock or Wizard can use it as a Spellcasting Focus.
+
+@sprig-of-mistletoe
+A sprig of mistletoe that is carved, tied with ribbon or painted to channel primal magic. A Druid or Ranger can use it as a Spellcasting Focus.
+
+@yew-wand
+A wand of yew that is carved, tied with ribbon or painted to channel primal magic. A Druid or Ranger can use it as a Spellcasting Focus.

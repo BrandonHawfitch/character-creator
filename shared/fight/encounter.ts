@@ -43,6 +43,8 @@ export interface Combatant {
   showAc?: boolean;
   /** here, but not taking part in the fight that is on */
   out?: boolean;
+  /** kept ready outside the fight, until the DM brings it in */
+  reserve?: boolean;
   /** always acts on this initiative: it is never rolled, and loses ties */
   fixed?: boolean;
   /** knocked out, in this place */
@@ -51,8 +53,8 @@ export interface Combatant {
   color?: string;
   notes?: string;
   image?: string;
-  /** the profile of the player who runs this one: a monster, a companion */
-  player?: string;
+  /** the profiles of the players who run this one: a monster, a companion. Several share it */
+  players?: string[];
   /** by the tally's id */
   counts?: Record<string, number>;
   /** the last round in which ending a turn somewhere counted, so that it counts once */
@@ -334,6 +336,9 @@ export const nameOf = (c: Combatant, p?: Record<string, Person>) =>
 
 export const isCondition = (t: string) => K.CONDITIONS.find((x) => x.toLowerCase() === t.trim().toLowerCase());
 
+/** Prepared, but not in the fight (yet). */
+export const inReserve = (e: Encounter, c: Combatant) => !!c.reserve && (!e.running || !!c.out);
+
 export const live = (t: Tag) => t.over === undefined;
 
 /** What is on a combatant now. A character's conditions come from their sheet, so one the player removed is gone here too. */
@@ -354,15 +359,15 @@ export const checksOf = (e: Encounter, people: Record<string, Person>) =>
 /** How a contest stands: whoever finished comes first, and whoever was knocked out last did best of the rest. Those who fell together share a place. */
 export const fallen = (e: Encounter) => e.combatants.filter((c) => c.ko && c.character).sort((a, b) => a.ko! - b.ko!);
 
-/** Whose it is to play: the owner of a character, or the player the DM gave a monster to. */
-export const runBy = (c: Combatant, people: Record<string, Person>): string | undefined =>
-  c.character ? people[c.character]?.owner : c.player;
+/** Whose it is to play: the owner of a character, or the players the DM gave a creature to. */
+export const runBy = (c: Combatant, people: Record<string, Person>, who?: string): boolean =>
+  !!who && (c.character ? people[c.character]?.owner === who : !!c.players?.includes(who));
 
 /** Seconds this turn may take, for a player's turn only. */
 export const limitOf = (e: Encounter, s: TableSettings) => {
   const c = e.running ? e.combatants.find((x) => x.id === e.active) : undefined;
   const most = e.limit ?? s.limit;
-  return most && (c?.character || c?.player) ? most + (e.more ?? 0) : 0;
+  return most && (c?.character || c?.players?.length) ? most + (e.more ?? 0) : 0;
 };
 
 /** The players all of whose characters are out of the fight. */
@@ -413,7 +418,7 @@ export function howHard(e: Encounter, people: Record<string, Person>): Difficult
   return difficulty(
     e.edition,
     levels,
-    e.combatants.filter((c) => c.block && c.side === 'foe').map((c) => xpOf(c.block!)),
+    e.combatants.filter((c) => c.block && c.side === 'foe' && !inReserve(e, c)).map((c) => xpOf(c.block!)),
   );
 }
 

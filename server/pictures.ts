@@ -97,6 +97,10 @@ export class Pictures {
   has(id: string, kind: 'source' | 'squares') {
     return ID.test(id) && fs.existsSync(this.file(id, kind));
   }
+  /** Enough to tell one picture from another without reading it. */
+  size(id: string) {
+    return this.has(id, 'squares') ? fs.statSync(this.file(id, 'squares')).size : 0;
+  }
   check(b: Buffer) {
     if (!pictureType(b)) throw new HttpError(400, 'That isn’t a picture this app can use.');
   }

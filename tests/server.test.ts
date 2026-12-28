@@ -30,6 +30,24 @@ describe('server', () => {
     expect(codes.filter((x) => x.status === 429).length).toBe(3);
     expect(fs.readFileSync(path.join(dir, 'profiles.json'), 'utf8')).not.toContain('1234"');
   });
+  it('each profile says which rules it uses, and can change its mind', async () => {
+    const make = (name: string, rules?: unknown) => call('POST', 'profiles', { name, rules });
+    const a = await make('Rae', '2014');
+    expect(a.body).toMatchObject({ rules: '2014' });
+    expect((await make('Bo', 'both')).body.rules).toBeUndefined();
+    expect((await make('Cy')).body.rules).toBeUndefined();
+    expect((await make('Di', '1974')).status).toBe(400);
+    const mine = async () => (await call('GET', 'state', undefined, a.cookie)).body.me.rules;
+    const set = (rules: unknown) => call('PATCH', `profiles/${a.body.id}`, { rules }, a.cookie);
+    await set('2024');
+    expect(await mine()).toBe('2024');
+    expect((await set('x')).status).toBe(400);
+    await call('PATCH', `profiles/${a.body.id}`, { name: 'Rae R' }, a.cookie);
+    expect(await mine()).toBe('2024');
+    await set('both');
+    expect(await mine()).toBeUndefined();
+  });
+
   it('characters belong to their owner; conflicts are reported; deletes go to the trash', async () => {
     const c = (await call('POST', 'characters', { ...newCharacter('2024', annId, 'x'), name: 'Aria' }, ann)).body;
     expect(c.rev).toBe(1);
@@ -318,6 +336,24 @@ describe('server', () => {
     });
     expect(j.result.drafts[0].notes[0]).toMatch(/Made Up/);
     expect((await call('GET', 'ai', undefined, ann)).status).toBe(403);
+  });
+  it('tells open pages at once when someone joins, is renamed or leaves', async () => {
+    const stop = new AbortController();
+    const live = await fetch(url('live'), { headers: { cookie: dm }, signal: stop.signal });
+    let heard = '';
+    void live
+      .body!.pipeThrough(new TextDecoderStream())
+      .pipeTo(new WritableStream({ write: (x) => void (heard += x) }))
+      .catch(() => undefined);
+    const times = (n: number) => expect.poll(() => heard.split('event: people').length - 1, { timeout: 3000 }).toBe(n);
+    const late = await call('POST', 'profiles', { name: 'Latecomer' });
+    await times(1);
+    expect((await call('GET', 'state', undefined, dm)).body.profiles.map((p: any) => p.name)).toContain('Latecomer');
+    await call('PATCH', `profiles/${late.body.id}`, { name: 'Early Bird' }, late.cookie);
+    await times(2);
+    await call('DELETE', `profiles/${late.body.id}`, undefined, dm);
+    await times(3);
+    stop.abort();
   });
   it('built-in and converted content passes the checks', async () => {
     const { checkPack } = await import('../shared/schema.ts');

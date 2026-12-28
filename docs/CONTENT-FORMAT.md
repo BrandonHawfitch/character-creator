@@ -59,7 +59,7 @@ Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're
 | `actions` | What appears on the Play page. If left out, it's worked out from the text |
 | `note` | A short live value: `"{ceil(classLevel / 2)}d6"` |
 
-A **resource** has `max` (a formula), and can have a `die`, `shortRegain` (what a short rest gives back when `reset` is `long`) and `regain` (the dice an item's charges regain each dawn).
+A **resource** has `max` (a formula), and can have a `die`, `shortRegain` (what a short rest gives back when `reset` is `long`) and `regain` (the dice an item's charges regain each dawn). With `"adds": true`, its uses are added to a resource with the same id, such as one more superiority die.
 
 An **action** has a `time`: `action`, `bonus`, `reaction`, `free` or `special`. It can spend `uses` of a resource (`cost` of them), `roll` dice whose `effect` is `damage`, `heal` or `temp`, ask for a `save` against a `dc`, switch on a `buff`, or cast a `spell`. `attack` is a bonus to hit, such as `spellAttack`; `condition` is one it puts on you, such as `Invisible`; `consume` uses up the item. A buff with `brief` ends by itself when your next turn starts.
 
@@ -71,7 +71,7 @@ A **choice** has a `count` and a `kind`:
 | `skill`, `expertise`, `tool`, `language` | A proficiency. `from` can limit it, and `grant` can make it `expertise` |
 | `ability`, `asi` | Abilities to raise by `amount`; or the usual increase or feat |
 | `feat`, `subclass`, `mastery` | What it says |
-| `spell` | Spells from the lists in `from`, of `spellLevel` or up to `maxSpellLevel` |
+| `spell` | Spells from the lists in `from`, of `spellLevel` or up to `maxSpellLevel`, and only of `schools` if given |
 
 `given` lists picks already decided by whatever grants the choice, and `repeat` lets one ability be raised twice. Options can have a `prereq` (a formula) with `prereqText` for the player, and choices of their own.
 
@@ -81,7 +81,7 @@ A **choice** has a `count` and a `kind`:
 | --- | --- |
 | Class | `hitDie`, `saves`, `armor`, `weapons`, `tools`, `skills` (`count`, `from`), `subclassLevel`, `spellcasting`, `equipment`, `multiclass` |
 | Subclass | `classId`, `spellcasting` |
-| Species, subspecies | `size`, `speed`, `abilities`, `languages`; `speciesId` for a subspecies |
+| Species, subspecies | `size`, `speed`, `abilities`, `languages`. A subspecies also has `speciesId`, and can have `replacesAbilities` and `replaces` (ids of the species' features it doesn't have) |
 | Background | `skills`, `tools`, `languages`, `feat`, `abilityOptions` (2024), `equipment` |
 | Feat | An option: `text`, `prereq`, `choices` and any mechanics, without `features` |
 | Spell | `level`, `school`, `classes`, `time`, `range`, `components`, `material`, `duration`, `concentration`, `ritual`, `higher`; for rolling: `attack`, `save`, `dice` by slot or character level, `damageType`, `heals`, `buff` |
@@ -136,13 +136,13 @@ Attacks, damage, save DCs and limits are read from the words: `+5 to hit`, `Hit:
 
 A class or subclass casts spells through `spellcasting`. Its `progression` is `full`, `half`, `half-up` (half, rounded up), `third`, `pact` or `third-pact` (pact magic at a third of the level); `or` gives another ability under a condition: `{ "when": "…", "ability": "wis" }`.
 
-Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
+Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `attunement`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
 
 ### Formulas
 
 Short text, worked out by a small safe reader. It can't run code.
 
-- **Values:** `str` `dex` `con` `int` `wis` `cha` (modifiers), `strScore` and so on (scores), `prof`, `level`, `classLevel`, `speed`, `armor` (`'none'`, `'light'`, `'medium'`, `'heavy'`), `shield`
+- **Values:** `str` `dex` `con` `int` `wis` `cha` (modifiers), `strScore` and so on (scores), `prof`, `level`, `classLevel`, `speed`, `armor` (`'none'`, `'light'`, `'medium'`, `'heavy'`), `shield`, `weapons` (melee weapons in hand), `attuned` (magic items attuned to)
 - **Operators:** `+ - * /`, `== != < <= > >=`, `and or not`, brackets
 - **Functions:** `min`, `max`, `floor`, `ceil`, `if(test, a, b)`, `level('fighter')`, `has('feature-id')`, `active('buff-id')`
 - **Tables:** `step(classLevel, 1,2, 3,3, 6,4)` is 2 from level 1, 3 from level 3 and 4 from level 6
@@ -186,7 +186,7 @@ An encounter with a battle map has `map`:
 - `heard`: squares where someone invisible was noticed, `who` it is, and `by` whom. A token's `tried` says it has tried to snatch something this turn.
 - `start`: the starting point the DM saved, and `home`: the same, kept by itself when combat last started. Each has `at` (time), `tokens`, `walls`, `ground`, `lamps`, `light`, `teams`, `brush` and `seen` as they were. Both are optional, and older files have only `tokens` and `walls` in `home`.
 
-`place: true` marks a map that stands on its own, and `ffa: true` a free-for-all. `tallies` are the counters; a combatant's own are in its `counts`, `ko` is the place of someone who is out, and `won` means they finished instead of being knocked out. `limit` is the seconds for a player's turn, if this fight has its own. `audience` is what those who are out may choose: its `favors`, each with `name`, `text`, `on` (`who`, `square` or `none`) and optionally a condition in `tag` or an object in `thing`. A combatant's `player` is the profile that plays a monster. A combatant with `out: true` is on the map but not in the fight.
+`place: true` marks a map that stands on its own, and `ffa: true` a free-for-all. `tallies` are the counters; a combatant's own are in its `counts`, `ko` is the place of someone who is out, and `won` means they finished instead of being knocked out. `limit` is the seconds for a player's turn, if this fight has its own. `audience` is what those who are out may choose: its `favors`, each with `name`, `text`, `on` (`who`, `square` or `none`) and optionally a condition in `tag` or an object in `thing`. A combatant's `players` are the profiles that run a creature. A combatant with `out: true` is on the map but not in the fight, and one with `reserve: true` begins every fight out of it.
 
 `data/handbook.json` holds the handbook's documents, with `to` for who may read each: `all`, or a list of profiles. Their pictures are in `data/handbook/`.
 
@@ -205,8 +205,9 @@ A file with `"format": "loreforge.game"`, for **DM workshop > Game files**: any 
 | `tourney` | A tournament's `name`, `rules` and `trials`, without votes or results |
 | `scenes`, `kept` | Scenes for the table, and what was kept for later with the table tools |
 | `settings` | `table`: the table settings. `tools`: which table tools are on |
+| `retired` | What earlier versions had and this one takes away: a list of `part`, `id` and `name`. Only needed for what was added before the app kept track itself |
 
-Pictures are base64 text. An encounter has its map's in `picture`: `squares`, the picture cut up as in `data/maps/`, and `source`, the whole one. A scene or a kept message has its own in `picture`. Everything is checked as if it came in by itself, before anything is saved.
+Pictures are base64 text. An encounter has its map's in `picture`: `squares`, the picture cut up as in `data/maps/`, and `source`, the whole one. A scene or a kept message has its own in `picture`. Everything is checked as if it came in by itself, before anything is saved. Files with the same `name` are versions of one game: a newer one replaces an older one as a whole.
 
 ## Parts list
 
@@ -222,7 +223,7 @@ A file with `"format": "loreforge.kit"`, for **Add > From parts** in a fight.
 | `about` | How players choose and roll; sent with the handout |
 | `parts` | Each with `name`, an optional `check`, and `options` |
 
-An option has a `name`, a `text`, and in `best` what the best quality adds. `set` changes `hp`, `ac`, `speed` or `size` (`Medium`, `Large`, `Huge`). The lists you import are kept in `data/kits.json`.
+An option has a `name`, a `text`, and in `best` what the best quality adds. `set` changes `hp`, `ac`, `speed` or `size` (`Medium`, `Large`, `Huge`), and its `damage` is added to every hit. `powers` holds lines for the stat block, in lists named `traits`, `actions`, `bonus` and `reactions`; players can roll and tick these off. `bestPowers` takes their place at the best quality. In such a line, `{+4}` becomes 4 plus the `damage` of all the parts: `Hit: 2d8{+4} force damage`. The lists you import are kept in `data/kits.json`.
 
 `data/stage.json` holds the table: what it shows (`mode`, `scene`, `mood`) and the prepared `scenes`.
 

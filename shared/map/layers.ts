@@ -71,13 +71,14 @@ export const newFloor = (g: Size, size: number): Floor => {
 /** What is under one square. */
 export const floorAt = (g: Size & { floor?: Floor }, x: number, y: number): Tile =>
   g.floor ? ((g.floor.state[tileAt(g, g.floor.size, x, y)] as Tile) ?? '.') : '.';
-/** What was about to fall falls, and the next ones give warning. */
+/** What was about to fall falls, and the next ones give warning. Either half can be left out. */
 export function crumble(
   g: Size,
   f: Floor,
   round: number,
   d: (sides: number) => number,
   fall = true,
+  warn = true,
 ): { floor: Floor; fell: number; warned: number } {
   const { w, h } = tilesOf(g, f.size);
   const state = [...f.state];
@@ -89,6 +90,7 @@ export function crumble(
         fell++;
       }
     });
+  if (!warn) return { floor: { ...f, state: state.join('') }, fell, warned };
   const depth = (i: number) => {
     const x = i % w;
     const y = Math.floor(i / w);
@@ -111,6 +113,16 @@ export function crumble(
     warned++;
   }
   return { floor: { ...f, state: state.join(''), round }, fell, warned };
+}
+/** The round in which the last tile that can fall does, if `from` is the next to begin. Never, if some are left alone. */
+export function floorLasts(g: Size, f: Floor, from: number): number | undefined {
+  let now = f;
+  for (let round = Math.max(1, from); round < from + 400; round++) {
+    now = crumble(g, now, round, () => 1, round > 1).floor;
+    if (!/[.!]/.test(now.state)) return round;
+    if (!f.random && !f.ring && !now.state.includes('!')) return undefined;
+  }
+  return undefined;
 }
 export const smokeOf = (m: Size & Layers): Uint8Array | undefined => {
   const l = m.areas?.filter((a) => a.smoke);

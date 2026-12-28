@@ -16,6 +16,7 @@ import { Pictures } from './pictures.ts';
 import { Store } from './store.ts';
 import { Posts } from './posts.ts';
 import { GameFiles } from './game.ts';
+import { Games } from './games.ts';
 import { Handbook } from './handbook.ts';
 import { Kits } from './kits.ts';
 import { Stage } from './stage.ts';
@@ -69,6 +70,7 @@ export function createApp(opts: {
         trashed.some((t) => t.includes(`"${id}"`)),
     );
   const table = new Table(store, opts.data, pictures);
+  auth.changed = () => table.tell('people');
   const stage = new Stage(store, opts.data, {
     party: () => table.partyView(),
     tell: (what, data) => table.tell(what, data),
@@ -90,7 +92,8 @@ export function createApp(opts: {
   const kits = new Kits(store, opts.data);
   const handbook = new Handbook(store, opts.data, (who) => table.tell('handbook', {}, (l) => who(l.me)));
   const kept = { store, auth, ai, pictures, table, stage, posts, tourney, books, kits, handbook };
-  const app: App = { ...kept, game: new GameFiles(kept) };
+  const game = new GameFiles(kept);
+  const app: App = { ...kept, game, games: new Games(kept, game, opts.data) };
   const dist = opts.dist ?? path.join(root, 'dist');
   table.names = (x) => auth.list().find((p) => p.id === x)?.name ?? '';
   table.build = () => {

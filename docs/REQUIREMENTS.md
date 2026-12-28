@@ -56,6 +56,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F1.1 (P)** Pick a profile, with a PIN if one is set. The first profile created is a DM.
 - **F1.2 (P)** Players can open only their own characters. DMs can open all. Enforced by the server, not just hidden.
 - **F1.3 (P)** Only a DM can create another DM profile.
+- **F1.4 (P)** Each profile says whether it uses the 2014 rules, the 2024 rules or both. It is asked when the profile is made and can be changed at any time. Rules someone doesn't use are out of their sight, but nothing made for them is lost or locked.
 
 ### 3.2 Portfolio
 - **F2.1 (P)** List, open, duplicate, delete, export and import characters. Each card shows edition, class, level, HP and AC.
@@ -68,6 +69,8 @@ Status: **P** = in this prototype, **L** = later.
 - **F3.4 (P)** Start at any level from 1 to 20.
 - **F3.5 (P)** Edition differences are respected: ability bonuses come from species in 2014 and background in 2024; origin feats, weapon mastery and level 3 subclasses in 2024.
 - **F3.6 (P)** Starting equipment can be added once. It can be handed back and chosen again; things found since stay.
+- **F3.7 (P)** Every choice shows its complete text, tables included, where it is made. Classes and subclasses show their table by level.
+- **F3.8 (P)** Wherever an item can be chosen, its numbers, what they would be for this character, and the meaning of each of its words are there without leaving the page.
 
 ### 3.4 Levelling
 - **F4.1 (P)** Level up one level at a time: class (or a new one, with prerequisites checked), hit points, then only the choices that level brings, then a before/after summary.
@@ -106,6 +109,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F8.10 (P)** A complete Loreforge pack can be added whole, without going through its entries. It replaces the pack with the same id, never a DM's own edits, and offers to delete earlier uploads it fully covers. `npm run export-content` makes such a file from everything a library adds to the built-in content.
 - **F8.11 (P)** Whole books sync from Open5e in the DM workshop. Syncing again updates them and keeps DM edits. Entries withdrawn upstream are kept, and an incomplete download changes nothing. Only unconditional bonuses are calculated, because nobody reviews the entries. Each book's license is shown in the Library.
 - **F8.12 (P)** Everything a DM prepares can be put into one file, pictures included, and added to another copy of the app. The DM ticks what goes in and what is added, sees what it would replace, and nothing is added if part of it is damaged. PINs, results and sent messages are never in it.
+- **F8.13 (P)** A newer version of such a file replaces the older one as a whole, in one step: changed things are replaced, dropped ones removed, unchanged ones left alone. What was changed on the spot is pointed out and can be kept. Players' characters and whatever came from elsewhere are not touched. The last update can be undone.
 
 ### 3.9 AI-assisted importing
 - **F9.1 (P)** A small helper program runs on the visitor's computer and connects out to the Pi with a one-time code.
@@ -117,6 +121,8 @@ Status: **P** = in this prototype, **L** = later.
 - **F10.1 (P)** The library shows subclasses under their classes and also in one list; long lists are tables with search and filters.
 - **F10.2 (P)** A DM can create, copy, edit and delete every kind of entry that can be imported, with forms or as JSON. The server enforces the DM role.
 - **F10.3 (P)** Rules can be read from a description someone types, using the same reader as the importer.
+- **F10.4 (P)** The library can be browsed by book and by pack, and any list narrowed to one of them. DMs see which entries look incomplete, and why.
+- **F10.5 (P)** Built-in and exported content has no missing tables, cut-off texts or empty descriptions. A test checks it.
 
 ### 3.11 Help
 - **F11.1 (P)** Tooltips on hover, keyboard focus and long press. Settings: off, essentials or everything, and how soon. Kept per device.
@@ -154,7 +160,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F13a.5 (P)** Uses can come back once per event, when the DM begins a new one.
 - **F13a.6 (P)** It works with ten players connected at once.
 - **F13a.7 (P)** Maps can have named areas that move, turn, or add to a counter for whoever ends or starts a turn there, and smoke that blocks sight but not movement.
-- **F13a.8 (P)** A floor of tiles can give warning and fall, by hand or as rounds begin. The DM decides what happens to whoever stood there.
+- **F13a.8 (P)** A floor of tiles can give warning and fall, by hand or as rounds begin. The DM chooses how with plain choices, paints tiles on the map, sees who stands where it will fall, and decides what happens to them.
 - **F13a.9 (P)** Objects can lie on the map, glow, and be picked up, put down and dropped when knocked out. Players do this only beside them, on their turn.
 - **F13a.10 (P)** Counters for each character or for everyone, seen by all, by their owner, or by the DM only.
 - **F13a.11 (P)** A player can become invisible or roll Stealth from their map. Rivals' maps, turn orders and the table leave them out unless a sense or, for hiding, passive Perception finds them. The DM sees who notices whom, and can point someone out to one player.
@@ -163,7 +169,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F13a.14 (P)** The time for a turn can be changed at any moment, for one turn, one fight or every fight.
 - **F13a.15 (P)** Rivals within a distance the DM sets notice the square of someone invisible when that one's turn ends, unless they are also hiding well enough. They never learn who it is.
 - **F13a.16 (P)** Those who are out can be given choices to make together once a round. The DM writes the choices and carries out the one they want with one press.
-- **F13a.17 (P)** The DM can hand any monster in a fight to a player, who moves it and ends its turn but learns nothing else that is hidden.
+- **F13a.17 (P)** The DM can hand any creature in a fight to one or more players, without a character sheet for it. They read it, move it, use its powers and end its turn, but learn nothing else that is hidden. Creatures can wait in reserve, out of the fight.
 - **F13a.18 (P)** Objects can be made to be snatched from their carrier by a contested check, or to heal whoever uses them up.
 - **F13a.19 (P)** What characters use or cast on their own sheets appears in the DM's log of the fight, and nobody else is told.
 - **F13a.20 (P)** Places can be counted from both ends: whoever finishes a race gets the best one left, whoever is knocked out the worst.

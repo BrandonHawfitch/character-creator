@@ -85,6 +85,14 @@ export class Handbook {
     if (!r.success) throw no(400, 'it is too long, or has no title.');
     return r.data;
   }
+  /** who may read each, by file or title */
+  shares = () => Object.fromEntries(this.docs.map((d) => [d.file ?? d.title, d.to]));
+  putShares(to: Record<string, Doc['to']>) {
+    return this.keep(() => ({ docs: this.docs.map((d) => ({ ...d, to: to[d.file ?? d.title] ?? d.to })) }));
+  }
+  drop(which: string[]) {
+    return this.keep(() => ({ docs: this.docs.filter((d) => !which.includes(d.file ?? d.title)) }));
+  }
   /** New ones are only the DM's until shared; one that takes another's place is read by the same people. */
   async take(
     news: Pick<Doc, 'title' | 'text' | 'file'>[],

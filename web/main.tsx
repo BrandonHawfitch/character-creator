@@ -58,7 +58,8 @@ import { Gate, Home, Settings } from './pages/home.tsx';
 import { LevelPage } from './pages/level.tsx';
 import { Library } from './pages/library/index.tsx';
 import { Workshop } from './pages/workshop.tsx';
-import { TipLayer } from './tips.tsx';
+import { CreaturePage } from './pages/creature.tsx';
+import { setTipRules, TipLayer } from './tips.tsx';
 import { SheetPage, TABS, type Tab } from './pages/sheet.tsx';
 
 const theme = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
@@ -74,7 +75,7 @@ const useRoute = () => {
   }, []);
   return r;
 };
-type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll };
+type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll; href?: string; link?: string };
 
 /** Whatever slides in from the DM or the tournament. */
 function Calls({ page, view }: { page?: string; view?: string }) {
@@ -110,7 +111,8 @@ function App() {
   }, [place]);
   const reload = useCallback(async () => {
     try {
-      setState(await api<AppState>('GET', 'state'));
+      const next = await api<AppState>('GET', 'state');
+      setState((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
       setError('');
     } catch (e) {
       setError(errorText(e));
@@ -124,6 +126,10 @@ function App() {
     setToasts((l) => [...l.slice(-2), { ...t, id }]);
     setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), ms);
   };
+  // what a message leads to is open now, so the message can go
+  useEffect(() => {
+    setToasts((l) => (l.some((t) => t.href === location.hash) ? l.filter((t) => t.href !== location.hash) : l));
+  }, [route]);
   const flip = () => {
     const t = dark ? 'light' : 'dark';
     setDark(!dark);
@@ -139,8 +145,12 @@ function App() {
     return connect('/api/live');
   }, [meId, state?.me?.role, screen]);
   useNews((what, d) => {
+    // someone joined, left or was renamed; hello also comes after a gap
+    if (what === 'people' || what === 'hello') void reload();
     if (what === 'character') heard(d.id, d.rev);
     else if (what === 'hello') heard(undefined);
+    else if (what === 'creature')
+      toast({ text: `You play ${d.name} now.`, href: `#/creature/${d.id}`, link: 'Open it' }, 15000);
   });
   if (screen) return <ScreenPage token={route[0] === 'shown' ? undefined : route[1]} />;
   if (!state)
@@ -156,6 +166,7 @@ function App() {
         )}
       </main>
     );
+  setTipRules(state.me?.rules);
   if (!state.me) return <Gate state={state} reload={reload} joining={route[0] === 'join'} />;
   const ctx: AppCtx = {
     me: state.me,
@@ -190,6 +201,8 @@ function App() {
       <DmPage path={route.slice(1)} />
     ) : a === 'table' ? (
       <TablePage view={id} />
+    ) : a === 'creature' && id ? (
+      <CreaturePage key={id} id={id} />
     ) : a === 'map' ? (
       <MapPage />
     ) : a === 'handbook' ? (
@@ -310,6 +323,7 @@ function Toasts({ list }: { list: Toast[] }) {
         ) : (
           <div class={`toast${t.bad ? ' bad' : ''}`} key={t.id}>
             {t.text}
+            {t.href && <a href={t.href}>{t.link}</a>}
           </div>
         ),
       )}

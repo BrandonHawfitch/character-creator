@@ -5,17 +5,19 @@ For installing and updating it, see the [README](../README.md).
 - [For players](#for-players)
 - [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what)
 - [Table tools](#table-tools): votes, messages, handouts and more
-- [Adding content](#adding-content): forms, books, importing
+- [Adding content](#adding-content): forms, books, [judging a source](#judging-what-you-have), importing, [moving or updating a whole game](#moving-a-whole-game)
 
-Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is under your name at the top right, with the theme and your PIN.
+Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is under your name at the top right, with the theme, your PIN and which **Rules** you use.
 
 ## For players
 
-**Joining.** Scan the DM's QR code, or open the address they give you. Pick your profile, or make one; a PIN is optional and keeps others out of your characters.
+**Joining.** Scan the DM's QR code, or open the address they give you. Pick your profile, or make one; a PIN is optional and keeps others out of your characters. A new profile is asked which rules it uses: 2014, 2024 or both. With one of them, the other stays out of sight everywhere: in the library, when you make a character, and in every list. Change it whenever you like under your name, **Settings**.
 
-**Making a character.** Press **New character** and choose the edition first: a 2014 character stays a 2014 character. Then go through class, race or species, background, abilities, spells and equipment, in any order. The review lists what is still open. For a higher level, choose the starting level under **Class**. Everything saves by itself.
+**Making a character.** Press **New character**. If you use both rules, choose one first: a 2014 character stays a 2014 character. Then go through class, race or species, background, abilities, spells and equipment, in any order. The review lists what is still open. For a higher level, choose the starting level under **Class**. Everything saves by itself.
 
 - Values show how they came about when you press them, and can be overridden there. An override is always marked.
+- A class shows its whole table, level by level. A subclass, species, background, feat or spell opens with everything it does.
+- Wherever you choose equipment, each item shows its damage or AC, what it would be for you, and words such as Heavy or Finesse. Hover over a word or tap it to read what it means, or press the round **i** for everything about the item. Lists of weapons can be narrowed to, for example, only light ones.
 - Starting equipment can be taken once, and handed back to choose again.
 - **Level up** asks only for what the new level brings.
 
@@ -31,7 +33,7 @@ Not sure what a button does? Hold the mouse over it, or press it longer on a pho
 - The **book** opens the **Handbook**: rules and notes the DM shared, with a search over all of them.
 - The **envelope** holds everything the DM sent you, and is where you write to them.
 
-**When you're out of a fight,** you may still have a say. If the DM lets the audience take part, your **Table** and **Map** pages show what you can choose from. Pick one, and who or where it's for. You can change your mind until the DM makes one of them happen. The DM can also hand you a monster to play: move it with the arrow pad on its turn, and suggest its damage.
+**When you're out of a fight,** you may still have a say. If the DM lets the audience take part, your **Table** and **Map** pages show what you can choose from. Pick one, and who or where it's for. You can change your mind until the DM makes one of them happen. The DM can also hand you a creature to play, whether you're out or not. It needs no character sheet: what it can do is on your **Table** and **Map** pages, with buttons to roll its attacks and to tick off what it has used. On its turn, move it with the arrow pad and end the turn.
 
 ## Running a game
 
@@ -96,19 +98,24 @@ On your own map an unseen creature is faint, with a dashed ring. Select it to op
 - **Knock out** takes someone out of the fight and off the map with at least 1 hit point, and notes their place. It is offered when a character drops to 0 in a free-for-all, and is otherwise under **More**. They can go on watching: everything you haven't hidden, or only what everyone still in can see (**Table settings**).
 - **Finished**, under **More**, is for a race: whoever gets there leaves the fight with the best place that is left, and takes along what they carry.
 - **More > The audience…** lets those who are out take part. Write down what they can choose from, such as a healing crate, a gust or a spotlight, or keep the three that are there. Each says whether it is for a creature or a square, and can put a condition on one or an object on the other. Once a round they choose on their phones, and a bar in the fight shows you what they want, the most wanted first. Press one to do it: the crate lands, the condition goes on, and everyone is told. What it does beyond that is up to you.
-- **Played by**, on a monster in a fight, hands it to a player. They move it from their own map on its turn, read its stat block, end its turn and suggest its damage, which you accept as usual.
+- **Played by** hands a creature to a player, or to several who share it. It is there when you add the creature, and later when you select it. They read what it can do, move it on their own map on its turn, use its powers and end its turn, and suggest its damage, which you accept as usual. It needs no character sheet and never appears among the characters.
+- **In reserve** keeps creatures ready without having them in the fight. Tick it when you add one, or choose **Keep in reserve** under **More** once it is selected. They wait below the turn order until you press **Bring in**. A player who runs one can read it while it waits. **Ready for another fight** heals creatures and gives them back what they used.
 - **Always acts on this initiative**, under **Add > Quick**, is for a lair, a trap or the place itself. It is never rolled and goes last in a tie. Players see its name in the turn order unless you hide it.
 - **Point at a square**, on the map's **Move** tab, shows a ring for a few seconds: to everyone, to those selected, or to characters within 30 or 60 ft.
 - **Height in feet** is under **On the map** once someone is selected. It counts for distances, and someone high enough passes over others and rough ground. **Setup > Rules on this map** has a limit.
 - **Counters**, under **More** in a fight, count anything: one number for each character, or one for everyone. You choose who sees them. Select someone and press **Count** to change theirs.
-- **Add > From parts** puts a creature together from a parts list, such as a golem from a frame, a core and a weapon. Import the list once, send all the parts to players' phones as a handout, then choose what they built and how well, and who runs it. It joins the fight with its hit points, AC and speed, and its parts are at the top of that player's **Play** page. The file is described in [CONTENT-FORMAT](CONTENT-FORMAT.md).
-- To let a player run any other creature, make a character with no class, open its sheet, and set its hit points, AC and speed by hand. On its details page, choose the player under **Played by**. They move it from their own phone, and damage lands on its sheet.
+- **Add > From parts** puts a creature together from a parts list, such as a golem from a frame, a core and a weapon. Import the list once, send all the parts to players' phones as a handout, then choose what they built and how well, and who runs it. It joins the fight with its hit points, AC, speed and attacks, and that player sees them on their **Table** and **Map** pages. The file is described in [CONTENT-FORMAT](CONTENT-FORMAT.md).
 - **New event**, on the **Party** page, brings back everything that works once per event. Hit points and conditions only if you tick them.
 
 **The Areas tab** on the DM's map has four more tools:
 
 - **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way.
-- **Falling floor** splits the map into tiles that give warning, then fall. By itself that happens as each round begins: some at random, and the outer ring every so many rounds. Walkers can't enter a gap, fliers with a height can. You are told who has no floor left, and decide what happens.
+- **Falling floor** splits the map into tiles. A tile turns red as a warning, and falls later. Choose how big the tiles are and how they turn red, then lay the floor.
+  - **Which tiles turn red?** **Edges first** eats the map from the outside, **Random tiles** picks them by chance, **Edges and random** does both, and with **Only my picks** nothing turns red by itself. Set how many random tiles, and every how many rounds the outer ring.
+  - **When do red tiles fall?** With **Each round**, red tiles fall as a round begins and the next ones turn red. With **When I say**, you press the buttons.
+  - Click or drag on the map to make tiles **Red**, **Gone**, **Safe** (they never fall) or **Standing** again.
+  - The panel always says how many tiles are red and who stands on one, and what happens next. Walkers can't enter a gap, fliers with a height can. You are told who has no floor left, and decide what happens.
+  - **Mend the floor…** makes it whole again, and **Remove it…** takes the tiles off the map.
 - **Rooms** cuts the map into square rooms, for a maze that moves. Pick how many; blue lines on the map show the cut before you make it.
   - **Move rooms:** drag a room on the map, and its whole row or column slides along by one room. The room pushed out comes back in at the other end. Walls, people, areas and objects inside go along. Click a room to choose it, then slide it with the arrows (the arrow keys work too), **Turn** it, or tick **This room never moves**.
   - **Doorways:** click a circle between two rooms to open or close the way.
@@ -147,7 +154,7 @@ A new document is only yours. **Share** it with everyone, or with some players, 
 - **Weather** lies over whatever is showing. **Effects** play once: lightning, shaking, confetti, a big die, or your own words.
 - **Put the table on a big screen** has the link for a TV, monitor or tablet. Anyone on your network with the link can open it.
 
-The table's map shows only what every character may see. A player's own **Map** shows what their character sees, and is where they move. Scenes are kept in `data/stage.json` and their pictures in `data/scenes/`.
+The table's map shows only what every character may see. In a fight between creatures that players run, without any characters, it shows what those creatures see. A player's own **Map** shows what their character sees, and is where they move. Scenes are kept in `data/stage.json` and their pictures in `data/scenes/`.
 
 ## Table tools
 
@@ -168,8 +175,16 @@ Only DM profiles can do this. Everything is in the **DM workshop**:
 - **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
 - **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
 - **Import** is described below.
-- **Packs** exports and deletes whole content files.
+- **Packs** exports and deletes whole content files. To judge one, look at it under **Library > By source**.
 - **Game files** moves a whole game to another copy of the app, as described below.
+
+### Judging what you have
+
+**Library > By source** lists every book and every pack, with how much of each kind it holds. Sort them by name, by size, or by **Most to check**. Open one to go through all of its entries in one place, or choose it under **From any source** to narrow the ordinary library pages to it.
+
+DMs also see a count of entries **to check**: ones without a description, that mention a table that isn't there, that end in the middle of a sentence, or whose words run together. Opening an entry says what looks wrong with it, and **Edit** lets you complete it. The app can only judge the form of a text, not whether every rule in it is right.
+
+### Importing
 
 **Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
 
@@ -181,9 +196,18 @@ The importer reads common rules phrasing: bonuses, limited uses, choices, action
 
 A game file holds everything a game needs in one file, pictures included. Prepare on your computer, then take it to the copy you play on; it is a good backup too. Only DMs can make or add one.
 
-1. **DM workshop > Game files**. Everything is ticked except whole books from Open5e, which you can sync on the other side. Untick what should stay, give it a name, and press **Make the file**.
-2. On the other copy, open the same page and press **Choose a game file**. You see all of it before anything changes. What is new there is ticked. What is already there isn't; tick it to replace the one you have.
-3. Press **Add what is ticked**. If one thing in the file is damaged, nothing is added.
+1. **DM workshop > Game files > Make a game file**. Everything is ticked except whole books from Open5e, which you can sync on the other side. Untick what should stay, give it a name, and press **Make the file**.
+2. On the other copy, open the same page and press **Choose game files**. You can choose several at once, or drop them there. You see what each one will do before anything changes.
+3. Press **Add** and the name of the game, or **Add them all**. If one thing in a file is damaged, nothing of that file is added.
+
+A newer version of the same game goes the same way, and replaces the old version as a whole. The app remembers what each file added, by the name of the game. Before you press **Update**, it lists:
+
+- what will be **replaced**, what is **new**, and what will be **removed** because the new version no longer has it
+- what stays as it is because nothing about it changed, so a second look at the same file says there is nothing to do
+- what was changed here since it was added. Tick what you want to keep. Characters are kept unless you say otherwise
+- anything in use, such as a fight that is running. It is ended first
+
+What you made yourself, players' own characters, and what other files brought are never touched. **Undo the last update**, under **Games here**, puts everything back as it was before. **Remove…** takes a whole game away again, and **Bring it back** returns it. **Choose piece by piece** is for adding only some of a file, or replacing single things by hand.
 
 | It holds | Good to know |
 | --- | --- |
@@ -194,7 +218,7 @@ A game file holds everything a game needs in one file, pictures included. Prepar
 | The tournament | The program, points and prices, not who takes part or any results |
 | Scenes, parts lists, messages kept for later, table settings | A kept message has to be told again who it is for |
 
-The app finds what is already there by its id, or by the same name for the same rules. Adding a file twice, or a newer version of it, therefore doesn't double anything. Replaced characters, encounters, content and tournaments are kept in `data/trash/`. PINs, results and messages that were sent are never in a file, but everything else is readable text: whoever has the file can read your secrets.
+The app finds what is already there by its id, or by the same name for the same rules. Adding a file twice, or a newer version of it, therefore doesn't double anything. What an update replaces is kept in `data/backups/`, the last five for each game, and `data/games.json` remembers which file brought what. PINs, results and messages that were sent are never in a file, but everything else is readable text: whoever has the file can read your secrets.
 
 ### Moving a whole library
 

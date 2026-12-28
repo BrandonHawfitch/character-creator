@@ -50,7 +50,7 @@ export function readPower(p: Power): Reading {
   const t = p.text.replace(/\*+/g, '');
   const out: Reading = { name: p.name, damage: [] };
   const u =
-    /\s*\((?:[^()]*?;\s*)?(?:(\d+)\/day[^()]*|recharge (\d)(?:\s*[–-]\s*6)?|recharges after a[^()]*rest)\)/i.exec(
+    /\s*\((?:[^()]*?;\s*)?(?:(\d+)\/(?:day|battle|fight|rest|event)[^()]*|recharge (\d)(?:\s*[–-]\s*6)?|recharges after a[^()]*rest)\)/i.exec(
       p.name,
     );
   if (u) {

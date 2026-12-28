@@ -1,5 +1,6 @@
 /** Explanations on hover, keyboard focus or a long press. How many appear, and how soon, is a setting on each device. */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { weaponTerm } from '../shared/terms.ts';
 
 export type TipLevel = 'off' | 'essential' | 'all';
 export const tipPrefs = () => ({
@@ -94,26 +95,7 @@ const WORDS: Record<string, string> = {
   'long rest': 'About eight hours. Hit points, slots and most features come back.',
   attunement: 'A bond with a magic item, made over a short rest. Three items at most.',
   // weapons
-  finesse: 'Use Strength or Dexterity, whichever is better.',
-  light: 'Small enough to fight with one in each hand.',
-  heavy:
-    '2014: disadvantage for Small creatures. 2024: disadvantage below 13 in Strength (melee) or Dexterity (ranged).',
-  reach: 'Adds 5 feet to how far you can hit.',
-  thrown: 'Can be thrown, with the same ability modifier.',
-  'two-handed': 'Needs both hands to attack.',
-  versatile: 'Deals more damage when held in two hands.',
-  loading: 'Fires once per action, bonus action or reaction.',
-  ammunition: 'Uses one arrow, bolt or bullet each shot. You can usually recover half afterwards.',
-  special: 'Has its own rule: see its text.',
   range: 'The first number is normal range. Up to the second, you have disadvantage.',
-  cleave: 'Mastery: on a hit, attack a second creature beside the first, without your modifier to its damage.',
-  graze: 'Mastery: on a miss, still deal your ability modifier in damage.',
-  nick: 'Mastery: make the extra Light attack as part of the Attack action.',
-  push: 'Mastery: on a hit, push a Large or smaller target 10 feet.',
-  sap: 'Mastery: on a hit, the target has disadvantage on its next attack.',
-  slow: 'Mastery: on a damaging hit, the target’s speed drops by 10 feet.',
-  topple: 'Mastery: on a hit, the target makes a Constitution save or falls prone.',
-  vex: 'Mastery: on a damaging hit, you have advantage on your next attack against it.',
   // building
   'point buy': '27 points to spread between 8 and 15. Higher scores cost more.',
   'standard array': 'Six fixed numbers to hand out: fair, and quick.',
@@ -121,13 +103,25 @@ const WORDS: Record<string, string> = {
   'hit die': 'How tough a class is: rolled or averaged for hit points at each level.',
 };
 for (const [k, v] of Object.entries(CONDITION)) WORDS[k.toLowerCase()] = v;
-export const explain = (key: string): string | undefined =>
-  WORDS[
-    key
-      .trim()
-      .toLowerCase()
-      .replace(/\s*\(.*$/, '')
-  ];
+let only: '2014' | '2024' | undefined;
+/** For someone who only uses one version of the rules, words are explained by that one alone. */
+export const setTipRules = (e?: '2014' | '2024') => {
+  only = e;
+};
+export const explain = (key: string): string | undefined => {
+  const known =
+    WORDS[
+      key
+        .trim()
+        .toLowerCase()
+        .replace(/\s*\(.*$/, '')
+    ];
+  if (known) return known;
+  // a weapon's words mean different things in the two rule sets
+  if (only) return weaponTerm(key, only);
+  const [a, b] = [weaponTerm(key, '2014'), weaponTerm(key, '2024')];
+  return a && b && a !== b ? `2014: ${a} 2024: ${b}` : a;
+};
 
 /** A word with an explanation. Reachable by keyboard and by tapping, unless it's already inside a button. */
 export function Term({ children, tip, plain }: { children: string; tip?: string; plain?: boolean }) {
@@ -140,17 +134,6 @@ export function Term({ children, tip, plain }: { children: string; tip?: string;
     <>{children}</>
   );
 }
-export const Terms = ({ list, sep = ', ' }: { list: string[]; sep?: string }) => (
-  <>
-    {list.map((x, i) => (
-      <span key={x}>
-        {i > 0 && sep}
-        <Term>{x}</Term>
-      </span>
-    ))}
-  </>
-);
-
 interface Shown {
   text: string;
   title?: string;
@@ -170,6 +153,7 @@ export function TipLayer() {
     let on: Element | null = null;
     let warm = 0;
     let pressed = false;
+    let tapped: Element | null = null;
     const hide = () => {
       clearTimeout(timer);
       if (on) {
@@ -210,7 +194,8 @@ export function TipLayer() {
     const focus = (e: FocusEvent) => {
       const t = find(e.target);
       if (t && (e.target as Element).matches(':focus-visible')) plan(t, 150);
-      else if (!pressed) hide();
+      // tapping a word also focuses it: that mustn't close what the tap just opened
+      else if (!pressed && (!t || t !== tapped)) hide();
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') {
@@ -221,6 +206,7 @@ export function TipLayer() {
       if (t && t !== on) {
         pressed = false;
         if (t.classList.contains('term')) {
+          tapped = t;
           plan(t, 0);
           return;
         }

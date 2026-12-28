@@ -10,6 +10,7 @@ import type { EncounterFile, GameFile } from '../../shared/game.ts';
 import { readFiles } from '../../shared/util.ts';
 import { addGame, makeGame, saveFile } from './gamefile.tsx';
 import { api } from '../api.ts';
+import { EditionPick, startWith } from '../rules.tsx';
 import { useFresh } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
 import {
@@ -22,8 +23,8 @@ import {
   Icon,
   Note,
   rollD20,
-  Segmented,
   useApp,
+  useTabInView,
   useTitle,
 } from '../ui.tsx';
 import { Invite } from './dmmap/invite.tsx';
@@ -54,11 +55,7 @@ export function DmPage({ path }: { path: string[] }) {
   const { me } = useApp();
   const [tab, id, view] = path;
   useTitle('DM screen');
-  // on a phone the row of tabs is wider than the screen
-  useEffect(() => {
-    const a = document.querySelector<HTMLElement>('.tabs.plain a[aria-current]');
-    if (a?.parentElement) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 60;
-  }, [tab]);
+  useTabInView(tab);
   if (me.role !== 'dm')
     return (
       <div class="stack">
@@ -332,10 +329,11 @@ function Encounters({ maps }: { maps: boolean }) {
   );
 }
 function NewFight({ place, folders, onClose }: { place: boolean; folders: string[]; onClose: () => void }) {
+  const { me } = useApp();
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
   const [error, setError] = useState('');
-  const [edition, setEdition] = useState<Edition>(localStorage.getItem('edition') === '2024' ? '2024' : '2014');
+  const [edition, setEdition] = useState<Edition>(startWith(me));
   return (
     <Dialog title={place ? 'New map' : 'New encounter'} onClose={onClose}>
       <form
@@ -343,7 +341,6 @@ function NewFight({ place, folders, onClose }: { place: boolean; folders: string
         onSubmit={async (e) => {
           e.preventDefault();
           try {
-            localStorage.setItem('edition', edition);
             const r = await api('POST', 'fights', { name, folder, edition, ...(place ? { place } : {}) });
             go(`#/dm/fight/${r.id}${place ? '/map' : ''}`);
           } catch (x) {
@@ -360,19 +357,13 @@ function NewFight({ place, folders, onClose }: { place: boolean; folders: string
             onInput={(e) => setName(e.currentTarget.value)}
           />
         </Field>
-        <div class="field">
-          <b>Rules</b>
-          <Segmented
-            label="Rules"
-            value={edition}
-            onSet={setEdition}
-            options={[
-              { id: '2014', name: '2014 rules' },
-              { id: '2024', name: '2024 rules' },
-            ]}
-          />
-          <small>Decides which monsters and characters can join. It can’t be changed later.</small>
-        </div>
+        {!me.rules && (
+          <div class="field">
+            <b>Rules</b>
+            <EditionPick v={edition} set={setEdition} />
+            <small>Decides which monsters and characters can join. It can’t be changed later.</small>
+          </div>
+        )}
         <Field label="Folder (optional)">
           <input maxLength={120} list="folders" value={folder} onInput={(e) => setFolder(e.currentTarget.value)} />
         </Field>

@@ -47,6 +47,8 @@ export interface Marks {
     hot?: number;
     ways?: { x: number; y: number; open: boolean; hot: boolean }[];
   };
+  /** tiles that can fall: where they lie or would lie, the one under the mouse and those that never fall */
+  floor?: { size: number; plan?: boolean; hot?: number; safe?: number[] };
   /** a row or column of rooms being dragged, by so many squares */
   slide?: { row: boolean; n: number; off: number; size: number; stuck: boolean };
 }
@@ -950,6 +952,68 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
           g.strokeStyle = color;
           g.lineWidth = wide;
           g.strokeRect(ax, ay, bx - ax, by - ay);
+        }
+      }
+    }
+    if (k.floor) {
+      const { size: n, plan, hot, safe } = k.floor;
+      const tw = Math.ceil(s.cols / n);
+      for (const [color, wide] of plan
+        ? ([
+            ['#ffffffd0', 5],
+            ['#1473b8', 2.5],
+          ] as const)
+        : ([
+            ['#ffffff90', 2.5],
+            ['#101517b0', 1],
+          ] as const)) {
+        g.strokeStyle = color;
+        g.lineWidth = wide;
+        g.lineCap = 'butt';
+        g.beginPath();
+        for (let x = 0; x <= tw; x++) {
+          g.moveTo(X(Math.min(s.cols, x * n)), Y(0));
+          g.lineTo(X(Math.min(s.cols, x * n)), Y(s.rows));
+        }
+        for (let y = 0; y <= Math.ceil(s.rows / n); y++) {
+          g.moveTo(X(0), Y(Math.min(s.rows, y * n)));
+          g.lineTo(X(s.cols), Y(Math.min(s.rows, y * n)));
+        }
+        g.stroke();
+      }
+      const box = (i: number): [number, number, number, number] => {
+        const [x, y] = [(i % tw) * n, Math.floor(i / tw) * n];
+        const [ax, ay] = [X(x), Y(y)];
+        return [ax, ay, X(Math.min(s.cols, x + n)) - ax, Y(Math.min(s.rows, y + n)) - ay];
+      };
+      for (const i of safe ?? []) {
+        // a peg in each corner: this one is held up
+        const [ax, ay, bw, bh] = box(i);
+        const [r, off] = [Math.max(2, Math.min(5, bw / 12)), Math.max(5, Math.min(11, bw / 6))];
+        for (const [px, py] of [
+          [ax + off, ay + off],
+          [ax + bw - off, ay + off],
+          [ax + off, ay + bh - off],
+          [ax + bw - off, ay + bh - off],
+        ]) {
+          g.beginPath();
+          g.arc(px, py, r, 0, 7);
+          g.fillStyle = '#2f9a5b';
+          g.fill();
+          g.lineWidth = 1.5;
+          g.strokeStyle = '#fff';
+          g.stroke();
+        }
+      }
+      if (hot !== undefined) {
+        const [ax, ay, bw, bh] = box(hot);
+        for (const [color, wide] of [
+          ['#101517', 5],
+          ['#ffd35c', 2.5],
+        ] as const) {
+          g.strokeStyle = color;
+          g.lineWidth = wide;
+          g.strokeRect(ax + 2, ay + 2, bw - 4, bh - 4);
         }
       }
     }

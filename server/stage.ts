@@ -115,14 +115,23 @@ export class Stage {
   }
   async take({ scene, picture }: { scene: Scene; picture?: Buffer }, over?: string) {
     const image = picture ? (await this.album.add(picture)).id : undefined;
+    let made = '';
     await this.change((s) => {
       const at = s.scenes.find((x) => x.id === over)?.id;
       if (!at && s.scenes.length >= LIMITS.scenes) throw no(400, 'That’s the most scenes there can be.');
       const id = at ?? (s.scenes.some((x) => x.id === scene.id) ? newId() : scene.id);
+      made = id;
       const next = { ...scene, id, ...(image ? { image } : {}) };
       return { ...s, scenes: at ? s.scenes.map((x) => (x.id === at ? next : x)) : [...s.scenes, next] };
     });
+    return made;
   }
+  drop = (id: string) =>
+    this.change((s) => ({
+      ...s,
+      scenes: s.scenes.filter((y) => y.id !== id),
+      ...(s.scene === id ? { mode: 'auto' as const, scene: undefined } : {}),
+    }));
   addPicture(b: Buffer) {
     return this.album.add(b);
   }
@@ -188,11 +197,7 @@ export class Stage {
       }
       case 'delete':
         scene(b.id);
-        await this.change((s) => ({
-          ...s,
-          scenes: s.scenes.filter((y) => y.id !== b.id),
-          ...(s.scene === b.id ? { mode: 'auto' as const, scene: undefined } : {}),
-        }));
+        await this.drop(b.id);
         break;
       case 'score': {
         scene(b.id);
