@@ -1,0 +1,229 @@
+/* Making a character: choices and steps. */
+/* choosing */
+.picks {
+  display: grid;
+  gap: 0.4rem;
+}
+.picks li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.picks li.on {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.pick {
+  border: 0;
+  background: none;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 400;
+  min-width: 0;
+}
+.pick:disabled {
+  opacity: 1;
+  color: var(--soft);
+}
+.pick .locked {
+  display: block;
+}
+.tick {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.on > .pick .tick {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.more {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+.picks .prose {
+  grid-column: 1 / -1;
+  padding: 0 1rem 0.9rem;
+}
+.picklist {
+  display: grid;
+  gap: 0.6rem;
+}
+.picklist > .quiet {
+  justify-self: start;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.chips.many {
+  max-height: 18rem;
+  overflow: auto;
+}
+.added {
+  color: var(--accent, inherit);
+  font-weight: 600;
+}
+.chip {
+  border-radius: 22px;
+  font-weight: 500;
+}
+.chip[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.chip[aria-pressed='true'] small {
+  color: inherit;
+}
+.seg {
+  display: inline-flex;
+  justify-self: start;
+  /* the lines between options are the background showing through, so they stay right when options wrap */
+  gap: 1px;
+  background: var(--edge);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.seg label {
+  flex: 1 1 auto;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.9rem;
+  cursor: pointer;
+  font-weight: 700;
+  background: var(--raise);
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg label.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.seg label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: -4px;
+}
+.classgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.6rem;
+}
+.classcard {
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  gap: 0.1rem;
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+  background: var(--panel);
+  border-left: 6px solid var(--accent);
+}
+.classcard b {
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.classcard small {
+  font-weight: 400;
+}
+.classcard[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.choice {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.choice > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.7rem;
+  align-items: baseline;
+}
+.choice .state {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--accent);
+}
+.choice .state.ok {
+  color: var(--good);
+}
+
+/* builder */
+.builder {
+  display: grid;
+  gap: 1.5rem;
+}
+.steps {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding: 4px;
+  margin: -4px;
+  scrollbar-width: none;
+}
+.steps a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 700;
+  border-radius: 8px;
+}
+.steps a[aria-current] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.steps .icon {
+  color: var(--good);
+}
+.steps a[aria-current] .icon {
+  color: inherit;
+}
+.steps .left {
+  font-size: 0.85rem;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 0 0.4rem;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.stepper b {
+  min-width: 2rem;
+  text-align: center;
+  font-size: 1.2rem;
+}
+.stepper button {
+  padding: 0;
+  width: 44px;
+  font-size: 1.3rem;
+}

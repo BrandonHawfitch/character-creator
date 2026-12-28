@@ -1,0 +1,67 @@
+# How the code is laid out
+
+One Node server, one browser app, and the rules both of them share. There is no database and no framework on the server; Node runs the TypeScript files directly.
+
+```
+shared/    the rules: no files, no network, no browser. Used by the server, the browser and the tests
+server/    keeps the files, checks who may see and do what, tells open pages that something changed
+web/       the interface (Preact, built by Vite into dist/)
+content/   the built-in rules content, made from sources/ by scripts/build-content.ts
+helper/    the program a visitor can run on their own computer for AI imports
+scripts/   content building, exports, imports and copying to the Pi
+tests/     everything `npm test` runs
+data/      what people created. Never in git
+```
+
+## Three ideas behind it
+
+1. **Store decisions, work out the rest.** A character file holds choices, never totals. `compute(character, content)` makes the sheet, and `ledger(tournament)` makes the standings. A corrected rule or result corrects everything.
+2. **Every change is a small action.** A fight changes only through `act(encounter, action, world)`, which returns the new state and touches nothing else. That is what makes undo, saving and testing simple.
+3. **The server decides what each person may see.** Pages get a view made for them; what is hidden isn't in it. The news a page receives is only "this changed", and it then asks again.
+
+## shared/
+
+| File | Holds |
+| --- | --- |
+| `types.ts`, `schema.ts` | The file formats, and the check that everything from outside goes through |
+| `engine.ts`, `formula.ts` | From a character to a sheet; the small formula language |
+| `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment; which spells may be picked |
+| `merge.ts` | Two people changed one character at once |
+| `fight/` | `encounter.ts` what a fight is, `act.ts` every action in it, `view.ts` what players see |
+| `map/` | `grid.ts` the map itself, `sight.ts` who sees what, `moving.ts` steps and distances, `change.ts` every map action, `layers.ts` areas, falling floor and objects, `rooms.ts` rooms that slide and turn, `view.ts` a player's map, `kept.ts` the starting point |
+| `monsters.ts` | Reading stat blocks, and how hard a fight is |
+| `tourney.ts`, `posts.ts`, `stage.ts` | The tournament, table tools and the table |
+| `kits.ts` | Parts lists, and the creature made from one |
+| `markdown.ts` | Reading and searching the handbook's documents |
+| `import/` | `blocks.ts` turns any text into headings, paragraphs and tables; `recognise.ts` finds entries; `mechanics.ts` and `effects.ts` find rules; one file each for Kammerer, Open5e, items, monsters and AI |
+
+## server/
+
+`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
+
+## web/
+
+`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items.tsx` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
+
+## To change something
+
+| To | Go to |
+| --- | --- |
+| Correct built-in rules | `scripts/mechanics.ts`, then `npm run content` |
+| Add a kind of effect | `types.ts`, `schema.ts`, `engine.ts`, the form in `web/editor/rules.tsx`, and [CONTENT-FORMAT](CONTENT-FORMAT.md) |
+| Add an action in a fight | `shared/fight/act.ts` and `schema.ts`. For the map: `shared/map/change.ts`; to let players use it, `PLAYER_OPS` there |
+| Show players something new | `shared/fight/view.ts` or `shared/map/view.ts`, with a test that what is hidden stays hidden |
+| Add a page | `web/pages/`, then `web/main.tsx` |
+
+## Tests
+
+| File | Checks |
+| --- | --- |
+| `engine`, `combat`, `content`, `spells`, `item-actions`, `small-parts` | The rules, both editions, every class at every level |
+| `import`, `books`, `monsters`, `export` | Reading and writing content |
+| `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `contest`, `tourney` | Fights, maps and tournaments |
+| `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
+| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
+| `docs`, `qr` | That these documents match the code; QR codes |
+
+`tests/table.ts` sets up a fight without a server, and `tests/app.ts` a real server with an empty data folder.

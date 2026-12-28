@@ -9,15 +9,21 @@
  *            plus those given by the caller: level('fighter'), has('feature'), active('rage')
  */
 export type Value = number | string | boolean;
-export interface Env { vars: Record<string, Value>; fns?: Record<string, (...args: Value[]) => Value> }
+export interface Env {
+  vars: Record<string, Value>;
+  fns?: Record<string, (...args: Value[]) => Value>;
+}
 
 type Node =
-  | { k: 'lit'; v: Value } | { k: 'var'; n: string } | { k: 'un'; op: string; a: Node }
-  | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'call'; n: string; args: Node[] };
+  | { k: 'lit'; v: Value }
+  | { k: 'var'; n: string }
+  | { k: 'un'; op: string; a: Node }
+  | { k: 'bin'; op: string; a: Node; b: Node }
+  | { k: 'call'; n: string; args: Node[] };
 
 type Formula = string;
 
-export class FormulaError extends Error {}
+class FormulaError extends Error {}
 
 const TOKEN = /\s*(?:(\d+(?:\.\d+)?)|'([^']*)'|([A-Za-z_]\w*)|(==|!=|<=|>=|[-+*/()<>,]))/y;
 
@@ -39,23 +45,42 @@ function tokenize(src: string) {
   return out;
 }
 
-const PREC: Record<string, number> = { or: 1, and: 2, '==': 4, '!=': 4, '<': 5, '<=': 5, '>': 5, '>=': 5, '+': 6, '-': 6, '*': 7, '/': 7 };
+const PREC: Record<string, number> = {
+  or: 1,
+  and: 2,
+  '==': 4,
+  '!=': 4,
+  '<': 5,
+  '<=': 5,
+  '>': 5,
+  '>=': 5,
+  '+': 6,
+  '-': 6,
+  '*': 7,
+  '/': 7,
+};
 const cache = new Map<string, Node>();
 
-export function parseFormula(src: string): Node {
+function parseFormula(src: string): Node {
   const hit = cache.get(src);
   if (hit) return hit;
   const toks = tokenize(src);
   let i = 0;
   const next = () => toks[i++];
   const peek = () => toks[i];
-  const expect = (v: string) => { if (next().v !== v) throw new FormulaError(`Expected "${v}" in "${src}"`); };
+  const expect = (v: string) => {
+    if (next().v !== v) throw new FormulaError(`Expected "${v}" in "${src}"`);
+  };
   const unary = (): Node => {
     const t = next();
     if (t.t === 'num') return { k: 'lit', v: Number(t.v) };
     if (t.t === 'str') return { k: 'lit', v: t.v };
     if (t.t === 'op' && t.v === '-') return { k: 'un', op: '-', a: unary() };
-    if (t.t === 'op' && t.v === '(') { const e = expr(0); expect(')'); return e; }
+    if (t.t === 'op' && t.v === '(') {
+      const e = expr(0);
+      expect(')');
+      return e;
+    }
     if (t.t === 'id') {
       if (t.v === 'not') return { k: 'un', op: 'not', a: expr(3) };
       if (t.v === 'true' || t.v === 'false') return { k: 'lit', v: t.v === 'true' };
@@ -106,11 +131,13 @@ const BUILTIN: Record<string, (...a: Value[]) => Value> = {
 
 function run(n: Node, env: Env): Value {
   switch (n.k) {
-    case 'lit': return n.v;
+    case 'lit':
+      return n.v;
     case 'var':
       if (!(n.n in env.vars)) throw new FormulaError(`Unknown name "${n.n}"`);
       return env.vars[n.n];
-    case 'un': return n.op === '-' ? -num(run(n.a, env)) : !run(n.a, env);
+    case 'un':
+      return n.op === '-' ? -num(run(n.a, env)) : !run(n.a, env);
     case 'call': {
       if (n.n === 'if') return run(n.args[0], env) ? run(n.args[1], env) : run(n.args[2], env);
       const fn = env.fns?.[n.n] ?? BUILTIN[n.n];
@@ -123,16 +150,26 @@ function run(n: Node, env: Env): Value {
       const a = run(n.a, env);
       const b = run(n.b, env);
       switch (n.op) {
-        case '==': return a === b;
-        case '!=': return a !== b;
-        case '<': return num(a) < num(b);
-        case '<=': return num(a) <= num(b);
-        case '>': return num(a) > num(b);
-        case '>=': return num(a) >= num(b);
-        case '+': return num(a) + num(b);
-        case '-': return num(a) - num(b);
-        case '*': return num(a) * num(b);
-        default: return num(b) === 0 ? 0 : num(a) / num(b);
+        case '==':
+          return a === b;
+        case '!=':
+          return a !== b;
+        case '<':
+          return num(a) < num(b);
+        case '<=':
+          return num(a) <= num(b);
+        case '>':
+          return num(a) > num(b);
+        case '>=':
+          return num(a) >= num(b);
+        case '+':
+          return num(a) + num(b);
+        case '-':
+          return num(a) - num(b);
+        case '*':
+          return num(a) * num(b);
+        default:
+          return num(b) === 0 ? 0 : num(a) / num(b);
       }
     }
   }
@@ -153,4 +190,25 @@ export function checkFormula(src: string): string | null {
     return (e as Error).message;
   }
 }
-export const FORMULA_NAMES = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'strScore', 'dexScore', 'conScore', 'intScore', 'wisScore', 'chaScore', 'prof', 'level', 'classLevel', 'armor', 'shield', 'speed', 'class'];
+const FORMULA_NAMES = [
+  'str',
+  'dex',
+  'con',
+  'int',
+  'wis',
+  'cha',
+  'strScore',
+  'dexScore',
+  'conScore',
+  'intScore',
+  'wisScore',
+  'chaScore',
+  'prof',
+  'level',
+  'classLevel',
+  'armor',
+  'shield',
+  'speed',
+  'spellAttack',
+  'class',
+];

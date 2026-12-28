@@ -1,0 +1,474 @@
+/* Contests: time for a turn, areas, counters and the tournament. */
+/* contests: time for a turn, and who is out */
+.timeleft {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0.05rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.timeleft.soon {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.timeleft.over {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--bg);
+}
+.fallen {
+  margin-top: 0.8rem;
+}
+.fallen ol,
+.ending {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+}
+.fallen .mine {
+  font-weight: 700;
+}
+.ending {
+  display: grid;
+  margin-bottom: 1rem;
+}
+/* on the map the bar has no room for it: it is under More, and offered at 0 hit points */
+.onmap .kobtn {
+  display: none;
+}
+/* the time for a turn is also the way to change it */
+.clock_ {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0 0.3rem;
+  min-height: 40px;
+  color: inherit;
+  font-weight: 400;
+}
+/* the audience */
+.audience {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+/* on the map, plain buttons are given a plain face; the one to press keeps its own */
+.audience button.primary {
+  background: var(--accent);
+}
+.audpick {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-bottom: 0.4rem;
+}
+.audpick .grow {
+  flex: 1;
+  min-width: 0;
+}
+.favors {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.favors li {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+}
+.favors li.on {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.favors p {
+  margin: 0.2rem 0 0;
+}
+.plainlist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.aiming {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+/* areas, things and counters */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.swatches button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 2px solid var(--edge);
+}
+.swatches [aria-pressed='true'] {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  vertical-align: -0.12rem;
+}
+.swatch.gem {
+  rotate: 45deg;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 1px;
+}
+.nudge_ {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  gap: 0.2rem;
+}
+.nudge_ button {
+  min-height: 42px;
+  padding: 0;
+}
+.nudge_ button .icon {
+  rotate: var(--r);
+}
+.nudge_ > :nth-child(1) {
+  --r: -45deg;
+}
+.nudge_ > :nth-child(3) {
+  --r: 45deg;
+}
+.nudge_ > :nth-child(4) {
+  --r: -90deg;
+}
+.nudge_ > :nth-child(6) {
+  --r: 90deg;
+}
+.nudge_ > :nth-child(7) {
+  --r: -135deg;
+}
+.nudge_ > :nth-child(8) {
+  --r: 180deg;
+}
+.nudge_ > :nth-child(9) {
+  --r: 135deg;
+}
+.areamove {
+  align-items: start;
+  flex-wrap: nowrap;
+}
+.areamove .grow {
+  flex: 1;
+  min-width: 0;
+}
+.tallybar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.menu .countfor button {
+  justify-content: center;
+  width: 44px;
+}
+.tally {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.tally button {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0 0.5rem;
+  color: var(--ink);
+}
+.tally b {
+  font-size: 1.25rem;
+}
+.countfor {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.3rem 0.5rem;
+  min-width: 15rem;
+}
+.count_ b {
+  font-size: 1.05em;
+}
+.count_ {
+  border-color: var(--accent);
+}
+.tallyset {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem 0.9rem;
+}
+.tallies {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.tallies li {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--tint);
+}
+.tallies b {
+  font: 600 1.7em/1 var(--display);
+  margin: 0 0.2rem;
+}
+.mapcounts {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 1;
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+  pointer-events: none;
+}
+.mapcounts span {
+  padding: 0.1rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+.mapcounts b {
+  font-size: 1.2rem;
+}
+/* tournament */
+.pool,
+.ranks,
+.places,
+.history,
+.sides {
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0;
+}
+.pool li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.5rem 0.8rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pool i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  background: var(--edge);
+}
+.pool .lit {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.pool .lit i {
+  background: var(--accent-ink);
+}
+.pool .lit small {
+  color: inherit;
+}
+.pool .lost {
+  border-style: dashed;
+}
+.drawn {
+  font-size: 1.15rem;
+  min-height: 1.6em;
+}
+.drawn b {
+  font: 600 1.35em/1.2 var(--display);
+}
+.ranks li,
+.ranks li > button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.ranks li {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0.4rem;
+  font-size: 1.1rem;
+}
+.ranks li > button {
+  width: 100%;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+  padding: 0.2rem 0.3rem;
+  font-size: 1.1rem;
+}
+.ranks .rank_ {
+  min-width: 1.8rem;
+  font: 600 1.3rem/1 var(--display);
+  color: var(--accent);
+}
+.ranks .own {
+  background: var(--tint);
+  border-radius: 8px;
+}
+.ranks li > b:last-child,
+.ranks button > b:last-child {
+  font-size: 1.3rem;
+}
+.places li {
+  display: flex;
+  gap: 0.8rem;
+}
+.places li > b {
+  min-width: 3.4rem;
+}
+.history li {
+  display: flex;
+  gap: 0.8rem;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 0.25rem 0;
+}
+.history li > b {
+  white-space: nowrap;
+}
+.history .waits {
+  font-style: italic;
+}
+.sides {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+.sides li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.7rem;
+}
+.purse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.6rem;
+}
+.purse > div {
+  display: grid;
+}
+.purse > div b {
+  font: 600 2.4rem/1 var(--display);
+}
+.nowon {
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.8rem;
+}
+.tboard {
+  display: grid;
+  gap: 1.5rem;
+}
+.tboard.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.champ {
+  font: 600 1.8rem/1.2 var(--display);
+  color: var(--accent);
+}
+.tboard.big {
+  gap: 3rem;
+  font-size: clamp(1.1rem, 1.6vw, 1.7rem);
+}
+.tboard.big h2 {
+  font-size: clamp(2rem, 4vw, 3.6rem);
+}
+.tboard.big .ranks li {
+  font-size: inherit;
+  padding: 0.5rem;
+}
+.tboard.big .ranks li b {
+  font-size: 1.5em;
+}
+.tboard.big .champ {
+  font-size: clamp(2.4rem, 5vw, 5rem);
+}
+.tdesk {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .tdesk {
+    grid-template-columns: minmax(0, 3fr) minmax(17rem, 2fr);
+  }
+}
+.rulegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.8rem;
+  align-items: end;
+}
+.painted .on small {
+  color: inherit;
+}
+.choices [aria-pressed='true'] small {
+  color: inherit;
+}
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2rem;
+}
+.toggles > * {
+  flex: 1 1 17rem;
+}
+.tdesk.one {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 700px) {
+  .tabs.plain {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs.plain a {
+    flex: none;
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,182 @@
+/* What players see of the table. */
+/* what players see */
+.order {
+  display: grid;
+  gap: 0.6rem;
+}
+.order ol {
+  display: grid;
+  gap: 0.35rem;
+}
+.orderhead h2 {
+  font: 600 1.9rem/1.1 var(--display);
+}
+.seen {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: inset 5px 0 var(--mark, transparent);
+}
+.seen .body {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.8rem 0.55rem 0.3rem;
+  min-height: 52px;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 400;
+  justify-content: flex-start;
+}
+.seen:has([aria-pressed='true']) {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.seen.now {
+  border-color: var(--accent);
+  background: var(--tint);
+  outline: 2px solid var(--accent);
+}
+.seen.down .nm b {
+  text-decoration: line-through;
+  color: var(--soft);
+}
+.seen.wrap {
+  margin-top: 1rem;
+}
+.seenhp {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+.h_healthy {
+  color: var(--good);
+}
+.h_bloodied,
+.h_critical,
+.h_down {
+  color: var(--bad);
+}
+.h_critical {
+  text-decoration: underline;
+}
+.yourturn {
+  border-color: var(--accent);
+  background: var(--tint);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.screen {
+  max-width: 1500px;
+  min-height: 100dvh;
+  display: flex;
+  gap: 2rem;
+  align-items: start;
+}
+.screen > div:last-child {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.order.big {
+  font-size: clamp(1.1rem, 0.8rem + 1.2vw, 1.9rem);
+}
+.order.big .nm b,
+.order.big .seenhp b {
+  font-size: 1.25em;
+}
+.order.big .ini {
+  font-size: 1.7em;
+  min-width: 3.4em;
+}
+.order.big small,
+.order.big .tag_,
+.order.big .st,
+.order.big .flag_ {
+  font-size: 0.85em;
+}
+.order.big .orderhead h2 {
+  font-size: 2em;
+}
+.portrait img {
+  width: min(30vw, 26rem);
+  border-radius: 16px;
+}
+@media (max-width: 800px) {
+  .portrait {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .portrait {
+    animation: arrive 0.35s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateX(-20px);
+    }
+  }
+}
+@media (max-width: 640px) {
+  .top nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+  .top nav a {
+    padding: 0 0.55rem;
+    white-space: nowrap;
+  }
+}
+.setgrid {
+  display: block;
+  columns: 24rem;
+  column-gap: 1rem;
+}
+.setgrid > section {
+  break-inside: avoid;
+  margin-bottom: 1rem;
+}
+.top nav {
+  scrollbar-width: none;
+}
+.dialog .fdetail {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.dialog .fdetail > .row:first-child h2 {
+  display: none;
+}
+@media (max-width: 560px) {
+  .turnbar > .grow {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .turnbar .primary {
+    flex: 1;
+  }
+  .mabil {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .fdetail .seg label {
+    padding: 0 0.6rem;
+  }
+  .pickmon tr > :nth-child(3) {
+    display: none;
+  }
+  .pickmon th,
+  .pickmon td {
+    padding-inline: 0.35rem;
+  }
+}

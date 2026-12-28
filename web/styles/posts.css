@@ -1,0 +1,459 @@
+/* Votes, messages, handouts, rolls and timers. */
+/* ---- table tools: cards that slide in, the inbox, and the DM's panel */
+.inboxbtn {
+  position: relative;
+}
+.badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  padding: 0 0.3rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 800 0.85rem/1.3rem var(--body);
+  text-align: center;
+}
+.postbar {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 15;
+}
+.postbar_ {
+  position: absolute;
+  top: 0.5rem;
+  right: clamp(0.5rem, 2vw, 1.5rem);
+  width: min(26rem, calc(100vw - 1rem));
+  display: grid;
+  gap: 0.5rem;
+  justify-items: end;
+  pointer-events: none;
+}
+.postbar_ > * {
+  pointer-events: auto;
+}
+.postcard {
+  width: 100%;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 0.7rem 0.9rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  max-height: 70dvh;
+}
+.postcard h2 {
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.postcardin {
+  overflow: auto;
+  padding-right: 0.4rem;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .postcard {
+    animation: slidein 0.22s ease-out;
+  }
+}
+@keyframes slidein {
+  from {
+    transform: translateY(-1rem);
+    opacity: 0;
+  }
+}
+.postbody {
+  overflow-wrap: anywhere;
+}
+.letter {
+  display: grid;
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.letter p {
+  white-space: pre-wrap;
+}
+.handpic img {
+  display: block;
+  max-width: 100%;
+  max-height: 50dvh;
+  margin: auto;
+  border-radius: 8px;
+}
+.thumb {
+  max-width: 10rem;
+  max-height: 8rem;
+  border-radius: 6px;
+  justify-self: start;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.choices button {
+  flex: 1 1 8rem;
+  min-height: 48px;
+  overflow-wrap: anywhere;
+}
+.choices [aria-pressed='true'],
+.toolpick [aria-pressed='true'],
+.towho [aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.write {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+.write textarea {
+  flex: 1 1 12rem;
+  min-height: 44px;
+}
+.write .note {
+  flex-basis: 100%;
+}
+.bars {
+  display: grid;
+  gap: 0.4rem;
+}
+.bars li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.35rem 0.7rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bars i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  background: var(--edge);
+}
+.bars .top i {
+  background: var(--accent);
+}
+.bars li > b {
+  font-size: 1.2rem;
+}
+.talk {
+  display: grid;
+  gap: 0.35rem;
+}
+.talk li {
+  justify-self: start;
+  max-width: 88%;
+  padding: 0.35rem 0.7rem;
+  border-radius: 10px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.talk li.own {
+  justify-self: end;
+  background: var(--tint);
+}
+.talk small {
+  display: block;
+}
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow);
+  max-width: 100%;
+}
+.countdown b {
+  font: 600 1.7rem/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.countdown.soon {
+  background: var(--bad);
+}
+.countdown.big {
+  font-size: 1.5rem;
+  padding: 0.6rem 1.4rem;
+}
+.countdown.big b {
+  font-size: 3.4rem;
+}
+.left_ {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.left_.soon {
+  color: var(--bad);
+}
+.rolled_,
+.rolls li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.rolled_ > b,
+.rolls .tot {
+  font: 600 2rem/1 var(--display);
+  min-width: 2.4rem;
+  text-align: center;
+}
+.rolls {
+  display: grid;
+  gap: 0.4rem;
+}
+.good_ {
+  color: var(--good);
+}
+.bad_ {
+  color: var(--bad);
+}
+.inboxitem {
+  padding: 0.4rem 0.6rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.inboxitem.waits {
+  border-color: var(--accent);
+}
+.inboxhead {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0.3rem;
+  font-weight: 400;
+}
+.inboxhead .grow {
+  min-width: 0;
+}
+.inboxhead small.block {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inboxitem > .postbody {
+  padding: 0 0.3rem 0.4rem;
+}
+.toolpick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr));
+  gap: 0.5rem;
+}
+.toolpick button {
+  min-height: 52px;
+}
+.towho {
+  margin-top: 0.3rem;
+}
+.towho .chip {
+  min-height: 40px;
+}
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  border: 2px solid var(--edge);
+  flex: none;
+}
+.dot.on {
+  background: var(--hp);
+  border-color: var(--hp);
+}
+.nowrap {
+  flex-wrap: nowrap;
+}
+.wrapfields {
+  align-items: end;
+}
+.sent.lit {
+  border-color: var(--accent);
+}
+.answers {
+  margin: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.answers div {
+  display: grid;
+  grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
+  gap: 0.8rem;
+}
+.answers dt {
+  font-weight: 700;
+}
+.answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.toolswitch {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  min-height: 52px;
+}
+.toolswitch input {
+  appearance: none;
+  width: 3.1rem;
+  height: 1.75rem;
+  border-radius: 1rem;
+  border: 2px solid var(--edge);
+  background: var(--raise);
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  margin: 0;
+}
+.toolswitch input::after {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--edge);
+}
+.toolswitch input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.toolswitch input:checked::after {
+  left: auto;
+  right: 3px;
+  background: var(--accent-ink);
+}
+.screenposts {
+  position: fixed;
+  z-index: 5;
+  top: 1.5rem;
+  left: 1.5rem;
+  max-width: min(46rem, 60vw);
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+.screenposts .panel {
+  min-width: min(24rem, 60vw);
+  font-size: 1.35rem;
+  box-shadow: var(--shadow);
+  border-color: var(--accent);
+  text-align: left;
+}
+.screenposts img {
+  max-width: 100%;
+  max-height: 62dvh;
+  border-radius: 8px;
+}
+.plainopts {
+  display: grid;
+  gap: 0.3rem;
+}
+.plainopts li {
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* timers have a strip of their own, so they never cover a button */
+.timerbar {
+  position: sticky;
+  top: 0;
+  z-index: 14;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.timerbar .countdown {
+  margin: 0.35rem 0.5rem;
+}
+.timerbar:not(:has(.countdown)) {
+  display: none;
+}
+.timerbar:has(.countdown) + .postbar {
+  top: 3.4rem;
+}
+.compose div > b:first-child {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+@media (max-width: 640px) {
+  .top {
+    column-gap: 0.3rem;
+  }
+  .top > a.btn {
+    max-width: 8rem;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .top .brand {
+    font-size: 1.35rem;
+  }
+}
+/* over the map, a card stays clear of the controls */
+body:has(.mapview) .postbar_ {
+  right: 0.5rem;
+}
+body:has(.mapview) .postcard {
+  max-height: min(46dvh, 26rem);
+  padding: 0.5rem 0.75rem;
+}
+body:has(.mapview) .handpic img {
+  max-height: 24dvh;
+}
+@media (orientation: landscape) and (max-height: 560px), (min-width: 900px) {
+  body:has(.mapview) .postbar_ {
+    right: auto;
+    left: 0.5rem;
+    width: min(26rem, 55vw);
+  }
+  body:has(.mapview.lefty) .postbar_ {
+    left: auto;
+    right: 0.5rem;
+  }
+  body:has(.mapview) .postcard {
+    max-height: 78dvh;
+  }
+}
+@media (max-width: 640px) {
+  body:has(.mapview) .top .brand {
+    display: none;
+  }
+  body:has(.mapview) .top nav a {
+    padding: 0 0.45rem;
+  }
+}
+
+/* a map outside a fight */
+.order.plain_ .seen {
+  grid-template-columns: 1fr;
+}
+.order.plain_ .body {
+  padding-left: 0.9rem;
+}

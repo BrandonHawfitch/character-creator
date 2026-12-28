@@ -1,0 +1,9 @@
+dist
+data
+content
+sources
+private
+node_modules
+package-lock.json
+*.md
+tests/fixtures

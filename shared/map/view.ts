@@ -1,0 +1,265 @@
+/** What a player’s device is sent of the map: only what they may see. */
+import type { Combatant, Encounter, Health } from '../fight/index.ts';
+import { floorAt } from './layers.ts';
+import {
+  at,
+  type BattleMap,
+  besides,
+  hasTag,
+  inside,
+  type Moves,
+  movesNow,
+  type People,
+  sizeOf,
+  type WallKind,
+  whereIs,
+} from './grid.ts';
+import { allowance, campOf, fallen, feetLeft, speedOf } from './moving.ts';
+import type { Sight } from './sight.ts';
+import type { Edition } from '../types.ts';
+
+// ---------------------------------------------------------------- what a player is sent
+
+export interface SeenToken {
+  id: string;
+  x: number;
+  y: number;
+  size: number;
+  name: string;
+  foe: boolean;
+  mine?: boolean;
+  mate?: boolean;
+  height?: number;
+  /** only in a free-for-all: who blocks whose way */ camp?: string;
+  active?: boolean;
+  down?: boolean;
+  health?: Health;
+  hp?: string;
+  ac?: number;
+  tags: string[];
+  color?: string;
+  /** a fingerprint to ask for the picture by */ pic?: string;
+  lamp?: boolean;
+  /** hiding; the total is only for whoever is hiding and their allies */ hiding?: number | true;
+  /** counters everyone may see, as words */ counts?: string[];
+}
+
+interface SeenArea {
+  id: string;
+  name: string;
+  color: string;
+  at: number[];
+  smoke?: boolean;
+}
+
+export interface SeenThing {
+  id: string;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  by?: string;
+  worth?: number;
+  fixed?: boolean;
+  grab?: boolean;
+  heals?: string;
+}
+
+export interface Mine {
+  id: string;
+  /** their sheet; a monster has none */ character?: string;
+  name: string;
+  speed: number;
+  left: number;
+  total: number;
+  moved: number;
+  dash: number;
+  diag: number;
+  prone: boolean;
+  back: boolean;
+  turn: boolean;
+  /** their Stealth total while hiding */ hiding?: number;
+  /** has rolled to hide this turn */ hid?: boolean;
+  invisible?: boolean;
+  /** invisible, but someone in sight noticed where they are */ noticed?: boolean;
+  /** has tried to snatch something this turn */ tried?: boolean;
+  /** why they can't move now */ why?: string;
+}
+
+export interface MapView {
+  cols: number;
+  rows: number;
+  edition: Edition;
+  moves: Moves;
+  /** no fight is on: feet and turns don't count */ exploring?: boolean;
+  diagonals: BattleMap['diagonals'];
+  /** the picture, sent square by square as squares are seen */
+  image?: string;
+  /** one digit per square: 0 unknown, 1 remembered, 2 dim, 3 clear */
+  squares: string;
+  /** a space where nothing is known */
+  ground: string;
+  /** "far" is a door out of sight, open or not */
+  walls: [string, WallKind | 'far'][];
+  lamps: [number, number][];
+  tokens: SeenToken[];
+  mine: Mine[];
+  areas?: SeenArea[];
+  /** one letter per square, a space where nothing is known */
+  floor?: string;
+  things?: SeenThing[];
+  /** squares where something unseen was noticed. Never says who it is */ heard?: {
+    x: number;
+    y: number;
+    size: number;
+  }[];
+}
+
+/** Built from nothing, square by square: only what this sight takes in is in it. */
+export function viewMap(
+  e: Encounter & { map: BattleMap },
+  people: People,
+  sight: Sight,
+  sees: (c: Combatant) => boolean,
+  look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined,
+  mine: string[],
+): MapView {
+  const m = e.map;
+  const moves = movesNow(e, m);
+  const { level } = sight;
+  // nobody is told who else has teamed up: others are all just rivals
+  const camps = e.ffa ? new Set(e.combatants.filter((c) => mine.includes(c.id)).map((c) => campOf(e, c))) : undefined;
+  const side_ = (c: Combatant) => {
+    if (!camps) return {};
+    const k = campOf(e, c)!;
+    return camps.has(k) ? { camp: k, foe: false } : { camp: `c:${c.id}`, ...(camps.size ? { foe: true } : {}) };
+  };
+  const knows = (x: number, y: number, v: number) => inside(m, x, y) && level[at(m, x, y)] >= v;
+  const walls: MapView['walls'] = [];
+  for (const [k, kind] of Object.entries(m.walls)) {
+    const next = besides(k);
+    if (!next.some(([x, y]) => knows(x, y, 1))) continue;
+    const now = next.some(([x, y]) => knows(x, y, 2));
+    walls.push([
+      k,
+      kind === 'secret'
+        ? 'wall'
+        : kind === 'wall' || kind === 'window'
+          ? kind
+          : !now
+            ? 'far'
+            : kind === 'locked'
+              ? 'door'
+              : kind,
+    ]);
+  }
+  const visible = new Set(
+    e.combatants.filter((c) => m.tokens[c.id] && (mine.includes(c.id) || sees(c))).map((c) => c.id),
+  );
+  const areas = (m.areas ?? [])
+    .filter((a) => !a.hidden)
+    .flatMap((a): SeenArea[] => {
+      const l = a.at.filter((i) => level[i]);
+      return l.length ? [{ id: a.id, name: a.name, color: a.color, at: l, ...(a.smoke ? { smoke: true } : {}) }] : [];
+    });
+  const things = (m.things ?? []).flatMap((t): SeenThing[] =>
+    t.hidden || !(t.by ? visible.has(t.by) : knows(t.x, t.y, 2))
+      ? []
+      : [
+          {
+            id: t.id,
+            name: t.name,
+            color: t.color,
+            ...whereIs(m, t),
+            ...(t.by ? { by: t.by } : {}),
+            ...(t.worth ? { worth: t.worth } : {}),
+            ...(t.fixed ? { fixed: true } : {}),
+            ...(t.grab ? { grab: true } : {}),
+            ...(t.heals ? { heals: t.heals } : {}),
+          },
+        ],
+  );
+  const heard = (m.heard ?? []).flatMap(({ who, by, ...at }) =>
+    by.some((id) => mine.includes(id)) && !visible.has(who) ? [at] : [],
+  );
+  return {
+    ...(heard.length ? { heard } : {}),
+    ...(areas.length ? { areas } : {}),
+    ...(things.length ? { things } : {}),
+    ...(m.floor
+      ? { floor: Array.from(level, (v, i) => (v ? floorAt(m, i % m.cols, Math.floor(i / m.cols)) : ' ')).join('') }
+      : {}),
+    cols: m.cols,
+    rows: m.rows,
+    edition: e.edition,
+    moves,
+    ...(e.running ? {} : { exploring: true }),
+    diagonals: m.diagonals,
+    ...(m.image ? { image: m.image.id } : {}),
+    squares: level.reduce((t, v) => t + v, ''),
+    ground: [...m.ground].map((g, i) => (level[i] ? g : ' ')).join(''),
+    walls,
+    lamps: m.lamps.filter((l) => knows(l.x, l.y, 2)).map((l) => [l.x, l.y]),
+    tokens: e.combatants.flatMap((c): SeenToken[] => {
+      const t = m.tokens[c.id];
+      if (!t || !(mine.includes(c.id) || sees(c))) return [];
+      const l = look(c);
+      return l
+        ? [
+            {
+              ...l,
+              ...side_(c),
+              x: t.x,
+              y: t.y,
+              size: sizeOf(c, t),
+              ...(t.height ? { height: t.height } : {}),
+              ...(t.lamp ? { lamp: true } : {}),
+              ...(t.stealth ? { hiding: l.mine || l.mate ? t.stealth : true } : {}),
+            },
+          ]
+        : [];
+    }),
+    mine: mine.flatMap((id): Mine[] => {
+      const c = e.combatants.find((x) => x.id === id);
+      const t = m.tokens[id];
+      if (!c || !t) return [];
+      const p = c.character ? people[c.character] : undefined;
+      const speed = speedOf(c, p);
+      const turn = e.active === id;
+      const why =
+        moves === 'locked'
+          ? 'The DM has paused movement.'
+          : fallen(c, p)
+            ? 'You’re down.'
+            : moves === 'turns' && c.out
+              ? 'You’re not in this fight.'
+              : moves === 'turns' && !turn
+                ? 'It isn’t your turn.'
+                : !speed
+                  ? 'You can’t move right now.'
+                  : undefined;
+      return [
+        {
+          id,
+          ...(c.character ? { character: c.character } : {}),
+          name: p?.name ?? c.name,
+          speed,
+          left: feetLeft(t, speed),
+          total: allowance(t, speed),
+          moved: t.moved ?? 0,
+          dash: t.dash ?? 0,
+          diag: t.diag ?? 0,
+          prone: hasTag(c, p, 'Prone'),
+          back: !!t.path?.length,
+          turn,
+          ...(t.stealth ? { hiding: t.stealth } : {}),
+          ...(t.hid ? { hid: true } : {}),
+          ...(hasTag(c, p, 'Invisible') ? { invisible: true } : {}),
+          ...(m.heard?.some((h) => h.who === id && h.by.some((x) => visible.has(x))) ? { noticed: true } : {}),
+          ...(t.tried ? { tried: true } : {}),
+          ...(why ? { why } : {}),
+        },
+      ];
+    }),
+  };
+}

@@ -1,6 +1,6 @@
 # Loreforge file formats
 
-Both formats are plain JSON. The exact definitions are in [shared/types.ts](../shared/types.ts), and [shared/schema.ts](../shared/schema.ts) checks every file that comes in.
+All of them are plain JSON. The exact definitions are in [shared/types.ts](../shared/types.ts), and [shared/schema.ts](../shared/schema.ts) checks every file that comes in.
 
 ## Content pack
 
@@ -58,6 +58,34 @@ Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're
 | `buffs` | Something switched on during play, such as Rage |
 | `actions` | What appears on the Play page. If left out, it's worked out from the text |
 | `note` | A short live value: `"{ceil(classLevel / 2)}d6"` |
+
+A **resource** has `max` (a formula), and can have a `die`, `shortRegain` (what a short rest gives back when `reset` is `long`) and `regain` (the dice an item's charges regain each dawn).
+
+An **action** has a `time`: `action`, `bonus`, `reaction`, `free` or `special`. It can spend `uses` of a resource (`cost` of them), `roll` dice whose `effect` is `damage`, `heal` or `temp`, ask for a `save` against a `dc`, switch on a `buff`, or cast a `spell`. `attack` is a bonus to hit, such as `spellAttack`; `condition` is one it puts on you, such as `Invisible`; `consume` uses up the item. A buff with `brief` ends by itself when your next turn starts.
+
+A **choice** has a `count` and a `kind`:
+
+| Kind | The player picks |
+| --- | --- |
+| `option` | From `options` written here, or an option set named in `from` |
+| `skill`, `expertise`, `tool`, `language` | A proficiency. `from` can limit it, and `grant` can make it `expertise` |
+| `ability`, `asi` | Abilities to raise by `amount`; or the usual increase or feat |
+| `feat`, `subclass`, `mastery` | What it says |
+| `spell` | Spells from the lists in `from`, of `spellLevel` or up to `maxSpellLevel` |
+
+`given` lists picks already decided by whatever grants the choice, and `repeat` lets one ability be raised twice. Options can have a `prereq` (a formula) with `prereqText` for the player, and choices of their own.
+
+### Classes, species and the rest
+
+| Entry | Besides `features` |
+| --- | --- |
+| Class | `hitDie`, `saves`, `armor`, `weapons`, `tools`, `skills` (`count`, `from`), `subclassLevel`, `spellcasting`, `equipment`, `multiclass` |
+| Subclass | `classId`, `spellcasting` |
+| Species, subspecies | `size`, `speed`, `abilities`, `languages`; `speciesId` for a subspecies |
+| Background | `skills`, `tools`, `languages`, `feat`, `abilityOptions` (2024), `equipment` |
+| Feat | An option: `text`, `prereq`, `choices` and any mechanics, without `features` |
+| Spell | `level`, `school`, `classes`, `time`, `range`, `components`, `material`, `duration`, `concentration`, `ritual`, `higher`; for rolling: `attack`, `save`, `dice` by slot or character level, `damageType`, `heals`, `buff` |
+| Option set | `options`, shared by every choice that names it |
 
 ### Items
 
@@ -132,7 +160,7 @@ A character file stores decisions, manual overrides and what changed at the tabl
 | `overrides` | Values set by hand, such as `{ "ac": 21 }` |
 | `play` | Hit points, slots and uses spent, conditions, concentration, turn |
 
-**Export** on the characters page saves this file, and **Import a character file** reads it back.
+**Export** on the characters page saves this file, and **Import character files** reads one or more of them back.
 
 ## Encounter
 
@@ -148,11 +176,38 @@ An encounter with a battle map has `map`:
 - `brush`: the DM's fog for `all`, `t:<group>` or `c:<combatant id>`, one sign per square: `+` shown, `-` hidden, `.` automatic.
 - `seen`: squares each combatant has explored, four to a character.
 - `image`: the picture's id in `data/maps/`, and how the grid lies on it.
-- `open`: players may see it without a fight. `roam` is then `free` or `locked`; in a fight `moves` counts instead.
+- `areas`: each with `name`, `color` and its squares in `at`. `smoke` blocks sight, `hidden` hides it from players, and `gives` adds to a counter (`counter`, `alone`, `shared`) for whoever ends a turn there, or starts one there with `start`.
+- `rooms`: rooms that slide and turn. `size` is squares to a side, `doors` has one text for each room from the top left with its doorways (`n`, `e`, `s`, `w`, in that order), and `still` lists the rooms that never move. The walls between rooms are made from `doors`. The app adds `before` (the walls that stood on those lines until the rooms were made), `from` (where each room began) and `turns` (its quarter turns); leave them out of a file you write yourself.
+- `floor`: a falling floor of tiles `size` squares wide. `state` has one sign per tile: `.` standing, `!` warning, `o` fallen, `#` never falls. With `auto`, every round `random` tiles and every `ring` rounds the outer ring get a warning.
+- `things`: objects with `name`, `color`, `x`, `y`, and `by` for whoever carries it. Optional: `lamp`, `worth`, `hidden`, `fixed`, `grab` (rivals can snatch it from whoever carries it) and `heals` (dice regained by whoever uses it up).
+- `ceiling`: the greatest height in feet. A token's own is its `height`.
+- `diagonals` (`simple` or `alternate`), `memory` (explored squares stay visible) and `order` (when true, the turn order leaves out creatures a player can't see).
+- `open`: players may see it without a fight. `roam` is then `free` or `locked`; in a fight `moves` (`turns`, `free` or `locked`) counts instead, and `off` hides the map from players altogether.
+- `heard`: squares where someone invisible was noticed, `who` it is, and `by` whom. A token's `tried` says it has tried to snatch something this turn.
 - `start`: the starting point the DM saved, and `home`: the same, kept by itself when combat last started. Each has `at` (time), `tokens`, `walls`, `ground`, `lamps`, `light`, `teams`, `brush` and `seen` as they were. Both are optional, and older files have only `tokens` and `walls` in `home`.
 
-`place: true` marks a map that stands on its own. A combatant with `out: true` is on the map but not in the fight.
+`place: true` marks a map that stands on its own, and `ffa: true` a free-for-all. `tallies` are the counters; a combatant's own are in its `counts`, `ko` is the place of someone who is out, and `won` means they finished instead of being knocked out. `limit` is the seconds for a player's turn, if this fight has its own. `audience` is what those who are out may choose: its `favors`, each with `name`, `text`, `on` (`who`, `square` or `none`) and optionally a condition in `tag` or an object in `thing`. A combatant's `player` is the profile that plays a monster. A combatant with `out: true` is on the map but not in the fight.
+
+`data/handbook.json` holds the handbook's documents, with `to` for who may read each: `all`, or a list of profiles. Their pictures are in `data/handbook/`.
 
 `data/tournament.json` holds the tournament: its `trials` with their votes, bets and results, the `rules`, and what was given by hand (`extra`). Totals aren't stored.
 
+## Parts list
+
+A file with `"format": "loreforge.kit"`, for **Add > From parts** in a fight.
+
+| Field | Holds |
+| --- | --- |
+| `version` | `1` |
+| `name` | What is being built, such as `Golem` |
+| `base` | `hp`, `ac` and `speed` before any part, and an optional `text` |
+| `best`, `plain`, `poor` | What the qualities are called. Without `poor` there are only two |
+| `poorText` | What a poor part does |
+| `about` | How players choose and roll; sent with the handout |
+| `parts` | Each with `name`, an optional `check`, and `options` |
+
+An option has a `name`, a `text`, and in `best` what the best quality adds. `set` changes `hp`, `ac`, `speed` or `size` (`Medium`, `Large`, `Huge`). The lists you import are kept in `data/kits.json`.
+
 `data/stage.json` holds the table: what it shows (`mode`, `scene`, `mood`) and the prepared `scenes`.
+
+`data/posts.json` holds what was sent with the table tools, with every answer.

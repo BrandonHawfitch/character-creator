@@ -2,7 +2,7 @@
 
 The source of truth for what this project is and how it behaves. When the code and this document disagree, one of them has a bug. Change this document first when a decision changes.
 
-"Loreforge" is a working name. Last updated 2026-12-24.
+"Loreforge" is a working name. Last updated 2026-12-27.
 
 ## 1. Purpose
 
@@ -14,7 +14,7 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | --- | --- |
 | New player | To be led through creation without knowing the rules, and to see why each number is what it is |
 | Experienced player | Fast level-ups, multiclassing, homebrew, overrides |
-| DM | To see every player's character; later, to run battles |
+| DM | To see every character, and to run fights, maps, the table and whole tournaments from one place |
 
 ## 2. Decisions
 
@@ -67,7 +67,6 @@ Status: **P** = in this prototype, **L** = later.
 - **F3.3 (P)** Every decision the rules require appears as a labelled choice, and the app lists what is still undecided. Unfinished characters can be saved.
 - **F3.4 (P)** Start at any level from 1 to 20.
 - **F3.5 (P)** Edition differences are respected: ability bonuses come from species in 2014 and background in 2024; origin feats, weapon mastery and level 3 subclasses in 2024.
-
 - **F3.6 (P)** Starting equipment can be added once. It can be handed back and chosen again; things found since stay.
 
 ### 3.4 Levelling
@@ -78,7 +77,6 @@ Status: **P** = in this prototype, **L** = later.
 - **F5.1 (P)** Calculated: ability scores and modifiers, proficiency, AC, HP, initiative, speed, saves, skills, passive perception, attacks, spell DC and attack, slots (multiclass and pact), spells known/prepared, resource uses, hit dice, senses and resistances.
 - **F5.2 (P)** Every calculated value can show its breakdown (for example: AC 18 = chain mail 16 + shield 2).
 - **F5.3 (P)** Calculations are one pure function of character + content, with no hidden state, and are unit tested.
-
 - **F5.4 (P)** Equipment counts: armor, shield and weapon proficiency (with the penalties for lacking it), attunement (three at most), magic bonuses and effects, charges, ammunition, consumables, carried weight.
 
 ### 3.6 Spellbook
@@ -92,8 +90,8 @@ Status: **P** = in this prototype, **L** = later.
 - **F7.3 (P)** Active effects such as Rage, Mage Armor, Shield or Bless change the calculated numbers while on.
 - **F7.4 (P)** Conditions, exhaustion (by edition), class resources, action/bonus action/reaction and round tracking.
 - **F7.5 (P)** Dice rolls with advantage and disadvantage, a log, and undo.
-- **F7.7 (P)** The Play page lists everything a character can do by what it costs (action, bonus action, reaction, other), with what is left of each resource beside it.
 - **F7.6 (P)** Short and long rests restore the right things for the edition.
+- **F7.7 (P)** The Play page lists everything a character can do by what it costs (action, bonus action, reaction, other), with what is left of each resource beside it.
 
 ### 3.8 Importing
 - **F8.1 (P)** Inputs: web address, pasted text, or a file; formats: HTML (wikidot and others), Markdown, plain text, CSV, Kammerer JSON, Loreforge JSON.
@@ -130,6 +128,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F12.5 (P)** Each monster in a fight has its own copy of its stat block, which can be changed for that fight.
 - **F12.6 (P)** Player view: turn order, party and own map in the app, beside the table. The DM decides how much it shows.
 - **F12.7 (P)** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
+- **F12.8 (P)** A fight ends by itself when the last one in it is removed. Getting up from 0 hit points, by any means, ends being unconscious and the death saves.
 
 ### 3.13 Battle map
 - **F13.1 (P)** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied and undone with the encounter, and can be copied into another one.
@@ -142,8 +141,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F13.8 (P)** The DM can show a map without a fight. Players then explore it together, without turns or counted feet, and the DM can pause movement. What players do while exploring is not taken back by the DM's undo.
 - **F13.9 (P)** Starting combat on a shown map switches to turns by itself, with whoever the DM picks taking part, and keeps positions and explored squares. Ending it goes back to exploring.
 - **F13.10 (P)** Only the DM decides a map's starting point, by saving it. Nothing else changes it, and the map goes back to it, or to when combat last started, only when asked and only in the parts chosen. Resetting an encounter leaves the map alone by default and says what it will do.
-- **F13.11 (P)** The DM's map page shows only what is needed now: controls for a creature while one is selected, hints while they apply, rarer settings folded away.
-
+- **F13.11 (P)** The DM's map page shows only what is needed now: controls for a creature while one is selected, hints while they apply, rarer settings folded away. On a phone the map stays in view above the tools.
 - **F13.12 (P)** Creatures can have a height, up to a limit set for the map. It counts for distances and for who is in the way. Tremorsense and blindsight work without eyes.
 - **F13.13 (P)** The DM can point at a square for a few seconds, for everyone, chosen players, or characters within a distance. Nobody else is told.
 
@@ -154,18 +152,30 @@ Status: **P** = in this prototype, **L** = later.
 - **F13a.4 (P)** An entry can always act on one initiative number. It is never rolled and loses ties.
 - **F13a.5 (P)** Uses can come back once per event, when the DM begins a new one.
 - **F13a.6 (P)** It works with ten players connected at once.
-- **F13a.7 (P)** Maps can have named areas that move, turn, or add to a counter for whoever ends a turn there, and smoke that blocks sight but not movement.
+- **F13a.7 (P)** Maps can have named areas that move, turn, or add to a counter for whoever ends or starts a turn there, and smoke that blocks sight but not movement.
 - **F13a.8 (P)** A floor of tiles can give warning and fall, by hand or as rounds begin. The DM decides what happens to whoever stood there.
 - **F13a.9 (P)** Objects can lie on the map, glow, and be picked up, put down and dropped when knocked out. Players do this only beside them, on their turn.
 - **F13a.10 (P)** Counters for each character or for everyone, seen by all, by their owner, or by the DM only.
+- **F13a.11 (P)** A player can become invisible or roll Stealth from their map. Rivals' maps, turn orders and the table leave them out unless a sense or, for hiding, passive Perception finds them. The DM sees who notices whom, and can point someone out to one player.
+- **F13a.12 (P)** A map can be cut into rooms. The DM drags a row or column on the map or turns a room, and everything inside moves along. Rooms can go back to where they began, and can be removed with their walls, which brings back the walls they replaced.
+- **F13a.13 (P)** The DM can build a creature from an imported parts list and hand it to a player to run.
+- **F13a.14 (P)** The time for a turn can be changed at any moment, for one turn, one fight or every fight.
+- **F13a.15 (P)** Rivals within a distance the DM sets notice the square of someone invisible when that one's turn ends, unless they are also hiding well enough. They never learn who it is.
+- **F13a.16 (P)** Those who are out can be given choices to make together once a round. The DM writes the choices and carries out the one they want with one press.
+- **F13a.17 (P)** The DM can hand any monster in a fight to a player, who moves it and ends its turn but learns nothing else that is hidden.
+- **F13a.18 (P)** Objects can be made to be snatched from their carrier by a contested check, or to heal whoever uses them up.
+- **F13a.19 (P)** What characters use or cast on their own sheets appears in the DM's log of the fight, and nobody else is told.
+- **F13a.20 (P)** Places can be counted from both ends: whoever finishes a race gets the best one left, whoever is knocked out the worst.
+- **F13a.21 (P)** Changes to the library reach pages that are already open.
+- **F13a.22 (P)** Nothing is written for one particular game: names, rules, prices and choices are the DM's.
 
 ### 3.13b Tournament
-- **F13b.1 (P)** A program of trials with games to vote on. A secret trial, and games not yet put to a vote, never leave the server for players.
+- **F13b.1 (P)** A program of rounds with games to vote on. Of a secret round players learn only that there is one, and games not yet put to a vote never leave the server for them.
 - **F13b.2 (P)** Votes are tickets in a draw everyone can watch. Bought tickets can't break a unanimous vote, and then cost nothing. How someone voted is known only to them and the DM.
-- **F13b.3 (P)** Points by place, for people or teams, with one secret Ace each that doubles the points for a place. It locks when the first vote opens.
-- **F13b.4 (P)** Chips for bets, wagers, tickets and rerolls, within a time limit if the DM sets one. All prices and payouts can be changed.
+- **F13b.3 (P)** Points by place, for people or teams, with one secret pick each that doubles the points for a place. It can be renamed or left out. It locks when the first vote opens.
+- **F13b.4 (P)** Tokens, named by the DM or left out, for bets, wagers, tickets and rerolls, within a time limit if the DM sets one. All prices and payouts can be changed.
 - **F13b.5 (P)** Totals are always worked out from what happened, so a corrected result corrects everything after it.
-- **F13b.6 (P)** Everyone sees the standings. Chips, bets, Aces and history are private to each player and the DM.
+- **F13b.6 (P)** Everyone sees the standings. Tokens, bets, picks and history are private to each player and the DM.
 
 ### 3.14 Table tools
 - **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.
@@ -173,6 +183,11 @@ Status: **P** = in this prototype, **L** = later.
 - **F14.3 (P)** What is sent slides in as a card on any page, without covering the map's controls, and stays in an inbox.
 - **F14.4 (P)** The DM always sees who voted for what, and chooses for each vote what players see and when. Players are told before voting.
 - **F14.5 (P)** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
+
+### 3.14a Handbook
+- **F14a.1 (P)** The DM uploads Markdown or text documents with pictures, or writes them in the app, and decides for each who may read it. New ones are private.
+- **F14a.2 (P)** Players can read, search and jump through what is shared with them, on a phone and in the middle of a game. A document appears as soon as it is shared.
+- **F14a.3 (P)** Titles, text and pictures of documents that aren't shared never leave the server for players.
 
 ### 3.15 The table
 - **F15.1 (P)** The DM decides what the table shows: the game, only the map, only the turn order, the party, the tournament, a prepared scene, or nothing.
@@ -224,13 +239,15 @@ One JSON file holding classes, subclasses, species, backgrounds, feats, spells, 
 2024 content outside the SRD has to be imported.
 
 ## 5. Quality requirements
-- **Q1** Runs comfortably on a Pi 4 with 2 GB. No build step or native modules are needed on the Pi.
+- **Q1** Runs comfortably on a Pi 4 with 2 GB. Docker builds the interface once per update; nothing is built while it runs.
 - **Q2** Works without internet, except importing from a web address and downloading a model.
-- **Q3** Accessible: usable by keyboard and screen reader, WCAG AA contrast, 44 px touch targets, meaning never carried by colour alone, reduced motion respected.
+- **Q3** Accessible: usable by keyboard and screen reader, WCAG AA contrast, 44 px touch targets, meaning never carried by colour alone, reduced motion respected. Links inside a line of text may be smaller.
 - **Q4** No lost work: changes save automatically, writes are atomic, and two devices editing one character get a conflict message instead of silent overwriting.
 - **Q5** Home network only. PINs are hashed, but traffic is plain HTTP, so do **not** expose it to the internet as is.
 - **Q6** The import fetcher refuses addresses inside the home network.
 - **Q7** SRD attribution is shown in the app.
+- **Q8** A damaged file never costs more than itself: it is skipped, kept and named to the DM. Without its profiles the app doesn't start, so that nobody becomes DM by accident.
+- **Q9** Every action in a fight, on the map and in a tournament has a test. Random play checks that no order of actions breaks a fight or shows players something hidden.
 
 ## 6. Done, for this prototype
 1. Both editions: create a level 1 character and level it to 5 in a browser, with correct numbers.
@@ -241,3 +258,6 @@ One JSON file holding classes, subclasses, species, backgrounds, feats, spells, 
 6. The Blood Hunter page and its linked Lycan and Blood Curse pages import into a class whose choices, equipment and Play page work (`npm run check-import`).
 7. A fight runs from preparation to the end with two devices open: DM damage shows on the player's sheet, and the player's initiative and suggestions reach the DM.
 8. Players explore a map without a fight, combat switches it to turns, and ending the fight switches it back.
+9. Ten players vote, bet and fight at the same time, and every total is right.
+
+Not yet tried: ten real phones on the Pi, Safari, and downloading the AI engine or a model from inside the app.

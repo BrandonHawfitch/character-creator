@@ -3,20 +3,42 @@ import type { Character } from './types.ts';
 
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
-export class Clash extends Error {}
+class Clash extends Error {}
 
 /** What mine changed since base, applied on top of theirs. Throws Clash when both changed the same thing differently. */
 function three(base: unknown, mine: unknown, theirs: unknown, path: string): unknown {
   if (same(mine, theirs) || same(base, mine)) return theirs;
   if (same(base, theirs)) return mine;
-  if (path === 'play.log') { const old = new Set((base as { at: string; text: string }[]).map((l) => l.at + l.text)); return [...(mine as { at: string; text: string }[]).filter((l) => !old.has(l.at + l.text)), ...(theirs as { at: string; text: string }[])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100); }
+  if (path === 'play.log') {
+    const old = new Set((base as { at: string; text: string }[]).map((l) => l.at + l.text));
+    return [
+      ...(mine as { at: string; text: string }[]).filter((l) => !old.has(l.at + l.text)),
+      ...(theirs as { at: string; text: string }[]),
+    ]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 100);
+  }
   // lists of names: both people's additions and removals count
-  if (path === 'play.conditions' || path === 'play.buffs') { const b = base as string[]; const m = mine as string[]; return [...(theirs as string[]).filter((x) => m.includes(x) || !b.includes(x)), ...m.filter((x) => !b.includes(x) && !(theirs as string[]).includes(x))]; }
+  if (path === 'play.conditions' || path === 'play.buffs') {
+    const b = base as string[];
+    const m = mine as string[];
+    return [
+      ...(theirs as string[]).filter((x) => m.includes(x) || !b.includes(x)),
+      ...m.filter((x) => !b.includes(x) && !(theirs as string[]).includes(x)),
+    ];
+  }
   // counters: both changes happened, so both are applied
-  if (/^play\.(temp|exhaustion|slotsUsed\.\w+|pactUsed|resourcesUsed\..+|hitDiceUsed\.\w+)$/.test(path)) return Math.max(0, Number(theirs ?? 0) + Number(mine ?? 0) - Number(base ?? 0));
+  if (/^play\.(temp|exhaustion|slotsUsed\.\w+|pactUsed|resourcesUsed\..+|hitDiceUsed\.\w+)$/.test(path))
+    return Math.max(0, Number(theirs ?? 0) + Number(mine ?? 0) - Number(base ?? 0));
   if (path === 'play.turn') return mine === null || theirs === null ? null : three(base ?? {}, mine, theirs, 'turn');
-  if (path.startsWith('turn.')) return typeof mine === 'boolean' ? mine || theirs : Math.max(Number(mine), Number(theirs));
-  if (isObj(base) && isObj(mine) && isObj(theirs)) return Object.fromEntries([...new Set([...Object.keys(theirs), ...Object.keys(mine)])].map((k) => [k, three(base[k], mine[k], theirs[k], path ? `${path}.${k}` : k)]).filter(([, v]) => v !== undefined));
+  if (path.startsWith('turn.'))
+    return typeof mine === 'boolean' ? mine || theirs : Math.max(Number(mine), Number(theirs));
+  if (isObj(base) && isObj(mine) && isObj(theirs))
+    return Object.fromEntries(
+      [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+        .map((k) => [k, three(base[k], mine[k], theirs[k], path ? `${path}.${k}` : k)])
+        .filter(([, v]) => v !== undefined),
+    );
   throw new Clash(path);
 }
 
@@ -28,6 +50,14 @@ export function mergeCharacters(base: Character, mine: Character, theirs: Charac
     const hp = (c: Character) => c.play.hp ?? max;
     const now = Math.max(0, Math.min(max, hp(theirs) + hp(mine) - hp(base)));
     const death = same(base.play.death, mine.play.death) ? theirs.play.death : mine.play.death;
-    return { ...out, rev: theirs.rev, updated: theirs.updated, play: { ...out.play, hp: now >= max ? null : now, death: now > 0 ? { success: 0, fail: 0 } : death } };
-  } catch (e) { if (e instanceof Clash) return null; throw e; }
+    return {
+      ...out,
+      rev: theirs.rev,
+      updated: theirs.updated,
+      play: { ...out.play, hp: now >= max ? null : now, death: now > 0 ? { success: 0, fail: 0 } : death },
+    };
+  } catch (e) {
+    if (e instanceof Clash) return null;
+    throw e;
+  }
 }

@@ -1,0 +1,377 @@
+/** Rows for attacks, features and spells, and casting one. */
+import { useState } from 'preact/hooks';
+import type { PlayAction } from '../../../shared/actions.ts';
+import * as K from '../../../shared/combat.ts';
+import { mod, signed } from '../../../shared/engine.ts';
+import { type Ability, ABILITY_NAMES, type Attack, type Spell, type Stat } from '../../../shared/types.ts';
+import { levelName, SpellText } from '../../choices.tsx';
+
+import { plainText, Term, Terms } from '../../tips.tsx';
+import { Dialog, Field, Icon, Note, useApp, useChar } from '../../ui.tsx';
+
+export interface Castable {
+  spell: Spell;
+  ability: Ability;
+  classId?: string;
+  ritualOnly?: boolean;
+  granted?: boolean;
+  note?: string;
+  /** cast from an item or feature: its uses, not a slot */ from?: PlayAction;
+}
+
+export function useSpells(): Castable[] {
+  const { c, sheet, content } = useChar();
+  const rows = new Map<string, Castable>();
+  for (const k of sheet.casters) {
+    const s = c.spells[k.id] ?? { known: [], prepared: [] };
+    for (const id of [...s.known, ...s.prepared]) {
+      const sp = content.spells[id];
+      if (!sp || (rows.get(id)?.ritualOnly === undefined && rows.has(id))) continue;
+      const ready = sp.level === 0 || k.mode === 'known' || s.prepared.includes(id);
+      if (ready) rows.set(id, { spell: sp, ability: k.ability, classId: k.id });
+      else if (sp.ritual && k.mode === 'spellbook')
+        rows.set(id, { spell: sp, ability: k.ability, classId: k.id, ritualOnly: true });
+    }
+  }
+  for (const g of sheet.granted) {
+    const sp = content.spells[g.spell];
+    if (sp && (!rows.has(g.spell) || rows.get(g.spell)!.ritualOnly))
+      rows.set(g.spell, { spell: sp, ability: g.ability, granted: true, note: g.note ?? g.source });
+  }
+  return [...rows.values()].sort((a, b) => a.spell.level - b.spell.level || a.spell.name.localeCompare(b.spell.name));
+}
+
+export const useWord = (a: PlayAction) =>
+  a.on
+    ? 'End'
+    : a.spell
+      ? 'Cast'
+      : a.consume
+        ? 'Use up'
+        : a.buff
+          ? 'Start'
+          : a.roll
+            ? a.effect === 'heal'
+              ? `Heal ${a.roll}`
+              : `Use, roll ${a.roll}`
+            : 'Use';
+
+export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void; onHit: () => void }) {
+  const { dice } = useApp();
+  const always = (l?: string[]) => !!l?.some((x) => !x.includes(': '));
+  const m = always(a.adv) === always(a.dis) ? '' : always(a.adv) ? 'ADV' : 'DIS';
+  return (
+    <div class="act">
+      <div class="actname">
+        <button class="rowname" onClick={onInfo} aria-label={`${a.name}. Show details`}>
+          <b>{a.name}</b>
+        </button>
+        <small>
+          {a.damageType}
+          {a.range && <>, {a.range}</>}
+          {a.properties.length > 0 && (
+            <>
+              , <Terms list={a.properties.map((x) => x.toLowerCase())} />
+            </>
+          )}
+          {a.mastery && (
+            <>
+              . Mastery: <Term>{a.mastery}</Term>
+            </>
+          )}
+          {!a.proficient && <b class="danger"> Not proficient</b>}
+          {a.ammo !== undefined && (
+            <>
+              {' '}
+              ·{' '}
+              {a.ammo ? (
+                <>
+                  {a.ammo.qty} {a.ammo.name.toLowerCase()}
+                </>
+              ) : (
+                <b class="danger">no ammunition</b>
+              )}
+            </>
+          )}
+        </small>
+      </div>
+      <div class="actbtns">
+        {(m || a.adv || a.dis) && (
+          <span
+            class="flag"
+            data-tip={[
+              ...(a.adv ?? []).map((x) => `Advantage: ${x}`),
+              ...(a.dis ?? []).map((x) => `Disadvantage: ${x}`),
+            ].join('. ')}
+          >
+            {m || '*'}
+          </span>
+        )}
+        <button class="rollbtn hit" aria-label={`Attack with ${a.name}, ${signed(a.toHit.value)}`} onClick={onHit}>
+          <small>Hit</small>
+          {signed(a.toHit.value)}
+        </button>
+        <button
+          class="rollbtn dmg"
+          aria-label={`Damage for ${a.name}, ${a.damage}`}
+          onClick={() => dice(a.damage, `${a.name} damage`)}
+        >
+          <small>Damage</small>
+          {a.damage}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const Dots = ({ u }: { u: NonNullable<PlayAction['uses']> }) =>
+  u.max >= 99 ? (
+    <span>unlimited</span>
+  ) : u.max <= 6 ? (
+    <span class="dots" role="img" aria-label={`${u.left} of ${u.max} left`}>
+      {Array.from({ length: u.max }, (_, i) => (
+        <i key={i} class={i < u.left ? 'on' : ''} />
+      ))}
+    </span>
+  ) : (
+    <span>
+      <b>{u.left}</b> of {u.max}
+    </span>
+  );
+
+export function ActRow({
+  a,
+  ok,
+  onInfo,
+  onUse,
+}: {
+  a: PlayAction;
+  ok: boolean;
+  onInfo: () => void;
+  onUse: () => void;
+}) {
+  const { roll } = useApp();
+  return (
+    <div class={`act${ok ? '' : ' out'}${a.on ? ' running' : ''}`}>
+      <div class="actname">
+        <button
+          class="rowname"
+          onClick={onInfo}
+          data-tip={plainText(a.text ?? a.full)}
+          data-tip-title={a.name}
+          data-tip-more
+          aria-label={`${a.name}. Read it`}
+        >
+          <b>{a.name}</b>
+          {a.on && <span class="st auto">On</span>}
+        </button>
+        <small>
+          {[
+            a.attack !== undefined && `${signed(a.attack)} to hit`,
+            a.roll && `${a.roll}${a.damageType ? ` ${a.damageType}` : a.effect === 'heal' ? ' healing' : ''}`,
+            a.save && `${ABILITY_NAMES[a.save]} save${a.dc ? ` DC ${a.dc}` : ''}`,
+            a.source !== a.name && a.source,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </small>
+        {a.uses && (
+          <small class="usesline">
+            {a.uses.cost > 1 && `costs ${a.uses.cost}, `}
+            <Dots u={a.uses} /> {a.uses.name !== a.name && a.uses.name}
+          </small>
+        )}
+      </div>
+      <div class="actbtns">
+        {a.attack !== undefined && !a.on && (
+          <button
+            class="rollbtn hit"
+            aria-label={`Attack with ${a.name}, ${signed(a.attack)}`}
+            onClick={() => roll({ value: a.attack!, parts: [{ label: a.name, value: a.attack! }] }, a.name)}
+          >
+            <small>Hit</small>
+            {signed(a.attack)}
+          </button>
+        )}
+        <button class={a.on ? '' : 'use'} disabled={!ok} onClick={onUse} aria-label={`${useWord(a)}: ${a.name}`}>
+          {a.on ? 'End' : a.spell ? 'Cast' : a.buff ? 'Start' : 'Use'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function SpellRows({ list, onCast }: { list: Castable[]; onCast: (x: Castable) => void }) {
+  const { c, sheet } = useChar();
+  return (
+    <>
+      {[...new Set(list.map((x) => x.spell.level))].map((l) => {
+        const free = l ? (sheet.slots[l - 1] ?? 0) - (c.play.slotsUsed[l] ?? 0) : 0;
+        return (
+          <div class="spelllv" key={l}>
+            <h5>
+              {levelName(l)}
+              {l > 0 && (sheet.slots[l - 1] ?? 0) > 0 && (
+                <small>
+                  {' '}
+                  {Math.max(0, free)} {free === 1 ? 'slot' : 'slots'} left
+                </small>
+              )}
+            </h5>
+            <div class="spellgrid">
+              {list
+                .filter((x) => x.spell.level === l)
+                .map((x) => {
+                  const s = x.spell;
+                  const k = sheet.casters.find((y) => y.id === x.classId);
+                  const d = K.spellDice(s, Math.max(1, s.level), sheet.level, k ? sheet.mods[k.ability] : 0);
+                  return (
+                    <button
+                      class="spellbtn"
+                      key={s.id}
+                      onClick={() => onCast(x)}
+                      data-tip={plainText(s.text)}
+                      data-tip-title={s.name}
+                      data-tip-more
+                      aria-label={`Cast ${s.name}`}
+                    >
+                      <b>{s.name}</b>
+                      <small>
+                        {[
+                          s.range,
+                          d && `${d}${s.damageType ? ` ${s.damageType.toLowerCase()}` : s.heals ? ' healing' : ''}`,
+                          s.save && `${s.save.slice(0, 3)} save`,
+                          s.concentration && 'conc.',
+                          x.ritualOnly ? 'ritual only' : s.ritual && 'ritual',
+                          x.note,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+export function CastDialog({
+  spell: s,
+  ability,
+  classId,
+  ritualOnly,
+  from,
+  onClose,
+}: Castable & { onClose: () => void }) {
+  const { c, sheet, content, update } = useChar();
+  const { roll, dice, say } = useApp();
+  const k = sheet.casters.find((x) => x.id === classId) ?? sheet.casters.find((x) => x.ability === ability);
+  const m = mod(sheet.scores[ability].value);
+  const atk: Stat = k?.attack ?? {
+    value: m + sheet.prof,
+    parts: [
+      { label: ABILITY_NAMES[ability], value: m },
+      { label: 'Proficiency', value: sheet.prof },
+    ],
+  };
+  const dc = k?.dc.value ?? 8 + m + sheet.prof;
+  const [opts] = useState(() => K.castingOptions(c, sheet, s));
+  const first = ritualOnly
+    ? 'free'
+    : opts.findIndex((o) => o.left > 0) >= 0
+      ? String(opts.findIndex((o) => o.left > 0))
+      : 'free';
+  const [pick, setPick] = useState(s.level && !from ? first : 'free');
+  const [self, setSelf] = useState(true);
+  const [cast, setCast] = useState(false);
+  const o = pick === 'free' ? undefined : opts[Number(pick)];
+  const slot = o?.slot ?? s.level;
+  const amount = K.spellDice(s, slot, sheet.level, m);
+  const buff = s.buff ? content.buffs[s.buff] : undefined;
+  const replaces = s.concentration && c.play.concentration && !cast && c.play.concentration.name;
+  const stop = !from && sheet.noCasting;
+  const doCast = () => {
+    if (from) {
+      const r = K.doAction(c, sheet, content, { ...from, time: 'free' });
+      if (r.note) {
+        say(r.note, true);
+        return;
+      }
+      update(() => r.c);
+    }
+    update((x) => K.cast(x, sheet, s, { slot, pact: o?.pact, free: !o && s.level > 0, self: self && !!buff }));
+    setCast(true);
+    say(`Cast ${s.name}.`);
+  };
+  return (
+    <Dialog title={s.name} onClose={onClose}>
+      {stop && <Note bad>{stop}</Note>}
+      {from && !cast && (
+        <p>
+          Cast through {from.source}
+          {from.uses ? `, spending ${from.uses.cost} of ${from.uses.left} ${from.uses.name}` : ''}. No slot needed.
+        </p>
+      )}
+      {s.level > 0 && !cast && !from && (
+        <Field label="Cast with">
+          <select value={pick} onChange={(e) => setPick(e.currentTarget.value)}>
+            {!ritualOnly &&
+              opts.map((x, i) => (
+                <option key={i} value={i} disabled={!x.left}>
+                  Level {x.slot} {x.pact ? 'pact ' : ''}slot ({x.left} left)
+                </option>
+              ))}
+            <option value="free">
+              {s.ritual ? 'No slot (as a ritual, 10 minutes longer)' : 'No slot (an item or a free use)'}
+            </option>
+          </select>
+        </Field>
+      )}
+      {!cast && buff && (
+        <label class="check">
+          <input type="checkbox" checked={self} onChange={() => setSelf(!self)} />
+          I’m a target (turns on {buff.name})
+        </label>
+      )}
+      {replaces && <Note bad>You’re concentrating on {replaces}. Casting this ends it.</Note>}
+      {cast ? (
+        <Note>
+          Cast{o ? ` with a level ${slot} slot` : ''}.{s.concentration && ' You are now concentrating on it.'}
+        </Note>
+      ) : (
+        <button class="primary" disabled={!!stop} onClick={doCast}>
+          Cast {s.name}
+        </button>
+      )}
+      {(s.attack || s.save || amount) && (
+        <div class="row">
+          {s.attack && (
+            <button onClick={() => roll(atk, `${s.name} attack`)}>
+              <Icon n="d20" />
+              Attack {signed(atk.value)}
+            </button>
+          )}
+          {s.save && (
+            <b>
+              {ABILITY_NAMES[s.save as Ability] ?? s.save} save, DC {dc}
+            </b>
+          )}
+          {amount && (
+            <button onClick={() => dice(amount, `${s.name} ${s.heals ? 'healing' : 'damage'}`)}>
+              {s.heals ? 'Healing' : 'Damage'} {amount}
+              {s.damageType && ` ${s.damageType.toLowerCase()}`}
+            </button>
+          )}
+          {amount && s.attack && (
+            <button onClick={() => dice(amount, `${s.name} critical damage`, true)}>Critical</button>
+          )}
+        </div>
+      )}
+      <SpellText s={s} />
+    </Dialog>
+  );
+}

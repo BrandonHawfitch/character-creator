@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { mergePacks } from '../shared/engine.ts';
-import type { Encounter } from '../shared/encounter.ts';
+import type { Encounter } from '../shared/fight/index.ts';
 import { checkCharacter, checkEncounter, checkPack } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Content, type Edition, type Pack } from '../shared/types.ts';
 import { HttpError } from './http.ts';
@@ -15,10 +15,24 @@ const SAFE = /^[A-Za-z0-9-]{1,80}$/;
 export async function writeJson(file: string, value: unknown, pretty = true) {
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   const h = await fsp.open(tmp, 'w');
-  try { await h.writeFile(JSON.stringify(value, null, pretty ? 2 : undefined)); await h.sync(); } finally { await h.close(); }
+  try {
+    await h.writeFile(JSON.stringify(value, null, pretty ? 2 : undefined));
+    await h.sync();
+  } finally {
+    await h.close();
+  }
   // Windows briefly locks files that a virus scanner is reading
   for (let i = 0; ; i++) {
-    try { await fsp.rename(tmp, file); return; } catch (e) { if (i >= 5) { await fsp.rm(tmp, { force: true }); throw e; } await new Promise((r) => setTimeout(r, 40 * (i + 1))); }
+    try {
+      await fsp.rename(tmp, file);
+      return;
+    } catch (e) {
+      if (i >= 5) {
+        await fsp.rm(tmp, { force: true });
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 40 * (i + 1)));
+    }
   }
 }
 
@@ -26,11 +40,19 @@ export async function writeJson(file: string, value: unknown, pretty = true) {
 export const withoutMonsters = ({ monsters, ...p }: Pack): Pack => p;
 
 /** Later wins: single files, a whole library moved here, what was read from a page since, and a DM's own edits last. */
-const rank = (p: Pack) => (p.id.startsWith('homebrew-') ? 3 : p.addedBy && /^Imported from http/.test(p.description ?? '') ? 2 : p.id.startsWith('my-library-') ? 1 : 0);
+const rank = (p: Pack) =>
+  p.id.startsWith('homebrew-')
+    ? 3
+    : p.addedBy && /^Imported from http/.test(p.description ?? '')
+      ? 2
+      : p.id.startsWith('my-library-')
+        ? 1
+        : 0;
 export class Store {
   dir: string;
   characters = new Map<string, Character>();
   packs = new Map<string, Pack>();
+  /** the library changed */ onPacks: () => void = () => {};
   encounters = new Map<string, Encounter>();
   /** told about every saved character */
   onCharacter: (c: Character) => void = () => {};
@@ -41,13 +63,21 @@ export class Store {
 
   constructor(dir: string, contentDir: string) {
     this.dir = dir;
-    for (const d of ['characters', 'packs', 'encounters', 'trash']) fs.mkdirSync(path.join(dir, d), { recursive: true });
-    for (const y of EDITIONS) this.builtin.push(JSON.parse(fs.readFileSync(path.join(contentDir, `srd-${y}.json`), 'utf8')));
+    for (const d of ['characters', 'packs', 'encounters', 'trash'])
+      fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const y of EDITIONS)
+      this.builtin.push(JSON.parse(fs.readFileSync(path.join(contentDir, `srd-${y}.json`), 'utf8')));
     const load = <T extends { id: string }>(sub: string, check: (d: unknown) => T, into: Map<string, T>) => {
       for (const f of fs.readdirSync(path.join(dir, sub))) {
         if (!f.endsWith('.json')) continue;
         // a file edited by hand may be broken: say so and leave it alone
-        try { const x = check(JSON.parse(fs.readFileSync(path.join(dir, sub, f), 'utf8'))); if (`${x.id}.json` !== f) throw new Error(`its id is "${x.id}", which doesn’t match the file name`); into.set(x.id, x); } catch (e) { this.problems.push(`${sub}/${f} was skipped: ${(e as Error).message}`); }
+        try {
+          const x = check(JSON.parse(fs.readFileSync(path.join(dir, sub, f), 'utf8')));
+          if (`${x.id}.json` !== f) throw new Error(`its id is "${x.id}", which doesn’t match the file name`);
+          into.set(x.id, x);
+        } catch (e) {
+          this.problems.push(`${sub}/${f} was skipped: ${(e as Error).message}`);
+        }
       }
     };
     load('characters', checkCharacter, this.characters);
@@ -60,18 +90,26 @@ export class Store {
     const run = (this.queue.get(key) ?? Promise.resolve()).then(fn, fn);
     const tail = run.catch(() => undefined);
     this.queue.set(key, tail);
-    void tail.then(() => { if (this.queue.get(key) === tail) this.queue.delete(key); });
+    void tail.then(() => {
+      if (this.queue.get(key) === tail) this.queue.delete(key);
+    });
     return run;
   }
-  private file(sub: string, id: string) { if (!SAFE.test(id)) throw new HttpError(400, 'Bad id.'); return path.join(this.dir, sub, `${id}.json`); }
-  private async trash(sub: string, id: string) { await fsp.rename(this.file(sub, id), path.join(this.dir, 'trash', `${sub}-${id}-${Date.now()}.json`)); }
+  private file(sub: string, id: string) {
+    if (!SAFE.test(id)) throw new HttpError(400, 'Bad id.');
+    return path.join(this.dir, sub, `${id}.json`);
+  }
+  private async trash(sub: string, id: string) {
+    await fsp.rename(this.file(sub, id), path.join(this.dir, 'trash', `${sub}-${id}-${Date.now()}.json`));
+  }
 
   saveCharacter(c: Character, isNew = false): Promise<Character> {
     return this.lock(`c/${c.id}`, async () => {
       const have = this.characters.get(c.id);
       if (!isNew) {
         if (!have) throw new HttpError(404, 'That character no longer exists.');
-        if (have.rev !== c.rev) throw new HttpError(409, 'This character was changed on another device.', { current: have });
+        if (have.rev !== c.rev)
+          throw new HttpError(409, 'This character was changed on another device.', { current: have });
       }
       const next = { ...c, rev: isNew ? 1 : c.rev + 1, updated: new Date().toISOString() };
       await writeJson(this.file('characters', c.id), next);
@@ -97,32 +135,75 @@ export class Store {
   /** Call inside lock(`f/${id}`). */
   async putEncounter(e: Encounter, soon = false): Promise<Encounter> {
     const next = checkEncounter({ ...e, rev: e.rev + 1, updated: new Date().toISOString() });
-    if (!soon) { await this.writeEncounter(next); this.encounters.set(e.id, next); return next; }
+    if (!soon) {
+      await this.writeEncounter(next);
+      this.encounters.set(e.id, next);
+      return next;
+    }
     // steps on the map come quickly, and a memory card is slow: these are written together a moment later
     this.encounters.set(e.id, next);
-    if (!this.late.has(e.id)) this.late.set(e.id, setTimeout(() => { void this.writeLate(e.id).catch((x) => console.error(x)); }, 1000));
+    if (!this.late.has(e.id))
+      this.late.set(
+        e.id,
+        setTimeout(() => {
+          void this.writeLate(e.id).catch((x) => console.error(x));
+        }, 1000),
+      );
     return next;
   }
   private late = new Map<string, ReturnType<typeof setTimeout>>();
-  private writeEncounter(e: Encounter) { clearTimeout(this.late.get(e.id)); this.late.delete(e.id); return this.lock(`w/${e.id}`, () => writeJson(this.file('encounters', e.id), e, false)); }
-  private async writeLate(id: string) { const e = this.encounters.get(id); if (e) await this.writeEncounter(e); else this.late.delete(id); }
+  private writeEncounter(e: Encounter) {
+    clearTimeout(this.late.get(e.id));
+    this.late.delete(e.id);
+    return this.lock(`w/${e.id}`, () => writeJson(this.file('encounters', e.id), e, false));
+  }
+  private async writeLate(id: string) {
+    const e = this.encounters.get(id);
+    if (e) await this.writeEncounter(e);
+    else this.late.delete(id);
+  }
   /** Before stopping: whatever is still waiting to be written. */
-  async flush() { await Promise.all([...this.late.keys()].map((id) => this.writeLate(id))); }
-  async dropEncounter(id: string) { clearTimeout(this.late.get(id)); this.late.delete(id); await this.lock(`w/${id}`, async () => undefined); await this.trash('encounters', id); this.encounters.delete(id); }
-  deleteCharacter(id: string) { return this.lock(`c/${id}`, async () => { if (!this.characters.has(id)) throw new HttpError(404, 'That character no longer exists.'); await this.trash('characters', id); this.characters.delete(id); }); }
+  async flush() {
+    await Promise.all([...this.late.keys()].map((id) => this.writeLate(id)));
+  }
+  async dropEncounter(id: string) {
+    clearTimeout(this.late.get(id));
+    this.late.delete(id);
+    await this.lock(`w/${id}`, async () => undefined);
+    await this.trash('encounters', id);
+    this.encounters.delete(id);
+  }
+  deleteCharacter(id: string) {
+    return this.lock(`c/${id}`, async () => {
+      if (!this.characters.has(id)) throw new HttpError(404, 'That character no longer exists.');
+      await this.trash('characters', id);
+      this.characters.delete(id);
+    });
+  }
 
   savePack(id: string, change: (have: Pack | undefined) => Pack | null) {
     return this.lock(`p/${id}`, async () => {
       const next = change(this.packs.get(id));
-      if (next === null) { if (this.packs.has(id)) { await this.trash('packs', id); this.packs.delete(id); } } else {
+      if (next === null) {
+        if (this.packs.has(id)) {
+          await this.trash('packs', id);
+          this.packs.delete(id);
+          this.onPacks();
+        }
+      } else {
         const ok = checkPack(next);
         await writeJson(this.file('packs', id), ok);
         this.packs.set(id, ok);
+        this.onPacks();
       }
       this.cache.clear();
     });
   }
-  packsFor(edition: Edition) { return [...this.builtin, ...this.packs.values()].filter((p) => p.edition === edition).sort((a, b) => rank(a) - rank(b)); }
+  packsFor(edition: Edition) {
+    return [...this.builtin, ...this.packs.values()]
+      .filter((p) => p.edition === edition)
+      .sort((a, b) => rank(a) - rank(b));
+  }
   content(edition: Edition) {
     let hit = this.cache.get(edition);
     if (!hit) {
@@ -136,3 +217,4 @@ export class Store {
     return hit;
   }
 }
+export const sha = (s: string) => createHash('sha256').update(s).digest('hex');

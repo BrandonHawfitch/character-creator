@@ -66,7 +66,9 @@ describe('at the table', () => {
   it('pact slots come back on a short rest', () => {
     let c = make('2014', 'warlock', 3, [8, 14, 14, 10, 10, 16]);
     const s = compute(c, c14);
-    expect(K.castingOptions(c, s, c14.spells.hex ?? c14.spells['charm-person'])).toEqual([{ slot: 2, pact: true, left: 2 }]);
+    expect(K.castingOptions(c, s, c14.spells.hex ?? c14.spells['charm-person'])).toEqual([
+      { slot: 2, pact: true, left: 2 },
+    ]);
     c = K.cast(c, s, c14.spells['charm-person'], { slot: 2, pact: true });
     expect(c.play.pactUsed).toBe(1);
     expect(K.shortRest(c, s).play.pactUsed).toBe(0);

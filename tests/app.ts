@@ -1,0 +1,81 @@
+/** A real server on a free port, with an empty data folder of its own that is deleted afterwards. */
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll } from 'vitest';
+import { createApp } from '../server/index.ts';
+import { newCharacter, type Character, type Edition } from '../shared/types.ts';
+
+type Options = Omit<Parameters<typeof createApp>[0], 'data'>;
+
+export function testApp(name: string, options: Options = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `loreforge-${name}-`));
+  const app = createApp({ data: dir, ...options });
+  let base = '';
+  beforeAll(async () => {
+    await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/`;
+  });
+  afterAll(async () => {
+    await app.store.flush();
+    app.server.closeAllConnections();
+    app.server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const url = (u: string) => base + u;
+  const call = async (method: string, u: string, body?: unknown, cookie = '', headers: Record<string, string> = {}) => {
+    const r = await fetch(base + u, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), cookie, ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return {
+      status: r.status,
+      cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '',
+      body: (await r.json().catch(() => null)) as any,
+    };
+  };
+  /** Sends something that isn’t JSON, such as a picture, and gives back the bytes of the answer. */
+  const raw = async (u: string, body: Uint8Array | string, cookie: string, type = 'application/octet-stream') => {
+    const r = await fetch(base + u, {
+      method: 'POST',
+      headers: { 'Content-Type': type, cookie },
+      body: body as BodyInit,
+    });
+    return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()) };
+  };
+  /** A new profile. The first one in an app is the DM. */
+  const join = async (who: string) => {
+    const r = await call('POST', 'profiles', { name: who });
+    return { cookie: r.cookie, id: r.body.id as string };
+  };
+  /** A finished human fighter for a profile. Returns the character’s id. */
+  const fighter = async (
+    who: { cookie: string; id: string },
+    as: string,
+    { edition = '2014', build = {} }: { edition?: Edition; build?: Partial<Character['build']> } = {},
+  ) => {
+    const c = newCharacter(edition, who.id, 'x');
+    const r = await call(
+      'POST',
+      'characters',
+      {
+        ...c,
+        name: as,
+        build: {
+          ...c.build,
+          done: true,
+          species: 'human',
+          abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 8, wis: 10, cha: 10 } },
+          levels: [{ class: 'fighter', hp: 'max' }],
+          ...build,
+        },
+      },
+      who.cookie,
+    );
+    if (r.status !== 200) throw new Error(`Couldn’t make ${as}: ${JSON.stringify(r.body)}`);
+    return r.body.id as string;
+  };
+  return { app, dir, url, call, raw, join, fighter };
+}

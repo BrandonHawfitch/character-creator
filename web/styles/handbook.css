@@ -1,0 +1,230 @@
+/* The handbook: documents to read and search. */
+.handbook .pagehead {
+  margin-bottom: 0.8rem;
+}
+.dot_ {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-left: 0.3rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.hbfind {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--bg);
+}
+.hbfind input {
+  flex: 1;
+}
+.hbcols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.hblist {
+  display: grid;
+  gap: 0.4rem;
+}
+.hblist > div > a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.hblist > .on > a {
+  border-color: var(--accent);
+}
+.new_ {
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.hbparts {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem 0 0.6rem;
+}
+.hbparts a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0.15rem 0.9rem;
+  text-decoration: none;
+}
+.hbparts a:hover {
+  text-decoration: underline;
+}
+.hbparts .sub a {
+  padding-left: 2rem;
+  font-size: 0.95rem;
+}
+.hbback {
+  display: none;
+}
+.hbtools {
+  margin-bottom: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.hits a {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+}
+.hits a:hover {
+  border-color: var(--accent);
+}
+.hits mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 800;
+}
+.hbtext {
+  max-width: 72ch;
+  font-size: 1.08rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+.hbtext > * + * {
+  margin-top: 0.85rem;
+}
+.hbtext :is(h2, h3, h4, h5, h6) {
+  scroll-margin-top: 4.6rem;
+}
+.hbtext .l1 {
+  font: 600 clamp(1.7rem, 1.4rem + 1.4vw, 2.4rem) / 1.1 var(--display);
+}
+.hbtext > .l2 {
+  margin-top: 2.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font: 600 clamp(1.4rem, 1.25rem + 0.7vw, 1.8rem) / 1.15 var(--display);
+}
+.hbtext > .l3 {
+  margin-top: 1.5rem;
+}
+.hbtext :is(ul, ol) {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.hbtext > :is(ul, ol) {
+  margin-top: 0.6rem;
+}
+.hbtext ul {
+  list-style: disc;
+}
+.hbtext li + li,
+.hbtext li > :is(ul, ol, p) {
+  margin-top: 0.35rem;
+}
+.hbtext table {
+  border-collapse: collapse;
+  line-height: 1.35;
+}
+.hbtext :is(th, td) {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.hbtext th {
+  background: var(--raise);
+}
+.hbtext blockquote {
+  margin: 0.85rem 0 0;
+  padding: 0.6rem 1rem;
+  border-left: 3px solid var(--accent);
+  background: var(--raise);
+  border-radius: 0 8px 8px 0;
+}
+.hbtext blockquote > * + * {
+  margin-top: 0.5rem;
+}
+.hbtext figure {
+  margin: 1rem 0 0;
+}
+.hbtext img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #fff;
+}
+.hbtext pre {
+  overflow-x: auto;
+  padding: 0.7rem;
+  background: var(--raise);
+  border-radius: 8px;
+}
+.hbtext hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 900px) {
+  .hbcols {
+    grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .hbside {
+    position: sticky;
+    top: 4.2rem;
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
+  }
+  .hbtoc {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .handbook.reading .hbside,
+  .handbook.reading .pagehead,
+  .hbpick {
+    display: none;
+  }
+  .handbook.reading .hbback {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 44px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .hbtoc {
+    margin-bottom: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+  .hbtoc summary {
+    min-height: 44px;
+    padding: 0.6rem 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+}

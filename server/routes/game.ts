@@ -1,0 +1,82 @@
+/** What goes on at the table: fights, maps, posts, scenes, the tournament and who is listening. */
+import { shown } from './shown.ts';
+import { newId } from '../store.ts';
+import { lost, type Route } from './call.ts';
+
+export const game: Route = async (c, app) => {
+  const { res, m, me, ok, bytes, file, picture, json, dmOnly, parts } = c;
+  const { pictures, table, stage, posts, tourney } = app;
+  const [a, id, sub] = parts;
+  if (a === 'live' && m === 'GET') return table.listen(res, me, c.ghost);
+  if (a === 'shown') return shown(c, app, id, sub);
+  if (a === 'table' && id === 'party' && m === 'GET') return ok(table.partyView());
+  if (a === 'table' && id === 'squares' && m === 'POST') return bytes(await table.squares(await json(), me));
+  if (a === 'posts') {
+    if (id === 'picture' && m === 'POST') {
+      dmOnly();
+      return ok(await posts.addPicture(await file(12_000_000)));
+    }
+    if (id === 'handout' && m === 'GET') return picture(await posts.picture(sub ?? '', me));
+    if (!id && m === 'GET') return ok(posts.view(me));
+    if (!id && m === 'POST') return ok(await posts.handle(me, await json()));
+    throw lost();
+  }
+  if (a === 'stage') {
+    if (id === 'picture' && m === 'POST') {
+      dmOnly();
+      return ok(await stage.addPicture(await file(12_000_000)));
+    }
+    if (id === 'scene' && m === 'GET') return picture(await stage.picture(sub ?? '', me));
+    if (!id && m === 'GET') return ok(stage.view(me));
+    if (!id && m === 'POST') return ok(await stage.handle(me, await json()));
+    throw lost();
+  }
+  if (a === 'tourney' && !id) {
+    if (m === 'GET') return ok(tourney.view(me));
+    if (m === 'POST') return ok(await tourney.handle(me, await json()));
+  }
+  if (a === 'handbook') {
+    if (id === 'picture' && m === 'POST') {
+      dmOnly();
+      await app.handbook.addPicture(sub ?? '', await file(12_000_000));
+      return ok();
+    }
+    if (id === 'picture' && m === 'GET') return picture(await app.handbook.picture(me, sub ?? ''));
+    if (id === 'titles' && m === 'GET') return ok(app.handbook.titles(me));
+    if (!id && m === 'GET') return ok(app.handbook.view(me));
+    if (!id && m === 'POST') {
+      dmOnly();
+      return ok(await app.handbook.handle(me, await json()));
+    }
+    throw lost();
+  }
+  if (a === 'kits') {
+    dmOnly();
+    if (!id && m === 'GET') return ok(app.kits.list());
+    if (!id && m === 'POST') return ok(await app.kits.add(await json()));
+    if (id && m === 'DELETE') return ok(await app.kits.remove(id));
+    throw lost();
+  }
+  if (a === 'maps') {
+    dmOnly();
+    if (!id && m === 'POST') {
+      const b = await file(25_000_000);
+      const made = newId();
+      await pictures.addSource(made, b);
+      return ok({ id: made });
+    }
+    if (id === 'squares' && m === 'POST') {
+      const b = await file(40_000_000);
+      const made = newId();
+      await pictures.addSquares(made, b);
+      return ok({ id: made });
+    }
+    if (sub === 'source' && m === 'GET') return picture(await pictures.source(id));
+    if (sub === 'squares' && m === 'GET') return bytes(await pictures.squares(id));
+    throw lost();
+  }
+  if (a === 'table' || a === 'fights' || a === 'party')
+    return ok(await table.handle(me, m, parts, m === 'POST' || m === 'PUT' ? await json() : undefined));
+
+  return false;
+};

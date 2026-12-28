@@ -2,15 +2,37 @@
  * The link between a browser and the AI helper on the same person's computer. The helper connects out to us with a
  * short code shown in the browser; after that, the browser's requests are queued here and the helper collects them.
  */
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { Block } from '../shared/import/blocks.ts';
 import type { ImportOptions, ImportResult } from '../shared/import/index.ts';
 import { HttpError } from './http.ts';
+import { sha } from './store.ts';
 
-export type Command = { type: 'install' } | { type: 'download'; model: string } | { type: 'cancel' } | { type: 'extract'; model: string; system: string; prompt: string; schema: unknown };
-export interface Job { id: string; type: Command['type']; model?: string; state: 'waiting' | 'running' | 'done' | 'failed'; note?: string; progress?: number; error?: string; result?: ImportResult; blocks?: Block[]; options?: ImportOptions }
-interface Helper { key: string; profile: string; status: Record<string, unknown>; seen: number; queue: (Command & { id: string })[]; wake?: () => void }
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+type Command =
+  | { type: 'install' }
+  | { type: 'download'; model: string }
+  | { type: 'cancel' }
+  | { type: 'extract'; model: string; system: string; prompt: string; schema: unknown };
+interface Job {
+  id: string;
+  type: Command['type'];
+  model?: string;
+  state: 'waiting' | 'running' | 'done' | 'failed';
+  note?: string;
+  progress?: number;
+  error?: string;
+  result?: ImportResult;
+  blocks?: Block[];
+  options?: ImportOptions;
+}
+interface Helper {
+  key: string;
+  profile: string;
+  status: Record<string, unknown>;
+  seen: number;
+  queue: (Command & { id: string })[];
+  wake?: () => void;
+}
 const AWAY = 45_000;
 
 export class AiLink {
@@ -29,9 +51,14 @@ export class AiLink {
   connect(code: unknown): string {
     this.wrong = this.wrong.filter((t) => t > Date.now() - 60_000);
     if (this.wrong.length >= 20) throw new HttpError(429, 'Too many wrong codes. Wait a minute.');
-    const k = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const k = String(code ?? '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
     const c = this.codes.get(k);
-    if (!c || c.until < Date.now()) { this.wrong.push(Date.now()); throw new HttpError(403, 'That code isn’t valid any more. Get a new one in the app.'); }
+    if (!c || c.until < Date.now()) {
+      this.wrong.push(Date.now());
+      throw new HttpError(403, 'That code isn’t valid any more. Get a new one in the app.');
+    }
     this.codes.delete(k);
     const key = randomBytes(24).toString('base64url');
     this.helpers.get(c.profile)?.wake?.();
@@ -49,7 +76,15 @@ export class AiLink {
     h.wake?.();
     if (!h.queue.length) {
       let timer: NodeJS.Timeout | undefined;
-      await Promise.race([new Promise<void>((r) => { h.wake = r; }), new Promise<void>((r) => { timer = setTimeout(r, 25_000); }), closed]);
+      await Promise.race([
+        new Promise<void>((r) => {
+          h.wake = r;
+        }),
+        new Promise<void>((r) => {
+          timer = setTimeout(r, 25_000);
+        }),
+        closed,
+      ]);
       clearTimeout(timer);
       h.wake = undefined;
     }
@@ -63,8 +98,17 @@ export class AiLink {
     j.state = 'running';
     if (typeof b.note === 'string') j.note = b.note.slice(0, 300);
     if (typeof b.progress === 'number') j.progress = Math.max(0, Math.min(1, b.progress));
-    if (typeof b.error === 'string') { j.state = 'failed'; j.error = b.error.slice(0, 600); } else if (b.done) {
-      try { if (j.type === 'extract') j.result = finish(j, b.answer); j.state = 'done'; } catch (e) { j.state = 'failed'; j.error = `The model’s answer couldn’t be used: ${(e as Error).message}`; }
+    if (typeof b.error === 'string') {
+      j.state = 'failed';
+      j.error = b.error.slice(0, 600);
+    } else if (b.done) {
+      try {
+        if (j.type === 'extract') j.result = finish(j, b.answer);
+        j.state = 'done';
+      } catch (e) {
+        j.state = 'failed';
+        j.error = `The model’s answer couldn’t be used: ${(e as Error).message}`;
+      }
     }
     if (j.state === 'done' || j.state === 'failed') delete j.blocks;
   }
@@ -75,7 +119,8 @@ export class AiLink {
     const mine = this.jobs.get(profile) ?? new Map<string, Job>();
     this.jobs.set(profile, mine);
     if (cmd.type !== 'cancel') {
-      if ([...mine.values()].some((j) => j.state === 'waiting' || j.state === 'running')) throw new HttpError(409, 'The helper is still busy with the last thing you asked.');
+      if ([...mine.values()].some((j) => j.state === 'waiting' || j.state === 'running'))
+        throw new HttpError(409, 'The helper is still busy with the last thing you asked.');
       mine.clear();
       mine.set(id, { id, type: cmd.type, model: 'model' in cmd ? cmd.model : undefined, state: 'waiting', ...more });
     }
@@ -87,7 +132,16 @@ export class AiLink {
     const h = this.helpers.get(profile);
     const connected = !!h && Date.now() - h.seen < AWAY;
     const jobs = [...(this.jobs.get(profile)?.values() ?? [])];
-    if (!connected) for (const j of jobs) if (j.state === 'waiting' || j.state === 'running') { j.state = 'failed'; j.error = 'The helper stopped responding.'; }
-    return { connected, status: connected ? h!.status : null, jobs: jobs.map(({ blocks: _b, options: _o, ...j }) => j) };
+    if (!connected)
+      for (const j of jobs)
+        if (j.state === 'waiting' || j.state === 'running') {
+          j.state = 'failed';
+          j.error = 'The helper stopped responding.';
+        }
+    return {
+      connected,
+      status: connected ? h!.status : null,
+      jobs: jobs.map(({ blocks: _b, options: _o, ...j }) => j),
+    };
   }
 }

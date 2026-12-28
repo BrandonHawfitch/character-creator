@@ -1,0 +1,415 @@
+/* What the DM puts on the table, on phones and on a big screen. */
+/* what the DM puts on the table */
+.viewpick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.viewpick button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.weather {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+.effects {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.effects > * {
+  grid-area: 1 / 1;
+}
+.confetti {
+  width: 100%;
+  height: 100%;
+}
+.flash_ {
+  width: 100%;
+  height: 100%;
+  background: #f3f7ff;
+  animation: flash_ 0.85s ease-out both;
+}
+@keyframes flash_ {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.bigwords {
+  max-width: 92vw;
+  padding: 0.4em 0.7em;
+  font: 700 clamp(2.4rem, 9vw, 8rem)/1.05 var(--display);
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  border-radius: 0.3em;
+  animation: pop_ 0.35s ease-out;
+}
+.bigdie {
+  display: grid;
+  place-items: center;
+}
+.bigdie > * {
+  grid-area: 1 / 1;
+}
+.bigdie svg {
+  width: min(60vmin, 26rem);
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 10px 30px #0009);
+}
+.bigdie .edge_ {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.bigdie b {
+  font: 700 min(20vmin, 9rem)/1 var(--display);
+  color: var(--ink);
+}
+.bigdie:not(.done) b {
+  opacity: 0.6;
+}
+.bigdie:not(.done) svg {
+  animation: roll_ 0.5s linear infinite;
+}
+.bigdie.done {
+  animation: pop_ 0.3s ease-out;
+}
+.bigdie span {
+  align-self: end;
+  margin-bottom: 14%;
+  color: var(--soft);
+  font-size: min(4vmin, 1.4rem);
+}
+@keyframes pop_ {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+@keyframes roll_ {
+  25% {
+    rotate: 14deg;
+  }
+  75% {
+    rotate: -14deg;
+  }
+}
+.shaken {
+  animation: shake_ 0.6s linear;
+}
+@keyframes shake_ {
+  10%,
+  50%,
+  90% {
+    translate: -7px 3px;
+  }
+  30%,
+  70% {
+    translate: 8px -4px;
+  }
+}
+.scene {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  text-align: center;
+}
+.scene img {
+  max-width: 100%;
+  max-height: 60dvh;
+  border-radius: 10px;
+}
+.scene h2 {
+  font-size: clamp(1.6rem, 5vw, 2.6rem);
+}
+.scenewords {
+  display: grid;
+  gap: 0.8rem;
+  width: 100%;
+  justify-items: center;
+}
+.scene .letter {
+  max-width: 46rem;
+}
+.nowscene {
+  padding: 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.nowscene img {
+  max-height: 12rem;
+}
+.scores {
+  list-style: none;
+  width: min(100%, 46rem);
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+}
+.scores li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.5rem 0.9rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.score {
+  font-size: 1.5em;
+  font-variant-numeric: tabular-nums;
+}
+.score small {
+  color: var(--soft);
+  font-size: 0.6em;
+}
+.scoren {
+  min-width: 3.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.pips i {
+  width: 1.3em;
+  height: 1.3em;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+}
+.pips i.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.scorebar {
+  flex: 1 1 8rem;
+  height: 0.8em;
+  border-radius: 9px;
+  background: var(--raise);
+  overflow: hidden;
+}
+.scorebar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+.stagescreen {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  padding: clamp(1rem, 4vw, 4rem);
+}
+.scene.big {
+  gap: 2rem;
+}
+.scene.big img {
+  max-height: 72dvh;
+}
+.scene.big h2 {
+  font-size: clamp(2.6rem, 7vw, 6rem);
+  line-height: 1.05;
+}
+.scene.big .scenewords {
+  font-size: clamp(1.2rem, 2.2vw, 2.1rem);
+}
+.scene.big .scores {
+  width: min(86vw, 70rem);
+}
+.scene.big.fill img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  border-radius: 0;
+}
+.scene.big.fill .scenewords {
+  position: relative;
+  z-index: 1;
+  padding: 1.2rem 2rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+.blankscreen {
+  min-height: 100dvh;
+  background: #000;
+}
+.screen.maponly {
+  max-width: none;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1rem;
+}
+.screen.maponly .board {
+  height: 100%;
+  border-radius: 12px;
+}
+.scorerow label {
+  display: grid;
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+.scorerow > .grow {
+  min-width: 6rem;
+  width: auto;
+  align-self: end;
+}
+.scorerow .iconbtn {
+  align-self: end;
+}
+.showing_ {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 700;
+}
+.showing_ a {
+  color: inherit;
+  padding: 0.5rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash_ {
+    display: none;
+  }
+  .bigwords,
+  .bigdie,
+  .bigdie svg {
+    animation: none !important;
+  }
+}
+/* a phone held sideways has no room for two bars that stay put */
+@media (max-height: 560px) {
+  .turnbar {
+    position: static;
+  }
+}
+/* the shadow lifts the die above plain text, so its number has to be lifted too */
+.bigdie b,
+.bigdie span {
+  position: relative;
+  z-index: 1;
+}
+/* so that whatever is scrolled to doesn't end up under the bar at the bottom */
+@media (max-width: 999px), (max-height: 560px) {
+  html:has(.actbar) {
+    scroll-padding-bottom: 10rem;
+  }
+}
+.startpoint {
+  padding-bottom: 0.9rem;
+  margin-bottom: 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* the table inside the app, and the DM's look at it */
+.tablemap {
+  height: min(56dvh, 40rem);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+}
+.tablemap .board {
+  height: 100%;
+}
+.dark_ {
+  background: #000;
+  color: #eee;
+}
+.ontable img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+.ontable .panel {
+  border-color: var(--accent);
+}
+.mirror {
+  position: relative;
+  width: 100%;
+  max-width: 60rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #000;
+}
+.mirror iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1280px;
+  height: 720px;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.phoneframe {
+  width: min(100%, 390px);
+  height: min(78dvh, 800px);
+  border: 8px solid var(--ink);
+  border-radius: 26px;
+  background: var(--bg);
+}
+/* table tools stand beside what is on a big screen, never over it */
+@media (min-width: 801px) {
+  main:has(> .screenposts) {
+    --posts: clamp(18rem, 30vw, 36rem);
+    padding-left: calc(var(--posts) + 3rem) !important;
+  }
+  main:has(> .screenposts img) {
+    --posts: 44vw;
+  }
+  main > .screenposts {
+    width: var(--posts);
+    max-width: none;
+    max-height: calc(100dvh - 3rem);
+    overflow: hidden;
+  }
+  main > .screenposts .panel {
+    min-width: 0;
+    width: 100%;
+  }
+}
+@media (max-width: 800px) {
+  main > .screenposts {
+    position: static;
+    max-width: none;
+  }
+  main:has(> .screenposts) {
+    display: block;
+    height: auto;
+  }
+  main:has(> .screenposts) > .board {
+    height: 60dvh;
+  }
+}
+.tabs.plain a[aria-current] {
+  border-bottom-color: var(--accent);
+}

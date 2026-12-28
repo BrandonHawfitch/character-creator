@@ -9,11 +9,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const APP = ['Dockerfile', '.dockerignore', 'hub.json', 'README.md', 'package.json', 'package-lock.json', 'server', 'shared', 'content', 'helper', 'web', 'vite.config.ts', 'tsconfig.json'];
-const DATA = ['profiles.json', 'characters', 'packs']; // sign-ins and trash stay here
+const APP = [
+  'Dockerfile',
+  '.dockerignore',
+  'hub.json',
+  'README.md',
+  'package.json',
+  'package-lock.json',
+  'server',
+  'shared',
+  'content',
+  'helper',
+  'web',
+  'vite.config.ts',
+  'tsconfig.json',
+];
+const DATA = ['profiles.json', 'characters', 'packs', 'handbook.json', 'handbook']; // sign-ins and trash stay here
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
-export const remoteApp = (dir = '') => `set -eu
+const remoteApp = (dir = '') => `set -eu
 P=${quote(dir)}
 if [ -z "$P" ]; then
   for c in $(docker ps -q 2>/dev/null || true); do
@@ -38,7 +52,7 @@ mv "$N" "$D"
 rm -rf "$O"
 echo "Copied to $D"`;
 
-export const remoteData = (port: number, force = false) => `set -eu
+const remoteData = (port: number, force = false) => `set -eu
 C=$(docker ps -q --filter publish=${port} | head -n 1)
 if [ -z "$C" ]; then echo "Loreforge isn't running on port ${port}. Launch it in the hub first, then run this again." >&2; exit 1; fi
 if ! docker exec "$C" grep -q '"name": "loreforge"' /app/package.json; then echo "Port ${port} belongs to another app. Nothing was changed." >&2; exit 1; fi
@@ -59,22 +73,43 @@ function sendFiles(host: string, cwd: string, files: string[], script: string): 
     tar.on('error', reject);
     tar.stdout.pipe(ssh.stdin, { end: false });
     // on a tar failure, cut the connection so the Pi sees a broken archive, not a short one
-    tar.on('close', (code) => { if (code) { ssh.kill(); reject(new Error('Could not pack the files.')); } else ssh.stdin.end(); });
+    tar.on('close', (code) => {
+      if (code) {
+        ssh.kill();
+        reject(new Error('Could not pack the files.'));
+      } else ssh.stdin.end();
+    });
     ssh.on('close', (code) => resolve(code ?? 1));
   });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const args = process.argv.slice(2);
-  const opt = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
+  const opt = (name: string) => {
+    const i = args.indexOf(name);
+    return i < 0 ? undefined : args[i + 1];
+  };
   const host = opt('--host') ?? 'pi-node-1';
   const port = JSON.parse(fs.readFileSync(path.join(root, 'hub.json'), 'utf8')).port as number;
   const data = args.includes('--data');
   const cwd = data ? path.join(root, 'data') : root;
   const files = (data ? DATA : APP).filter((f) => fs.existsSync(path.join(cwd, f)));
-  if (!data && files.length < APP.length) throw new Error(`Missing: ${APP.filter((f) => !files.includes(f)).join(', ')}`);
+  if (!data && files.length < APP.length)
+    throw new Error(`Missing: ${APP.filter((f) => !files.includes(f)).join(', ')}`);
   console.log(`Connecting to ${host}. Type your SSH key's passphrase if asked.`);
-  const code = await sendFiles(host, cwd, files, data ? remoteData(port, args.includes('--force')) : remoteApp(opt('--dir')));
-  if (code) { console.error('\nNot finished. See the message above.'); process.exit(1); }
-  console.log(data ? '\nNow press Restart on Loreforge in the hub, so it reads them. Do this before anyone uses it.' : '\nNow open the hub at http://pi-node-1.local:4000 and press Launch on Loreforge. If it was already there, press Rebuild (Admin).');
+  const code = await sendFiles(
+    host,
+    cwd,
+    files,
+    data ? remoteData(port, args.includes('--force')) : remoteApp(opt('--dir')),
+  );
+  if (code) {
+    console.error('\nNot finished. See the message above.');
+    process.exit(1);
+  }
+  console.log(
+    data
+      ? '\nNow press Restart on Loreforge in the hub, so it reads them. Do this before anyone uses it.'
+      : '\nNow open the hub at http://pi-node-1.local:4000 and press Launch on Loreforge. If it was already there, press Rebuild (Admin).',
+  );
 }

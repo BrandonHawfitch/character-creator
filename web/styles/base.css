@@ -1,0 +1,371 @@
+/* Colors, type, buttons and fields, and the frame around every page. */
+@import '@fontsource-variable/grenze-gotisch/index.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/400-italic.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+@import '@fontsource/alegreya-sans/800.css';
+
+:root {
+  --hue: 75;
+  --bg: #171d20;
+  --panel: #20282c;
+  --raise: #2a3439;
+  --line: #3d4a50;
+  --edge: #82939b;
+  --ink: #ecf0ee;
+  --soft: #b3c0c2;
+  --accent: oklch(0.81 0.105 var(--hue));
+  --accent-ink: oklch(0.2 0.04 var(--hue));
+  --tint: oklch(0.32 0.045 var(--hue));
+  --bad: #ff9d8f;
+  --good: #8fd6a4;
+  --hp: #58b877;
+  --shadow: 0 8px 30px #0008;
+  --display: 'Grenze Gotisch Variable', 'Alegreya Sans', serif;
+  --body: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #e6ebe6;
+  --panel: #f8faf7;
+  --raise: #eaf0ea;
+  --line: #c0ccc4;
+  --edge: #66766f;
+  --ink: #1a2422;
+  --soft: #475651;
+  --accent: oklch(0.45 0.105 var(--hue));
+  --accent-ink: #fff;
+  --tint: oklch(0.92 0.035 var(--hue));
+  --bad: #a32416;
+  --good: #1d6a38;
+  --hp: #2f8a4e;
+  --shadow: 0 8px 30px #2433;
+  color-scheme: light;
+}
+/* accent values depend on --hue, so they are worked out again wherever it changes */
+[style*='--hue'] {
+  --accent: oklch(0.81 0.105 var(--hue));
+  --accent-ink: oklch(0.2 0.04 var(--hue));
+  --tint: oklch(0.32 0.045 var(--hue));
+}
+[data-theme='light'] [style*='--hue'] {
+  --accent: oklch(0.45 0.105 var(--hue));
+  --accent-ink: #fff;
+  --tint: oklch(0.92 0.035 var(--hue));
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 1.0625rem/1.45 var(--body);
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+fieldset,
+table {
+  margin: 0;
+  padding: 0;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1 {
+  font-family: var(--display);
+  font-weight: 600;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(2.1rem, 1.6rem + 2.2vw, 3.2rem);
+}
+h2 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h3 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+h4 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+small {
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.icon {
+  width: 1.35em;
+  height: 1.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  vertical-align: -0.3em;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+.btn,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+.btn {
+  min-height: 44px;
+  padding: 0.35rem 0.95rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--raise);
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+button:hover:not(:disabled),
+.btn:hover {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.primary small {
+  color: inherit;
+}
+.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--accent);
+}
+.danger {
+  color: var(--bad);
+}
+.iconbtn {
+  padding: 0;
+  width: 44px;
+  background: none;
+  border-color: transparent;
+}
+input:not([type='radio'], [type='checkbox'], [type='file']),
+select,
+textarea {
+  min-height: 44px;
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+}
+textarea {
+  min-height: 7rem;
+  resize: vertical;
+  line-height: 1.45;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+  flex: none;
+  margin: 0;
+}
+input.num {
+  width: 5.2rem;
+  text-align: center;
+  font-weight: 700;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+.field > span {
+  font-weight: 700;
+}
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.row.end {
+  justify-content: flex-end;
+}
+.row.between {
+  justify-content: space-between;
+}
+.stack {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+.stack > * {
+  min-width: 0;
+}
+.tight {
+  gap: 0.5rem;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.soft {
+  color: var(--soft);
+}
+.note {
+  padding: 0.6rem 0.85rem;
+  border-left: 3px solid var(--edge);
+  background: var(--raise);
+  border-radius: 0 8px 8px 0;
+}
+.note.bad {
+  border-color: var(--bad);
+}
+.edition {
+  display: inline-block;
+  padding: 0 0.55rem;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.55;
+}
+.edition.e2024 {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+/* frame */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.5rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.brand {
+  font: 600 1.6rem/1 var(--display);
+  color: var(--ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.brand .icon {
+  color: var(--accent);
+}
+.top nav {
+  display: flex;
+  gap: 0.25rem;
+  margin-right: auto;
+}
+.top nav a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 0.7rem;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  border-bottom: 3px solid transparent;
+}
+.top nav a[aria-current] {
+  border-color: var(--accent);
+}
+main {
+  padding: clamp(1rem, 3vw, 2rem);
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+}
+.panel > h2,
+.panel > h3 {
+  margin-bottom: 0.7rem;
+}
+.pagehead h1 + p,
+h2.big + p {
+  margin-top: 0.35rem;
+}
+.panel.tight > p + button {
+  margin-top: 0.4rem;
+}
+.pagehead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}

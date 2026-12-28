@@ -1,0 +1,203 @@
+# Using Loreforge
+
+For installing and updating it, see the [README](../README.md).
+
+- [For players](#for-players)
+- [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what)
+- [Table tools](#table-tools): votes, messages, handouts and more
+- [Adding content](#adding-content): forms, books, importing
+
+Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is under your name at the top right, with the theme and your PIN.
+
+## For players
+
+**Joining.** Scan the DM's QR code, or open the address they give you. Pick your profile, or make one; a PIN is optional and keeps others out of your characters.
+
+**Making a character.** Press **New character** and choose the edition first: a 2014 character stays a 2014 character. Then go through class, race or species, background, abilities, spells and equipment, in any order. The review lists what is still open. For a higher level, choose the starting level under **Class**. Everything saves by itself.
+
+- Values show how they came about when you press them, and can be overridden there. An override is always marked.
+- Starting equipment can be taken once, and handed back to choose again.
+- **Level up** asks only for what the new level brings.
+
+**Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
+
+**At the table.** During a fight or while exploring:
+
+- **Table** is what the DM is showing everyone. Beside it are the turn order, where you roll initiative and end your turn, and the party.
+- **Map** shows what your character sees. Drag or pinch to look around; that never moves you. The arrow pad does: freely while exploring, and in a fight on your turn, with the feet you have left beside it. You can take steps back until one reveals something.
+- **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door.
+- **My actions**, on the map, opens your **Play** page, where everything you can do has a button. Attacks and spells roll there, and once you use something the DM sees it.
+- Tap an object beside you to pick it up. If the DM allows it, **Snatch** takes one from whoever carries it, and **Use** opens something that heals.
+- The **book** opens the **Handbook**: rules and notes the DM shared, with a search over all of them.
+- The **envelope** holds everything the DM sent you, and is where you write to them.
+
+**When you're out of a fight,** you may still have a say. If the DM lets the audience take part, your **Table** and **Map** pages show what you can choose from. Pick one, and who or where it's for. You can change your mind until the DM makes one of them happen. The DM can also hand you a monster to play: move it with the arrow pad on its turn, and suggest its damage.
+
+## Running a game
+
+Only DMs see the **DM screen**.
+
+- **Encounters:** prepare fights with monsters and characters, file them in folders, copy, export and reuse them. Exported encounters can be imported several at a time. In a fight, press `?` for the keyboard shortcuts.
+- **Party:** everyone's hit points, passive scores, conditions and spell slots, with damage, rests and rolls for several at once.
+- **Maps:** maps that stand on their own, for exploring without a fight.
+- **Table:** what everyone is shown, on a big screen and on their own devices. See [below](#the-table-and-who-sees-what).
+- **Table settings:** what players may see.
+- **Handbook** (the book at the top of every page): documents for players. See [below](#the-handbook).
+
+Characters in a fight are the real ones: damage shows on the player's own sheet, and the other way round. Players follow along under **Table**, where they can roll initiative, end their turn and suggest damage. A character starts concentrating by casting the spell on their own sheet.
+
+Monsters are library entries, so you can create, copy, edit and import them in the **Workshop**. It reads pasted stat blocks and Improved Initiative's exported JSON.
+
+Players' suggestions and the undo history are lost when the server restarts. Fights aren't.
+
+### The battle map
+
+Make one under **DM screen > Maps**, or open an encounter and switch from **List** to **Map**. Start from a picture (a name such as `Cave 30x20.jpg` sets the grid by itself) or an empty grid of up to 80 × 80 squares, or copy one of your maps.
+
+**What players see** is behind one button at the top, which also says how it is now, such as **Only you see this** or **Players: exploring**. It holds showing or hiding the map, when players may move, and **Invite**.
+
+**Exploring.** Press **Show to players** there and everyone walks around together: no turns, no counted feet. **Players may move: Not now** pauses them. **Undo** takes back your own changes, never the players' steps.
+
+**Fighting.** Press **Start combat** on the same map. Tick who takes part, and from then on players move on their own turn; positions and explored squares stay. **Add** brings in a prepared encounter. Ending the fight goes back to exploring.
+
+- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. Select someone to give movement back, change their size or give them a torch.
+- **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
+- **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. **Fog for** chooses whose fog you change, and **Painted now** lists all of it. Point at a square to read who sees it, or why not.
+- **Alliances:** who is in a group with whom. **Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
+- **Setup:** the starting point (below), light, picture and size, and rules.
+- On a phone, the map stays at the top while you use the other tools beneath it.
+- **See as**, on the map at the top left, shows you exactly what one person, a group or the table sees. It changes nothing for the players. The arrow beside it hides the tools, for a larger map.
+
+**The starting point** is the state you want to be able to go back to. Save it under **Setup** when the map is ready to play. Only you change it; starting or ending combat never does. **Put the map back…** then lets you tick what goes back: positions, doors, explored squares, painted fog, groups, or walls, terrain and lights. You can also go back to when combat last started. **More > Reset the encounter…** heals the monsters and clears initiative, and leaves the map as it is unless you choose otherwise. A copy of an encounter begins at its starting point.
+
+Players open the **Map** tab once you show a map or start a fight on it. Dragging and pinching only moves the view; the arrow pad moves the character, and in a fight only on their own turn and within their speed. Tapping a door beside the character opens or closes it, and tapping the right piece of wall opens a secret door. Either way the character has to be standing right beside it; from farther away a secret door gives the same answer as a plain wall. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the table shows only what every character can see, and says so when that is nothing.
+
+**Invite players** with the QR code under **Invite**, in the players button on a map. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
+
+Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
+
+### Staying unseen
+
+A player's map has a **Hide** button. It opens two choices:
+
+- **I'm invisible** puts the Invisible condition on their sheet and takes them off everyone else's map, turn order and table at once. Only allies who share sight, and creatures with blindsight, truesight or tremorsense in range, still see them. **Become visible** ends it. It doesn't end by itself when they attack.
+- **Roll Stealth** hides them. The app rolls, or they type in their own d20. In a fight that is once a turn, and it doesn't take their action for them. Someone hiding in the open is still seen. In dim light, or for someone with darkvision in the dark, it takes a passive Perception of at least their Stealth. Behind a wall nobody sees them anyway.
+
+Someone who is only invisible isn't silent. When their turn ends, rivals within 30 feet learn which square they are in: it gets a mark with a question mark on those maps, but no name. Whoever is also hiding is noticed only by a passive Perception of at least their Stealth. The distance is **Someone invisible is noticed within** in **Table settings**, and can be switched off.
+
+They keep moving with the arrow pad as usual. Whoever walks into an unseen creature is told that something is in the way. A carried light still shows, and so does anything that glows.
+
+On your own map an unseen creature is faint, with a dashed ring. Select it to open **Who notices**, which lists every rival with their passive Perception, how far away they are, and whether they see it, might hear it within 30 feet, or don't notice. **Point out** shows its square for a few seconds to that player alone, for when you rule that they heard it. You can also set the Stealth number by hand, end the hiding, or roll for your monsters with **Roll to hide**.
+
+### Contests between players
+
+- **Free-for-all** is in the window that starts combat, under **More**, and under **Alliances** on the map. Every character is on their own, rivals block each other's way, and they see each other's health only in words. You can still put some in a group.
+- **Time for a character's turn**, under **Table settings**, counts down for everyone and warns at 10 seconds. It never ends a turn by itself, and monsters have no limit. Click the clock in a fight, or **More > Time for a turn…**, to change it at any moment for that fight, or to give one turn longer. **+30 s** does that with one press.
+- **Knock out** takes someone out of the fight and off the map with at least 1 hit point, and notes their place. It is offered when a character drops to 0 in a free-for-all, and is otherwise under **More**. They can go on watching: everything you haven't hidden, or only what everyone still in can see (**Table settings**).
+- **Finished**, under **More**, is for a race: whoever gets there leaves the fight with the best place that is left, and takes along what they carry.
+- **More > The audience…** lets those who are out take part. Write down what they can choose from, such as a healing crate, a gust or a spotlight, or keep the three that are there. Each says whether it is for a creature or a square, and can put a condition on one or an object on the other. Once a round they choose on their phones, and a bar in the fight shows you what they want, the most wanted first. Press one to do it: the crate lands, the condition goes on, and everyone is told. What it does beyond that is up to you.
+- **Played by**, on a monster in a fight, hands it to a player. They move it from their own map on its turn, read its stat block, end its turn and suggest its damage, which you accept as usual.
+- **Always acts on this initiative**, under **Add > Quick**, is for a lair, a trap or the place itself. It is never rolled and goes last in a tie. Players see its name in the turn order unless you hide it.
+- **Point at a square**, on the map's **Move** tab, shows a ring for a few seconds: to everyone, to those selected, or to characters within 30 or 60 ft.
+- **Height in feet** is under **On the map** once someone is selected. It counts for distances, and someone high enough passes over others and rough ground. **Setup > Rules on this map** has a limit.
+- **Counters**, under **More** in a fight, count anything: one number for each character, or one for everyone. You choose who sees them. Select someone and press **Count** to change theirs.
+- **Add > From parts** puts a creature together from a parts list, such as a golem from a frame, a core and a weapon. Import the list once, send all the parts to players' phones as a handout, then choose what they built and how well, and who runs it. It joins the fight with its hit points, AC and speed, and its parts are at the top of that player's **Play** page. The file is described in [CONTENT-FORMAT](CONTENT-FORMAT.md).
+- To let a player run any other creature, make a character with no class, open its sheet, and set its hit points, AC and speed by hand. On its details page, choose the player under **Played by**. They move it from their own phone, and damage lands on its sheet.
+- **New event**, on the **Party** page, brings back everything that works once per event. Hit points and conditions only if you tick them.
+
+**The Areas tab** on the DM's map has four more tools:
+
+- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way.
+- **Falling floor** splits the map into tiles that give warning, then fall. By itself that happens as each round begins: some at random, and the outer ring every so many rounds. Walkers can't enter a gap, fliers with a height can. You are told who has no floor left, and decide what happens.
+- **Rooms** cuts the map into square rooms, for a maze that moves. Pick how many; blue lines on the map show the cut before you make it.
+  - **Move rooms:** drag a room on the map, and its whole row or column slides along by one room. The room pushed out comes back in at the other end. Walls, people, areas and objects inside go along. Click a room to choose it, then slide it with the arrows (the arrow keys work too), **Turn** it, or tick **This room never moves**.
+  - **Doorways:** click a circle between two rooms to open or close the way.
+  - **Put the rooms back** returns every room to where it began.
+  - **Remove the rooms…** takes them off the map. Their walls go too, and walls that stood there before come back, unless you choose to keep them.
+- **Objects** can be picked up and put down by players beside them, on their turn. They can glow, and be worth something. Whoever is knocked out drops everything.
+  - **Rivals can snatch it from whoever has it:** a rival beside them uses their action, and the app rolls the better of Athletics and Sleight of Hand against the better of Athletics and Acrobatics. A tie keeps it where it is. One try a turn.
+  - **Heals** makes it something to use up, as a bonus action.
+
+### A tournament
+
+**DM screen > Tournament** runs an evening of several games. Choose who takes part, then add rounds or paste a whole program. Players see nothing until you tick **Open for players**; of a round marked **Secret** they are told only that there is one more, until you reveal it.
+
+1. **The game.** Open the vote. Each vote is a ticket, and **Draw** picks one of them while everyone watches. If all agree, it is certain. Or choose a game yourself.
+2. **Bets.** Players bet on who comes 1st or in the top 3, or on a team (which pays more the more teams there are), and can wager against each other.
+3. **The result.** Give places by hand or fill them in from a fight. Points, bets and wagers are settled together. **Correct it** works everything out again.
+
+Players have their own page under **Table > Tournament** with their points, tokens, secret pick and history. Nobody else sees their tokens, votes or bets, except DMs. **Show on the table** puts the vote, the draw and the standings there. Points, prices and payouts are under **More > Rules and payouts**. There you also choose what the tokens to bet are called, and what players call the round they secretly pick to count double. Either can be left out: untick both and it is only votes and points. Everything is kept in `data/tournament.json`.
+
+### The handbook
+
+The **book** at the top of every page opens it. **Add documents** takes Markdown or text files, several at once, with their pictures; or write one there. Headings become a list of contents, and the search looks through every document and jumps to the place.
+
+A new document is only yours. **Share** it with everyone, or with some players, whenever you like: a list of rules before the game, the next part when it begins. It appears on their devices at once. Adding a file with the same name again replaces the old text and stays shared. Documents are kept in `data/handbook.json`, their pictures in `data/handbook/`.
+
+### The table, and who sees what
+
+- **The DM** sees and controls everything. **What players see** shows the table, or any player's own device as they see it. It is only to look at: nothing done there changes anything.
+- **The table** is one shared view that the DM controls. The big screen and every player's **Table** page show the same thing.
+- **A player's own device** also has what is theirs: their sheet, the turn order with their own actions, the party, their own map and their inbox.
+
+**DM screen > Table** controls the table, with a live preview.
+
+- **Follow the game** shows the map or turn order when there is one. **Map only**, **Turn order**, **The party**, **Tournament** and **Blank** hold it on one thing.
+- **Scenes** are for everything else: a place, a riddle, a minigame. Each can have a picture, a title, text, scores, and tracks that fill up. Prepare them ahead; players know nothing of a scene until you show it. While one is on, change its scores, hide a line, or have one name picked at random.
+- **Weather** lies over whatever is showing. **Effects** play once: lightning, shaking, confetti, a big die, or your own words.
+- **Put the table on a big screen** has the link for a TV, monitor or tablet. Anyone on your network with the link can open it.
+
+The table's map shows only what every character may see. A player's own **Map** shows what their character sees, and is where they move. Scenes are kept in `data/stage.json` and their pictures in `data/scenes/`.
+
+## Table tools
+
+The envelope at the top of every page opens the DM's tools: **votes**, **questions**, **messages**, **handouts**, **roll requests** and **timers**. What you send slides in on each player's screen, on whatever page they're on, and stays in their **Inbox**. When several are waiting, the ones that need an answer come first. What goes to everyone is on the table too, where players can answer it; what goes to chosen players stays private unless you tick **Also on the table**. The table never shows answers to questions or the results of rolls, only how many are in, and a message leaves it after two minutes. Players can also write **notes to the DM** there.
+
+- **Workshop > Table tools** switches each tool on or off. It takes effect at once: with a tool off, nothing new can be sent and players can't answer, but they can still read what they have.
+- **Keep for later** prepares something before the game. Players don't know of it until you send it.
+- You always see who voted for what. For each vote you choose whether players see nothing, totals or names, and when. They're told before they vote.
+- Answers, replies and notes are only ever sent to DMs. Every DM profile sees all of them.
+- Rolls use the character's own bonus. Players can also enter what their own d20 shows.
+
+Everything is kept in `data/posts.json`, and handout pictures in `data/handouts/`.
+
+## Adding content
+
+Only DM profiles can do this. Everything is in the **DM workshop**:
+
+- **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
+- **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
+- **Import** is described below.
+- **Packs** exports and deletes whole content files.
+
+**Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
+
+For a class, use its main page. Subclasses and option lists on other pages are offered next, and one button reads all the ticked ones. A subclass you already have from a whole-library file is ticked, and the page's version replaces it. The built-in class itself stays unless you tick it. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
+
+The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
+
+### Moving a whole library
+
+`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, open **DM workshop > Import**, choose the rules, pick the file, and press **Add the whole file**. Uploading a newer export replaces the older one.
+
+Files in `data/fills/` improve entries on the way out, for example with real descriptions where a source only says "see rules". `data/` is private: exports can contain text based on published books.
+
+To test the importer against saved pages, put them in `data/import-tests/` and run `npm run check-import`.
+
+Kammerer custom data files can go through the same page, or be converted from the command line:
+
+```
+npm run import-kammerer -- "../DnD Scraper/CustomBuilderFull.json"
+```
+
+That file has already been converted to `data/packs/custom-builder-full.json`. It contains text from published books, so `data/` is excluded from git. Keep it private.
+
+### The AI helper
+
+Optional, for pages the normal reader can't follow. The model runs on the computer you're browsing from, not on the Pi.
+
+1. In **DM workshop > Import**, choose the edition, then **AI helper**, then **Get a connection code**.
+2. Run the command it shows in a terminal on your PC. It needs Node.js 20 or newer.
+3. Pick a model and download it (2.5 to 12 GB), or use one you already have in Ollama.
+
+The helper connects out to Loreforge and only sorts text. Everything it downloads is in `.loreforge-ai` in your home folder; delete that to remove it.

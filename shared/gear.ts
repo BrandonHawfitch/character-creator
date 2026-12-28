@@ -1,21 +1,32 @@
 /** Starting equipment: taken once, remembered, and handed back exactly. Also what can be worn together. */
 import type { Character, Content, GearChoice, InventoryEntry, Item } from './types.ts';
+import { uid } from './util.ts';
 
-export interface GearGroup { from: string; choice: GearChoice }
-export interface Taken { option: number; picks: string[][] }
-const uid = () => Math.random().toString(36).slice(2, 10);
+interface GearGroup {
+  from: string;
+  choice: GearChoice;
+}
+export interface Taken {
+  option: number;
+  picks: string[][];
+}
 
 export function gearGroups(c: Character, content: Content): GearGroup[] {
   const cls = content.classes[c.build.levels[0]?.class ?? ''];
   const bg = content.backgrounds[c.build.background ?? ''];
-  return [...(cls?.equipment ?? []).map((choice) => ({ from: cls!.name, choice })), ...(bg?.equipment ?? []).map((choice) => ({ from: bg!.name, choice }))];
+  return [
+    ...(cls?.equipment ?? []).map((choice) => ({ from: cls!.name, choice })),
+    ...(bg?.equipment ?? []).map((choice) => ({ from: bg!.name, choice })),
+  ];
 }
-export const takenAt = (g: GearGroup, t: Taken | undefined): Taken => t ?? { option: g.choice.options.length === 1 ? 0 : -1, picks: [] };
-export const gearComplete = (groups: GearGroup[], taken: Record<number, Taken>) => groups.every((g, i) => {
-  const t = takenAt(g, taken[i]);
-  const o = g.choice.options[t.option];
-  return !!o && (o.picks ?? []).every((p, j) => (t.picks[j] ?? []).filter(Boolean).length >= p.count);
-});
+export const takenAt = (g: GearGroup, t: Taken | undefined): Taken =>
+  t ?? { option: g.choice.options.length === 1 ? 0 : -1, picks: [] };
+export const gearComplete = (groups: GearGroup[], taken: Record<number, Taken>) =>
+  groups.every((g, i) => {
+    const t = takenAt(g, taken[i]);
+    const o = g.choice.options[t.option];
+    return !!o && (o.picks ?? []).every((p, j) => (t.picks[j] ?? []).filter(Boolean).length >= p.count);
+  });
 
 /** Already taken, or (characters from before this was recorded) has things of its own. */
 export const gearTaken = (c: Character) => !!c.build.gear || (!c.build.gearOpen && c.inventory.length > 0);
@@ -25,13 +36,23 @@ export function takeGear(c: Character, content: Content, taken: Record<number, T
   const groups = gearGroups(c, content);
   const added: InventoryEntry[] = [];
   let gold = 0;
-  const worn = (test: (i?: Item) => boolean) => [...c.inventory, ...added].some((y) => y.equipped && test(content.items[y.item ?? '']));
+  const worn = (test: (i?: Item) => boolean) =>
+    [...c.inventory, ...added].some((y) => y.equipped && test(content.items[y.item ?? '']));
   const put = (ref: string, qty: number) => {
     const it = content.items[ref];
     const label = ref.replace(/^text:/, '').replace(/^\w/, (ch) => ch.toUpperCase());
     const same = added.find((y) => (it ? y.item === ref : y.name === label) && !it?.weapon);
-    if (same) { same.qty += qty; return; }
-    const wear = it?.weapon ? true : it?.armor ? !worn((i) => !!i?.armor) : it?.kind === 'shield' ? !worn((i) => i?.kind === 'shield') : false;
+    if (same) {
+      same.qty += qty;
+      return;
+    }
+    const wear = it?.weapon
+      ? true
+      : it?.armor
+        ? !worn((i) => !!i?.armor)
+        : it?.kind === 'shield'
+          ? !worn((i) => i?.kind === 'shield')
+          : false;
     added.push({ id: uid(), ...(it ? { item: ref } : { name: label }), qty, ...(wear ? { equipped: true } : {}) });
   };
   groups.forEach((g, i) => {
@@ -44,8 +65,13 @@ export function takeGear(c: Character, content: Content, taken: Record<number, T
   });
   const { gearOpen: _, ...build } = c.build;
   return {
-    ...c, inventory: [...c.inventory, ...added], coins: { ...c.coins, gp: c.coins.gp + Math.floor(gold), sp: c.coins.sp + Math.round((gold % 1) * 10) },
-    build: { ...build, gear: { ids: added.map((x) => x.id), gold, class: c.build.levels[0]?.class, background: c.build.background } },
+    ...c,
+    inventory: [...c.inventory, ...added],
+    coins: { ...c.coins, gp: c.coins.gp + Math.floor(gold), sp: c.coins.sp + Math.round((gold % 1) * 10) },
+    build: {
+      ...build,
+      gear: { ids: added.map((x) => x.id), gold, class: c.build.levels[0]?.class, background: c.build.background },
+    },
   };
 }
 
@@ -56,12 +82,25 @@ export function returnGear(c: Character, content: Content): Character {
   const build = { ...rest, gearOpen: true as const };
   if (g) {
     const ids = new Set(g.ids);
-    return { ...c, build, inventory: c.inventory.filter((e) => !ids.has(e.id)), coins: { ...c.coins, gp: Math.max(0, c.coins.gp - Math.floor(g.gold)), sp: Math.max(0, c.coins.sp - Math.round((g.gold % 1) * 10)) } };
+    return {
+      ...c,
+      build,
+      inventory: c.inventory.filter((e) => !ids.has(e.id)),
+      coins: {
+        ...c.coins,
+        gp: Math.max(0, c.coins.gp - Math.floor(g.gold)),
+        sp: Math.max(0, c.coins.sp - Math.round((g.gold % 1) * 10)),
+      },
+    };
   }
   // not recorded: everything that could have been starting equipment goes
   const all = new Set<string>();
   const text = (s: string) => s.replace(/^text:/, '').toLowerCase();
-  for (const { choice } of gearGroups(c, content)) for (const o of choice.options) { o.items.forEach((i) => all.add(text(i.item))); o.picks?.forEach((p) => p.from.forEach((i) => all.add(i))); }
+  for (const { choice } of gearGroups(c, content))
+    for (const o of choice.options) {
+      o.items.forEach((i) => all.add(text(i.item)));
+      o.picks?.forEach((p) => p.from.forEach((i) => all.add(i)));
+    }
   return { ...c, build, inventory: c.inventory.filter((e) => !all.has(e.item ?? text(e.name ?? ''))) };
 }
 
@@ -71,5 +110,14 @@ export function equip(c: Character, id: string, sort: (e: InventoryEntry) => 'ar
   if (!e) return c;
   const on = !e.equipped;
   const k = sort(e);
-  return { ...c, inventory: c.inventory.map((o) => (o.id === id ? { ...o, equipped: on } : on && k !== 'other' && o.equipped && sort(o) === k ? { ...o, equipped: false } : o)) };
+  return {
+    ...c,
+    inventory: c.inventory.map((o) =>
+      o.id === id
+        ? { ...o, equipped: on }
+        : on && k !== 'other' && o.equipped && sort(o) === k
+          ? { ...o, equipped: false }
+          : o,
+    ),
+  };
 }

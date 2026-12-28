@@ -22,7 +22,21 @@ describe('formulas', () => {
 
 describe('2014', () => {
   it('fighter 5, half-orc, chain mail, shield, longsword, defense', () => {
-    const c = make('2014', 'fighter', 5, [16, 12, 14, 10, 10, 8], { species: 'half-orc', choices: { 'fighter/fighting-style': ['defense'], 'fighter/asi-4': ['str', 'str'], 'fighter/skills': ['athletics', 'perception'] } }, { inventory: gear('chain-mail', 'shield', 'longsword') });
+    const c = make(
+      '2014',
+      'fighter',
+      5,
+      [16, 12, 14, 10, 10, 8],
+      {
+        species: 'half-orc',
+        choices: {
+          'fighter/fighting-style': ['defense'],
+          'fighter/asi-4': ['str', 'str'],
+          'fighter/skills': ['athletics', 'perception'],
+        },
+      },
+      { inventory: gear('chain-mail', 'shield', 'longsword') },
+    );
     const s = compute(c, c14);
     expect(s.scores.str.value).toBe(20);
     expect(s.ac.value).toBe(19);
@@ -33,7 +47,13 @@ describe('2014', () => {
     expect(s.saves.con.value).toBe(5);
     expect(s.skills.athletics.value).toBe(8);
     expect(s.skills.stealth.dis).toEqual(['Chain Mail']);
-    expect(s.resources.map((r) => [r.id, r.max])).toEqual(expect.arrayContaining([['second-wind', 1], ['action-surge', 1], ['relentless-endurance', 1]]));
+    expect(s.resources.map((r) => [r.id, r.max])).toEqual(
+      expect.arrayContaining([
+        ['second-wind', 1],
+        ['action-surge', 1],
+        ['relentless-endurance', 1],
+      ]),
+    );
   });
   it('barbarian: unarmored defense, rage as a switch', () => {
     const c = make('2014', 'barbarian', 5, [16, 14, 16, 8, 10, 8], {}, { inventory: gear('greataxe') });
@@ -70,7 +90,10 @@ describe('2014', () => {
   it('multiclass slots, pact magic kept apart', () => {
     const c = make('2014', 'paladin', 3, [14, 10, 12, 10, 14, 16]);
     expect(compute(c, c14).slots[0]).toBe(3);
-    c.build.levels.push(...Array.from({ length: 3 }, () => ({ class: 'sorcerer', hp: 'avg' as const })), ...Array.from({ length: 2 }, () => ({ class: 'warlock', hp: 'avg' as const })));
+    c.build.levels.push(
+      ...Array.from({ length: 3 }, () => ({ class: 'sorcerer', hp: 'avg' as const })),
+      ...Array.from({ length: 2 }, () => ({ class: 'warlock', hp: 'avg' as const })),
+    );
     const s = compute(c, c14);
     expect(s.slots.slice(0, 3)).toEqual([4, 3, 0]); // 1 + 3 = caster level 4
     expect(s.pact).toEqual({ count: 2, level: 1 });
@@ -83,7 +106,14 @@ describe('2014', () => {
     expect(compute(c, c14).warnings.join()).toMatch(/INT 13/);
   });
   it('half-elf bard: skills, expertise only on proficient skills, jack of all trades', () => {
-    const c = make('2014', 'bard', 3, [8, 14, 12, 10, 12, 16], { species: 'half-elf', choices: { 'half-elf/abilities': ['dex', 'con'], 'bard/skills': ['persuasion', 'stealth', 'insight'], 'bard/expertise': ['persuasion', 'stealth'] } });
+    const c = make('2014', 'bard', 3, [8, 14, 12, 10, 12, 16], {
+      species: 'half-elf',
+      choices: {
+        'half-elf/abilities': ['dex', 'con'],
+        'bard/skills': ['persuasion', 'stealth', 'insight'],
+        'bard/expertise': ['persuasion', 'stealth'],
+      },
+    });
     const s = compute(c, c14);
     expect(s.scores.cha.value).toBe(18);
     expect(s.skills.persuasion.value).toBe(8);
@@ -93,15 +123,24 @@ describe('2014', () => {
     expect(s.slotsToFill.map((x) => x.key)).toContain('bard/subclass');
   });
   it('invocation prerequisites', () => {
-    const c = make('2014', 'warlock', 5, [8, 14, 14, 10, 10, 16], { choices: { 'warlock/pact-boon': ['pact-of-the-tome'] } });
+    const c = make('2014', 'warlock', 5, [8, 14, 14, 10, 10, 16], {
+      choices: { 'warlock/pact-boon': ['pact-of-the-tome'] },
+    });
     const s = compute(c, c14);
-    const picks = picksFor(s.allSlots.find((x) => x.key === 'warlock/invocations')!, c, c14, s);
+    const picks = picksFor(
+      s.allSlots.find((x) => x.key === 'warlock/invocations')!,
+      c,
+      c14,
+      s,
+    );
     expect(picks.find((p) => p.id === 'thirsting-blade')!.locked).toMatch(/blade/);
     expect(picks.find((p) => p.id === 'book-of-ancient-secrets')!.locked).toBeUndefined();
     expect(s.pact).toEqual({ count: 2, level: 3 });
   });
   it('levelling down drops what the level brought', () => {
-    const c = make('2014', 'fighter', 4, [16, 12, 14, 10, 10, 8], { choices: { 'fighter/asi-4': ['str', 'str'], 'fighter/fighting-style': ['defense'], 'nonsense/x': ['y'] } });
+    const c = make('2014', 'fighter', 4, [16, 12, 14, 10, 10, 8], {
+      choices: { 'fighter/asi-4': ['str', 'str'], 'fighter/fighting-style': ['defense'], 'nonsense/x': ['y'] },
+    });
     expect(levelDown(c, c14).build.choices).toEqual({ 'fighter/fighting-style': ['defense'] });
     expect(prune(c, c14).build.choices['nonsense/x']).toBeUndefined();
   });
@@ -121,7 +160,22 @@ describe('2014', () => {
 
 describe('2024', () => {
   it('cleric with background increases, divine order and nested choices', () => {
-    const c = make('2024', 'cleric', 3, [14, 10, 14, 8, 15, 12], { species: 'dwarf', background: 'acolyte', choices: { 'acolyte/abilities': ['wis', 'wis', 'cha'], 'cleric/divine-order': ['protector'], 'cleric/subclass': ['life-domain'] } }, { inventory: gear('chain-mail', 'shield') });
+    const c = make(
+      '2024',
+      'cleric',
+      3,
+      [14, 10, 14, 8, 15, 12],
+      {
+        species: 'dwarf',
+        background: 'acolyte',
+        choices: {
+          'acolyte/abilities': ['wis', 'wis', 'cha'],
+          'cleric/divine-order': ['protector'],
+          'cleric/subclass': ['life-domain'],
+        },
+      },
+      { inventory: gear('chain-mail', 'shield') },
+    );
     const s = compute(c, c24);
     expect(s.scores.wis.value).toBe(17);
     expect(s.proficiencies.armor).toContain('heavy');
@@ -144,7 +198,21 @@ describe('2024', () => {
     expect(s.speed.value).toBe(20);
   });
   it('wood elf speed, fighting style feat, weapon mastery', () => {
-    const c = make('2024', 'fighter', 1, [16, 14, 14, 10, 10, 8], { species: 'elf', subspecies: 'elven-lineage-wood-elf', choices: { 'fighter/fighting-style': ['archery'], 'fighter/weapon-mastery': ['longbow', 'longsword', 'greataxe'] } }, { inventory: gear('longbow') });
+    const c = make(
+      '2024',
+      'fighter',
+      1,
+      [16, 14, 14, 10, 10, 8],
+      {
+        species: 'elf',
+        subspecies: 'elven-lineage-wood-elf',
+        choices: {
+          'fighter/fighting-style': ['archery'],
+          'fighter/weapon-mastery': ['longbow', 'longsword', 'greataxe'],
+        },
+      },
+      { inventory: gear('longbow') },
+    );
     const s = compute(c, c24);
     expect(s.speed.value).toBe(35);
     expect(s.attacks[0].toHit.value).toBe(6);
@@ -159,23 +227,33 @@ describe('content', () => {
       if (Array.isArray(o)) o.forEach((x, i) => walk(x, `${at}[${i}]`));
       else if (o && typeof o === 'object') {
         const e = o as Record<string, unknown> & Effect;
-        if (e.type === 'spell' && !content.spells[(e as { spell: string }).spell]) bad.push(`${at}: no spell ${(e as { spell: string }).spell}`);
+        if (e.type === 'spell' && !content.spells[(e as { spell: string }).spell])
+          bad.push(`${at}: no spell ${(e as { spell: string }).spell}`);
         for (const k of ['value', 'when', 'formula', 'prereq', 'max', 'count', 'die', 'maxSpellLevel']) {
           const f = (o as Record<string, unknown>)[k];
-          if (typeof f === 'string' && !['proficiency', 'defense'].includes(e.type) && checkFormula(f)) bad.push(`${at}.${k}: ${checkFormula(f)}`);
+          if (typeof f === 'string' && !['proficiency', 'defense'].includes(e.type) && checkFormula(f))
+            bad.push(`${at}.${k}: ${checkFormula(f)}`);
         }
         for (const [k, v] of Object.entries(o)) walk(v, `${at}.${k}`);
       }
     };
-    for (const l of PACK_LISTS) if (l !== 'spells') for (const [id, e] of Object.entries(content[l])) walk(e, `${l}.${id}`);
+    for (const l of PACK_LISTS)
+      if (l !== 'spells') for (const [id, e] of Object.entries(content[l])) walk(e, `${l}.${id}`);
     expect(bad).toEqual([]);
     for (const cls of Object.values(content.classes)) {
       for (let lv = 1; lv <= 20; lv++) {
         const subs = Object.values(content.subclasses).filter((s) => s.classId === cls.id);
         for (const sub of subs) {
-          const c = make(content.edition, cls.id, lv, [14, 14, 14, 14, 14, 14], { choices: { [`${cls.id}/subclass`]: [sub.id] } });
+          const c = make(content.edition, cls.id, lv, [14, 14, 14, 14, 14, 14], {
+            choices: { [`${cls.id}/subclass`]: [sub.id] },
+          });
           const s = compute(c, content);
-          for (const slot of s.allSlots) if (slot.choice.kind !== 'expertise' && picksFor(slot, c, content, s).filter((p) => !p.locked).length < Math.min(1, slot.count)) bad.push(`${slot.key}: nothing to pick`);
+          for (const slot of s.allSlots)
+            if (
+              slot.choice.kind !== 'expertise' &&
+              picksFor(slot, c, content, s).filter((p) => !p.locked).length < Math.min(1, slot.count)
+            )
+              bad.push(`${slot.key}: nothing to pick`);
         }
       }
     }
@@ -185,7 +263,13 @@ describe('content', () => {
 
 describe('backgrounds', () => {
   it('Sage fixes Magic Initiate to the wizard list, and a doubled skill is pointed out', () => {
-    const s = compute(make('2024', 'wizard', 1, [8, 13, 14, 15, 12, 10], { background: 'sage', choices: { 'wizard/skills': ['arcana', 'insight'] } }), c24);
+    const s = compute(
+      make('2024', 'wizard', 1, [8, 13, 14, 15, 12, 10], {
+        background: 'sage',
+        choices: { 'wizard/skills': ['arcana', 'insight'] },
+      }),
+      c24,
+    );
     expect(s.slotsToFill.map((x) => x.choice.label)).toContain('Magic Initiate cantrips (wizard)');
     expect(s.slotsToFill.map((x) => x.choice.label)).not.toContain('Magic Initiate spell list');
     expect(s.warnings.join()).toMatch(/Arcana comes from both Sage and Wizard/);

@@ -1,0 +1,111 @@
+/* Profiles and the list of characters. */
+/* profiles */
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.6rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.gate h1 {
+  font-size: clamp(3.2rem, 11vw, 6rem);
+}
+.gate form,
+.gate .stack {
+  width: min(24rem, 88vw);
+  text-align: left;
+}
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+}
+.person {
+  flex-direction: column;
+  width: 9.5rem;
+  padding: 1.1rem 0.5rem;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.sigil {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  font: 600 2.3rem/1 var(--display);
+  background: var(--c);
+  color: #fff;
+}
+
+/* characters */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.card .spine {
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  font: 600 3.4rem/1 var(--display);
+}
+.card .in {
+  padding: 0.85rem 1rem 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.card h3 a {
+  font: 600 1.6rem/1.05 var(--display);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.card h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.card .tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -0.6rem;
+}
+.card .tools button {
+  padding: 0 0.6rem;
+  font-weight: 500;
+}
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--raise);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--hp);
+  transition: width 0.25s;
+}
+.bar.low i {
+  background: var(--bad);
+}
