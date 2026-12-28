@@ -96,7 +96,7 @@ Status: **P** = in this prototype, **L** = later.
 ### 3.8 Importing
 - **F8.1 (P)** Inputs: web address, pasted text, or a file; formats: HTML (wikidot and others), Markdown, plain text, CSV, Kammerer JSON, Loreforge JSON.
 - **F8.2 (P)** Recognises classes, subclasses, species, backgrounds, feats, spells and items, and suggests mechanical effects found in the text (for example "+1 bonus to AC").
-- **F8.3 (P)** Nothing is saved until reviewed, except in the bulk imports of F8.10 and F8.11, which a DM starts knowingly. Each entry shows what was recognised, what was uncertain, and can be edited or left out.
+- **F8.3 (P)** Nothing is saved until reviewed, except in the bulk imports of F8.10, F8.11 and F8.12, which a DM starts knowingly. Each entry shows what was recognised, what was uncertain, and can be edited or left out.
 - **F8.4 (P)** The edition is set on every import and must be confirmed.
 - **F8.5 (P)** Conversions report what they could not carry over.
 - **F8.6 (P)** Bulk import is supported from files and from openly licensed sources (F8.10, F8.11). Web pages are read one at a time, when a person asks: the app doesn't crawl sites, since many hold text from published books.
@@ -105,6 +105,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F8.9 (P)** Pages an import depends on (subclasses, option lists) are listed, and the ones it can't work without are marked.
 - **F8.10 (P)** A complete Loreforge pack can be added whole, without going through its entries. It replaces the pack with the same id, never a DM's own edits, and offers to delete earlier uploads it fully covers. `npm run export-content` makes such a file from everything a library adds to the built-in content.
 - **F8.11 (P)** Whole books sync from Open5e in the DM workshop. Syncing again updates them and keeps DM edits. Entries withdrawn upstream are kept, and an incomplete download changes nothing. Only unconditional bonuses are calculated, because nobody reviews the entries. Each book's license is shown in the Library.
+- **F8.12 (P)** Everything a DM prepares can be put into one file, pictures included, and added to another copy of the app. The DM ticks what goes in and what is added, sees what it would replace, and nothing is added if part of it is damaged. PINs, results and sent messages are never in it.
 
 ### 3.9 AI-assisted importing
 - **F9.1 (P)** A small helper program runs on the visitor's computer and connects out to the Pi with a one-time code.

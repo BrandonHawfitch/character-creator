@@ -6,7 +6,9 @@ import { CONDITIONS } from '../../shared/combat.ts';
 import { signed } from '../../shared/engine.ts';
 import type { Person, TableSettings } from '../../shared/fight/index.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Edition } from '../../shared/types.ts';
+import type { EncounterFile, GameFile } from '../../shared/game.ts';
 import { readFiles } from '../../shared/util.ts';
+import { addGame, makeGame, saveFile } from './gamefile.tsx';
 import { api } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { CONDITION } from '../tips.tsx';
@@ -143,12 +145,9 @@ function Encounters({ maps }: { maps: boolean }) {
     }
   };
   const save = async (r: Row) => {
-    const { e } = await api('GET', `fights/${r.id}`);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(e, null, 2)], { type: 'application/json' }));
-    a.download = `${r.name.replace(/[^\w -]/g, '') || 'encounter'}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    // with its map's picture inside
+    const f: GameFile = JSON.parse(await (await makeGame(r.name, [`encounters/${r.id}`])).text());
+    saveFile(r.name, JSON.stringify(f.encounters![0], null, 2));
   };
   if (!f.v) return f.error ? <Note bad>{errorText(f.error)}</Note> : <p>Loading…</p>;
   const all = f.v.filter((r) => (maps ? r.place || r.map : !r.place));
@@ -243,8 +242,9 @@ function Encounters({ maps }: { maps: boolean }) {
             void run(
               async () => {
                 const wrong = 'isn’t a Loreforge encounter. Monsters are imported in the DM workshop.';
-                for (const encounter of await readFiles(files, 'loreforge.encounter', wrong))
-                  await api('POST', 'fights', { encounter });
+                const encounters = (await readFiles(files, 'loreforge.encounter', wrong)) as unknown as EncounterFile[];
+                for (const e of encounters)
+                  await addGame({ format: 'loreforge.game', version: 1, name: '', made: '', encounters: [e] }, {});
               },
               `${files.length > 1 ? `${files.length} files` : maps ? 'Map' : 'Encounter'} imported.`,
             );

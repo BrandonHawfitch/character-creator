@@ -192,6 +192,22 @@ An encounter with a battle map has `map`:
 
 `data/tournament.json` holds the tournament: its `trials` with their votes, bets and results, the `rules`, and what was given by hand (`extra`). Totals aren't stored.
 
+## Game file
+
+A file with `"format": "loreforge.game"`, for **DM workshop > Game files**: any mix of what a game needs. Every field but the first four is optional.
+
+| Field | Holds |
+| --- | --- |
+| `version`, `name`, `made` | `1`, a name, and when it was made |
+| `packs`, `characters`, `encounters`, `kits` | Whole files of those formats, as described on this page |
+| `people` | Names for the `ownerId`s of the characters, to find the same players elsewhere |
+| `docs`, `pictures` | Handbook documents (`title`, `text`, and `file`, the name it came from), and the pictures they show, by file name |
+| `tourney` | A tournament's `name`, `rules` and `trials`, without votes or results |
+| `scenes`, `kept` | Scenes for the table, and what was kept for later with the table tools |
+| `settings` | `table`: the table settings. `tools`: which table tools are on |
+
+Pictures are base64 text. An encounter has its map's in `picture`: `squares`, the picture cut up as in `data/maps/`, and `source`, the whole one. A scene or a kept message has its own in `picture`. Everything is checked as if it came in by itself, before anything is saved.
+
 ## Parts list
 
 A file with `"format": "loreforge.kit"`, for **Add > From parts** in a fight.

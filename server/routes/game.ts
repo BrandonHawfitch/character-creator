@@ -1,5 +1,6 @@
 /** What goes on at the table: fights, maps, posts, scenes, the tournament and who is listening. */
 import { shown } from './shown.ts';
+import { checkRows, LARGEST } from '../game.ts';
 import { newId } from '../store.ts';
 import { lost, type Route } from './call.ts';
 
@@ -47,6 +48,25 @@ export const game: Route = async (c, app) => {
     if (!id && m === 'POST') {
       dmOnly();
       return ok(await app.handbook.handle(me, await json()));
+    }
+    throw lost();
+  }
+  // everything in one file, to take to another copy of the app
+  if (a === 'game') {
+    dmOnly();
+    if (!id && m === 'GET') return ok(app.game.list());
+    if (id === 'make' && m === 'POST') {
+      const b = await json();
+      const picks = Array.isArray(b.picks) ? b.picks.map(String) : [];
+      return bytes(Buffer.from(JSON.stringify(await app.game.make(String(b.name ?? ''), picks))));
+    }
+    if (id === 'match' && m === 'POST') {
+      const { rows } = await json();
+      return ok(app.game.match(checkRows(rows)));
+    }
+    if (id === 'add' && m === 'POST') {
+      const b = JSON.parse((await file(LARGEST)).toString('utf8'));
+      return ok(await app.game.add(me, b?.file, b?.to ?? {}));
     }
     throw lost();
   }

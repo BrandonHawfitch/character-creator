@@ -102,6 +102,11 @@ export class Store {
   private async trash(sub: string, id: string) {
     await fsp.rename(this.file(sub, id), path.join(this.dir, 'trash', `${sub}-${id}-${Date.now()}.json`));
   }
+  /** Before something is replaced by what is in a file: the old one can still be brought back. */
+  async copyToTrash(sub: 'characters' | 'packs' | 'encounters', id: string) {
+    if (this[sub].has(id))
+      await fsp.copyFile(this.file(sub, id), path.join(this.dir, 'trash', `${sub}-${id}-${Date.now()}.json`));
+  }
 
   saveCharacter(c: Character, isNew = false): Promise<Character> {
     return this.lock(`c/${c.id}`, async () => {

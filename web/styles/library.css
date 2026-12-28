@@ -456,3 +456,52 @@ input[type='range'] {
     display: none;
   }
 }
+
+/* game files */
+.gamerows {
+  display: grid;
+  gap: 1rem;
+}
+.gamerows fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.gamerows .check {
+  padding: 0.35rem 0.2rem 0.35rem 1.4rem;
+  border-top: 1px solid var(--line);
+}
+.gamerows .check.head {
+  padding-left: 0.2rem;
+  border-top: 0;
+}
+.gamerows .check > input {
+  flex: none;
+}
+.gamerows .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gamerows .tag_ {
+  flex: none;
+  max-width: 14rem;
+  text-align: right;
+}
+.gamerows .tag_.over {
+  font-weight: 700;
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  .gamerows label.check:not(.head) {
+    flex-wrap: wrap;
+  }
+  .gamerows label.check:not(.head) > .grow {
+    flex: 1 1 calc(100% - 3rem);
+  }
+  .gamerows .tag_,
+  .gamerows .check > .edition {
+    margin-left: 1.9rem;
+    text-align: left;
+  }
+}

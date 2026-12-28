@@ -205,7 +205,53 @@ export class Posts {
     return this.album.get(p.image);
   }
 
-  private check(b: any): Draft {
+  // ---- for game files: only what wasn't sent yet, and not who it was meant for
+  kept = () =>
+    this.posts
+      .filter((p) => p.draft)
+      .map((p) => ({
+        id: p.id,
+        ...draftSchema
+          .omit({ image: true })
+          .parse({ ...p, to: [], ...(p.roll ? { roll: { ...p.roll, chars: [] } } : {}) }),
+      }));
+  pictureOf = async (x: string) => {
+    const image = this.posts.find((p) => p.id === x)?.image;
+    return image && this.album.has(image) ? (await this.album.get(image)).body : undefined;
+  };
+  get switches() {
+    return this.tools;
+  }
+  /** no tool was switched off */
+  get usual() {
+    return TOOLS.every((t) => this.tools[t] === ALL_TOOLS[t]);
+  }
+  setSwitches(t: Partial<Tools> | undefined) {
+    return this.change(() => {
+      for (const k of TOOLS) if (typeof t?.[k] === 'boolean') this.tools[k] = t[k];
+      return 'all';
+    });
+  }
+  checkKept(raw: unknown): { id: string; draft: Draft; picture?: Buffer } {
+    const { picture, image: _, id: x, ...b } = (raw ?? {}) as Record<string, unknown>;
+    const made = picture ? Buffer.from(String(picture), 'base64') : undefined;
+    if (made) this.album.check(made);
+    return { id: String(x), draft: this.check({ ...b, to: [] }, !!made), picture: made };
+  }
+  async take({ id: own, draft, picture }: { id: string; draft: Draft; picture?: Buffer }, over?: string) {
+    const image = picture ? (await this.album.add(picture)).id : undefined;
+    const p = this.make({ ...draft, ...(image ? { image } : {}) }, true);
+    const old = this.posts.find((q) => q.id === over && q.draft);
+    if (old) p.id = old.id;
+    else if (/^[A-Za-z0-9]{6,40}$/.test(own) && !this.posts.some((q) => q.id === own)) p.id = own;
+    await this.change(() => {
+      this.posts = [...this.posts.filter((q) => q !== old), p];
+      return [p];
+    });
+    if (old) await this.sweep([old]);
+  }
+
+  private check(b: any, pictured = false): Draft {
     const r = draftSchema.safeParse(b);
     if (!r.success)
       throw no(400, `That can’t be sent. ${r.error.issues[0].path.join('.')}: ${r.error.issues[0].message}`);
@@ -216,7 +262,7 @@ export class Posts {
       throw no(400, 'Two of the choices are the same.');
     if ((asks(d.tool) || d.tool === 'message') && d.tool !== 'roll' && !d.text)
       throw no(400, d.tool === 'message' ? 'Write a message first.' : 'Write a question first.');
-    if (d.tool === 'handout' && !d.text && !d.image) throw no(400, 'Add a picture or some text first.');
+    if (d.tool === 'handout' && !d.text && !d.image && !pictured) throw no(400, 'Add a picture or some text first.');
     if (d.image && !this.album.has(d.image)) throw no(400, 'Add the picture again.');
     if (d.tool === 'timer' && !d.seconds) throw no(400, 'Set how long the timer runs.');
     if (d.tool === 'roll' && !d.roll) throw no(400, 'Choose what to roll.');

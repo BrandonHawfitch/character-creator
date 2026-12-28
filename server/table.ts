@@ -480,6 +480,73 @@ export class Table {
     if (!p) throw new HttpError(404, 'That picture is no longer here.');
     return p;
   }
+  /** A copy, or one from a file, starts at its beginning. */
+  private fresh(e: Encounter, from: Encounter, outside: boolean): Encounter {
+    // a copy starts fresh. Resetting must not touch the characters, who may be in the middle of the original
+    const m = from.map;
+    const to = m?.start ? ('start' as const) : from.running && m?.home ? ('fight' as const) : undefined;
+    e = act(
+      {
+        ...e,
+        running: false,
+        active: null,
+        turnAt: undefined,
+        checks: [],
+        combatants: outside
+          ? e.combatants
+              .filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition)
+              .map(({ player: _, ...c }) => c)
+          : e.combatants,
+      },
+      {
+        do: 'reset',
+        close: true,
+        ...(to ? { map: { to, what: ['places', 'doors', 'seen', 'fog', 'groups'] } } : {}),
+      },
+      this.world([]),
+    ).e;
+    if (e.map) e = { ...e, map: { ...e.map, home: undefined, ...(to ? {} : { seen: {} }) } };
+    if (e.map?.image && !this.pictures.has(e.map.image.id, 'squares'))
+      e = { ...e, map: { ...e.map, image: undefined } };
+    return e;
+  }
+  // ---- for game files
+  get settings() {
+    return this.saved.settings;
+  }
+  get usual() {
+    const s = this.saved.settings;
+    return (Object.keys(SETTINGS) as (keyof TableSettings)[]).every((k) => s[k] === SETTINGS[k]);
+  }
+  checkSettings(raw: unknown): TableSettings {
+    const r = settingsSchema.safeParse({ ...SETTINGS, ...(raw as object) });
+    if (!r.success) throw new HttpError(400, 'Unknown setting.');
+    return r.data;
+  }
+  async putSettings(s: TableSettings) {
+    this.saved.settings = s;
+    await this.save();
+    this.tell('table');
+  }
+  /** Under way, or players are looking at it. */
+  busy = (id: string) => this.saved.shown === id || !!this.store.encounters.get(id)?.running;
+  /** Adds an encounter from a file, in the place of another if there is one. */
+  async bring(from: Encounter, over?: string) {
+    const { store } = this;
+    const at = over && store.encounters.has(over) ? over : undefined;
+    const id = at ?? (/^[A-Za-z0-9]{6,40}$/.test(from.id) && !store.encounters.has(from.id) ? from.id : newId());
+    const e = this.fresh({ ...from, id, rev: 0, created: new Date().toISOString() }, from, true);
+    await store.lock(`f/${id}`, async () => {
+      if (at) {
+        if (this.busy(at)) throw new HttpError(409, `${from.name} is in use here right now.`);
+        await store.dropEncounter(at);
+        this.past.delete(at);
+        this.suggestions.delete(at);
+      }
+      await store.putEncounter(e);
+    });
+    this.tell('fight', { id }, (l) => l.me?.role === 'dm');
+  }
   /** Squares of the map's picture, but only those this person has seen. */
   async squares(b: any, me?: Profile): Promise<Buffer> {
     const v = this.map(me).map;
@@ -772,33 +839,7 @@ export class Table {
               ),
               ...(b.place ? { place: true } : {}),
             };
-        // a copy starts fresh. Resetting must not touch the characters, who may be in the middle of the original
-        const m = from?.map;
-        const to = m?.start ? ('start' as const) : from?.running && m?.home ? ('fight' as const) : undefined;
-        if (from)
-          e = act(
-            {
-              ...e,
-              running: false,
-              active: null,
-              turnAt: undefined,
-              checks: [],
-              combatants: b.encounter
-                ? e.combatants
-                    .filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition)
-                    .map(({ player: _, ...c }) => c)
-                : e.combatants,
-            },
-            {
-              do: 'reset',
-              close: true,
-              ...(to ? { map: { to, what: ['places', 'doors', 'seen', 'fog', 'groups'] } } : {}),
-            },
-            this.world([]),
-          ).e;
-        if (e.map) e = { ...e, map: { ...e.map, home: undefined, ...(to ? {} : { seen: {} }) } };
-        if (e.map?.image && !this.pictures.has(e.map.image.id, 'squares'))
-          e = { ...e, map: { ...e.map, image: undefined } };
+        if (from) e = this.fresh(e, from, !!b.encounter);
         if (b.folder) e = { ...e, folder: String(b.folder).slice(0, 200) };
         await this.store.lock(`f/${nid}`, () => this.store.putEncounter(e));
         this.tell('fight', { id: nid }, (l) => l.me?.role === 'dm');

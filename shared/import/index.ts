@@ -244,7 +244,14 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
       pack.subspecies = pack.subspecies?.filter((x) => x.id !== 'human-standard');
       if (o.edition === '2024')
         notes.unshift('Kammerer files are usually written for the 2014 rules. Check the edition.');
-    } else if (data?.format === 'loreforge.character')
+    } else if (data?.format === 'loreforge.game')
+      return {
+        format,
+        drafts: [],
+        notes: ['That is a game file. Add it under Game files, in the DM workshop.'],
+        title: '',
+      };
+    else if (data?.format === 'loreforge.character')
       return {
         format,
         drafts: [],

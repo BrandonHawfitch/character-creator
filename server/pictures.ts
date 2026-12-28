@@ -97,8 +97,15 @@ export class Pictures {
   has(id: string, kind: 'source' | 'squares') {
     return ID.test(id) && fs.existsSync(this.file(id, kind));
   }
-  async addSource(id: string, b: Buffer) {
+  check(b: Buffer) {
     if (!pictureType(b)) throw new HttpError(400, 'That isn’t a picture this app can use.');
+  }
+  checkSquares(b: Buffer) {
+    const cut = unbundle(b);
+    if (cut.at.size !== cut.head.cols * cut.head.rows) throw new HttpError(400, 'Some map squares are missing.');
+  }
+  async addSource(id: string, b: Buffer) {
+    this.check(b);
     await this.write(this.file(id, 'source'), b);
   }
   async source(id: string): Promise<{ body: Buffer; type: string }> {
@@ -111,8 +118,7 @@ export class Pictures {
     }
   }
   async addSquares(id: string, b: Buffer) {
-    const cut = unbundle(b);
-    if (cut.at.size !== cut.head.cols * cut.head.rows) throw new HttpError(400, 'Some map squares are missing.');
+    this.checkSquares(b);
     await this.write(this.file(id, 'squares'), b);
   }
   async squares(id: string, want?: number[]): Promise<Buffer> {
@@ -151,8 +157,11 @@ export class Album {
   has(id: string) {
     return ID.test(id) && fs.existsSync(path.join(this.dir, id));
   }
-  async add(b: Buffer) {
+  check(b: Buffer) {
     if (!pictureType(b)) throw new HttpError(400, 'That isn’t a picture this app can use.');
+  }
+  async add(b: Buffer) {
+    this.check(b);
     const id = newId();
     await fsp.writeFile(path.join(this.dir, id), b);
     return { id };

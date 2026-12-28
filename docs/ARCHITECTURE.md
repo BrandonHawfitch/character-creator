@@ -32,12 +32,13 @@ data/      what people created. Never in git
 | `monsters.ts` | Reading stat blocks, and how hard a fight is |
 | `tourney.ts`, `posts.ts`, `stage.ts` | The tournament, table tools and the table |
 | `kits.ts` | Parts lists, and the creature made from one |
+| `game.ts` | Game files: what is in one, and choosing from it |
 | `markdown.ts` | Reading and searching the handbook's documents |
 | `import/` | `blocks.ts` turns any text into headings, paragraphs and tables; `recognise.ts` finds entries; `mechanics.ts` and `effects.ts` find rules; one file each for Kammerer, Open5e, items, monsters and AI |
 
 ## server/
 
-`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
+`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
 
 ## web/
 
@@ -61,7 +62,7 @@ data/      what people created. Never in git
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `contest`, `tourney` | Fights, maps and tournaments |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
-| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
+| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
 | `docs`, `qr` | That these documents match the code; QR codes |
 
 `tests/table.ts` sets up a fight without a server, and `tests/app.ts` a real server with an empty data folder.

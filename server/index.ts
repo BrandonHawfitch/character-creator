@@ -15,6 +15,7 @@ import { HttpError, send, sendJson } from './http.ts';
 import { Pictures } from './pictures.ts';
 import { Store } from './store.ts';
 import { Posts } from './posts.ts';
+import { GameFiles } from './game.ts';
 import { Handbook } from './handbook.ts';
 import { Kits } from './kits.ts';
 import { Stage } from './stage.ts';
@@ -88,7 +89,8 @@ export function createApp(opts: {
   const books = new Books(store, opts.fetcher);
   const kits = new Kits(store, opts.data);
   const handbook = new Handbook(store, opts.data, (who) => table.tell('handbook', {}, (l) => who(l.me)));
-  const app: App = { store, auth, ai, pictures, table, stage, posts, tourney, books, kits, handbook };
+  const kept = { store, auth, ai, pictures, table, stage, posts, tourney, books, kits, handbook };
+  const app: App = { ...kept, game: new GameFiles(kept) };
   const dist = opts.dist ?? path.join(root, 'dist');
   table.names = (x) => auth.list().find((p) => p.id === x)?.name ?? '';
   table.build = () => {

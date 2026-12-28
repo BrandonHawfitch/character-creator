@@ -4,6 +4,7 @@ import { EDITIONS, type Edition, type Profile } from '../../shared/types.ts';
 import type { AiLink } from '../ai.ts';
 import type { Auth } from '../auth.ts';
 import type { Books } from '../books.ts';
+import type { GameFiles } from '../game.ts';
 import type { Handbook } from '../handbook.ts';
 import type { Kits } from '../kits.ts';
 import { HttpError, readBody, readJson, send, sendJson } from '../http.ts';
@@ -27,6 +28,7 @@ export interface App {
   books: Books;
   kits: Kits;
   handbook: Handbook;
+  game: GameFiles;
 }
 /** A route answers, or returns false when the request isn't for it. */
 export type Route = (c: Call & { me: Profile }, app: App) => Promise<void | false>;

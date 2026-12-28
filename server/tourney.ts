@@ -22,6 +22,7 @@ import {
 import type { Profile } from '../shared/types.ts';
 import { no } from './http.ts';
 import { newId, writeJson, type Store } from './store.ts';
+import type { Program } from '../shared/game.ts';
 import { id, words } from './fields.ts';
 
 const n = (lo: number, hi: number) => z.number().int().min(lo).max(hi);
@@ -87,6 +88,7 @@ const trial = z.object({
   sides: z.array(side).max(30).optional(),
   result: result.optional(),
 });
+const prepared = trial.pick({ id: true, name: true, text: true, games: true, secret: true });
 const state = z.object({
   on: z.boolean(),
   name: words(200),
@@ -196,6 +198,42 @@ export class Tourney {
       };
     if (!this.s.on) return { now };
     return me ? { seen: playerTourney(this.s, me.id, now), now } : { board: board(this.s, now), now };
+  }
+
+  // ---- for game files: what was prepared, without who takes part and what happened
+  program(): Program {
+    return {
+      name: this.s.name,
+      rules: this.s.rules,
+      trials: this.s.trials.map(({ id, name, text, games, secret }) => ({
+        id,
+        name,
+        ...(text ? { text } : {}),
+        games,
+        ...(secret ? { secret } : {}),
+      })),
+    };
+  }
+  get running() {
+    return this.s.on;
+  }
+  checkProgram(raw: unknown): Program {
+    const r = state
+      .pick({ name: true })
+      .extend({ rules, trials: z.array(prepared).max(40) })
+      .safeParse(raw);
+    if (!r.success) throw no(400, `${r.error.issues[0].path.join('.')}: ${r.error.issues[0].message}`);
+    return r.data;
+  }
+  /** Takes the place of the whole program here. Those who take part stay. */
+  async take(p: Program) {
+    if (this.s.trials.length)
+      await writeJson(path.join(path.dirname(this.file), 'trash', `tournament-${Date.now()}.json`), this.s);
+    await this.change((s) => {
+      Object.assign(s, structuredClone(NEW), { folk: s.folk, name: p.name, rules: p.rules, trials: p.trials });
+      delete s.now;
+      delete s.finished;
+    });
   }
 
   async handle(me: Profile, b: any) {
@@ -391,7 +429,7 @@ export class Tourney {
         break;
       }
       case 'trial': {
-        const x = check(trial.pick({ id: true, name: true, text: true, games: true, secret: true }), b.trial);
+        const x = check(prepared, b.trial);
         const i = s.trials.findIndex((t) => t.id === x.id);
         if (i >= 0) {
           const was = s.trials[i];

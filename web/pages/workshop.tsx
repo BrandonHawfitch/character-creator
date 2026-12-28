@@ -11,6 +11,7 @@ import { ReportView, TestDrive, useReport } from '../report.tsx';
 import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
 import { Books } from './books.tsx';
 import { ToolSwitches } from './dmtools.tsx';
+import { GameFilePage } from './gamefile.tsx';
 import { ImportPage } from './import.tsx';
 import { LISTS } from './library/index.tsx';
 
@@ -54,7 +55,8 @@ export function Workshop({ path }: { path: string[] }) {
     return (
       <EditPage key={path.join('/')} edition={a as Edition} list={b as PackList} id={decodeURIComponent(c ?? 'new')} />
     );
-  const now = tab === 'import' || tab === 'books' || tab === 'packs' || tab === 'tools' ? tab : 'create';
+  const now =
+    tab === 'import' || tab === 'books' || tab === 'packs' || tab === 'tools' || tab === 'game' ? tab : 'create';
   return (
     <div class="stack">
       <div class="pagehead" style={{ marginBottom: 0 }}>
@@ -67,6 +69,7 @@ export function Workshop({ path }: { path: string[] }) {
             ['books', 'Books', 'books'],
             ['import', 'Import', 'import'],
             ['packs', 'Packs', 'packs'],
+            ['game', 'Game files', 'game'],
             ['tools', 'Table tools', 'tools'],
           ] as const
         ).map(([k, n, h]) => (
@@ -81,6 +84,8 @@ export function Workshop({ path }: { path: string[] }) {
         <Books />
       ) : now === 'import' ? (
         <ImportPage />
+      ) : now === 'game' ? (
+        <GameFilePage />
       ) : now === 'tools' ? (
         <ToolSwitches />
       ) : (

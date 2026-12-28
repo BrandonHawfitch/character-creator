@@ -74,7 +74,7 @@ Players open the **Map** tab once you show a map or start a fight on it. Draggin
 
 **Invite players** with the QR code under **Invite**, in the players button on a map. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
 
-Map pictures are kept in `data/maps/`. An exported encounter doesn't contain its picture.
+Map pictures are kept in `data/maps/`. An exported encounter has its picture inside.
 
 ### Staying unseen
 
@@ -169,12 +169,32 @@ Only DM profiles can do this. Everything is in the **DM workshop**:
 - **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
 - **Import** is described below.
 - **Packs** exports and deletes whole content files.
+- **Game files** moves a whole game to another copy of the app, as described below.
 
 **Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
 
 For a class, use its main page. Subclasses and option lists on other pages are offered next, and one button reads all the ticked ones. A subclass you already have from a whole-library file is ticked, and the page's version replaces it. The built-in class itself stays unless you tick it. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
 
 The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
+
+### Moving a whole game
+
+A game file holds everything a game needs in one file, pictures included. Prepare on your computer, then take it to the copy you play on; it is a good backup too. Only DMs can make or add one.
+
+1. **DM workshop > Game files**. Everything is ticked except whole books from Open5e, which you can sync on the other side. Untick what should stay, give it a name, and press **Make the file**.
+2. On the other copy, open the same page and press **Choose a game file**. You see all of it before anything changes. What is new there is ticked. What is already there isn't; tick it to replace the one you have.
+3. Press **Add what is ticked**. If one thing in the file is damaged, nothing is added.
+
+| It holds | Good to know |
+| --- | --- |
+| Library content | A Homebrew pack is added to the one there, entry by entry. Any other pack takes the place of the same pack |
+| Characters | They go to the player with the same name. If there is none, they are yours to hand over |
+| Maps and encounters | They begin at their starting point, or fresh. One that is running or shown to players can't be replaced |
+| Handbook documents | Only you see new ones until you share them. Replaced ones stay shared |
+| The tournament | The program, points and prices, not who takes part or any results |
+| Scenes, parts lists, messages kept for later, table settings | A kept message has to be told again who it is for |
+
+The app finds what is already there by its id, or by the same name for the same rules. Adding a file twice, or a newer version of it, therefore doesn't double anything. Replaced characters, encounters, content and tournaments are kept in `data/trash/`. PINs, results and messages that were sent are never in a file, but everything else is readable text: whoever has the file can read your secrets.
 
 ### Moving a whole library
 

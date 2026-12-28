@@ -101,6 +101,28 @@ export class Stage {
     const v = stageView(this.s, this.w.party);
     return me?.role === 'dm' ? { ...v, all: this.s } : v;
   }
+  // ---- for game files
+  scenes = () => this.s.scenes;
+  file_ = async (x: string) => (await this.album.get(x)).body;
+  checkScene(raw: unknown): { scene: Scene; picture?: Buffer } {
+    const { picture, image: _, ...x } = (raw ?? {}) as Record<string, unknown>;
+    const r = sceneSchema.safeParse(x);
+    if (!r.success) throw no(400, `${r.error.issues[0].path.join('.')}: ${r.error.issues[0].message}`);
+    if (!picture) return { scene: r.data };
+    const b = Buffer.from(String(picture), 'base64');
+    this.album.check(b);
+    return { scene: r.data, picture: b };
+  }
+  async take({ scene, picture }: { scene: Scene; picture?: Buffer }, over?: string) {
+    const image = picture ? (await this.album.add(picture)).id : undefined;
+    await this.change((s) => {
+      const at = s.scenes.find((x) => x.id === over)?.id;
+      if (!at && s.scenes.length >= LIMITS.scenes) throw no(400, 'That’s the most scenes there can be.');
+      const id = at ?? (s.scenes.some((x) => x.id === scene.id) ? newId() : scene.id);
+      const next = { ...scene, id, ...(image ? { image } : {}) };
+      return { ...s, scenes: at ? s.scenes.map((x) => (x.id === at ? next : x)) : [...s.scenes, next] };
+    });
+  }
   addPicture(b: Buffer) {
     return this.album.add(b);
   }

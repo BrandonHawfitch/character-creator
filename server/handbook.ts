@@ -76,6 +76,32 @@ export class Handbook {
     if (!Object.values(this.view(me).pictures).includes(x)) throw no(404, 'That picture isn’t here.');
     return this.album.get(x);
   }
+  // ---- for game files
+  all = () => this.docs.map(({ title, text, file }) => ({ title, text, ...(file ? { file } : {}) }));
+  names = () => this.pictures;
+  file_ = async (x: string) => (await this.album.get(x)).body;
+  checkDoc(raw: unknown): Pick<Doc, 'title' | 'text' | 'file'> {
+    const r = doc.pick({ title: true, text: true, file: true }).safeParse(raw);
+    if (!r.success) throw no(400, 'it is too long, or has no title.');
+    return r.data;
+  }
+  /** New ones are only the DM's until shared; one that takes another's place is read by the same people. */
+  async take(
+    news: Pick<Doc, 'title' | 'text' | 'file'>[],
+    over: (d: { title: string; file?: string }) => string | undefined,
+  ) {
+    await this.keep(() => {
+      const docs = [...this.docs];
+      for (const x of news) {
+        const at = over(x);
+        const i = at === undefined ? -1 : docs.findIndex((d) => (d.file ?? d.title) === at);
+        if (i >= 0) docs[i] = { ...docs[i], ...x, at: Date.now() };
+        else docs.push({ ...x, id: newId(), to: [], at: Date.now() });
+      }
+      if (docs.length > 200) throw no(400, 'There is room for 200 documents.');
+      return { docs };
+    });
+  }
   private keep(f: () => { docs?: Doc[]; pictures?: Record<string, string> }) {
     return this.store.lock('handbook', async () => {
       const was = this.docs;

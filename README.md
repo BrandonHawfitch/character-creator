@@ -64,6 +64,8 @@ Environment variables, all optional:
 
 ### Backups
 
+**DM workshop > Game files** puts all you prepared into one file, and adds it to another copy of the app ([guide](docs/GUIDE.md#moving-a-whole-game)). For everything, including profiles, results and messages:
+
 Everything you create is in `data/`, as readable JSON. Copy that folder. On the Pi it is `/app/data` inside the container; `docker cp` copies it out. Deleted characters, encounters and packs move to `data/trash/`.
 
 A file that can't be read is skipped, left as it is, and named at the top of the DM's pages. The exception is `profiles.json`: without it the app doesn't start, because the next person to open it would become the DM. Put back a copy.
