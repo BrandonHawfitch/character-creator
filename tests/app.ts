@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll } from 'vitest';
+import type { Replaced } from '../server/games.ts';
 import { createApp } from '../server/index.ts';
+import { type Plan, readGame } from '../shared/game.ts';
 import { newCharacter, type Character, type Edition } from '../shared/types.ts';
 
 type Options = Omit<Parameters<typeof createApp>[0], 'data'>;
@@ -45,6 +47,19 @@ export function testApp(name: string, options: Options = {}) {
     });
     return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()) };
   };
+  /** Adds a content pack or a game file as the DM does: what it would do, and what came of it. */
+  const bring = async (
+    file: unknown,
+    cookie: string,
+    say: { keep?: string[]; edits?: string[]; all?: boolean } = {},
+  ) => {
+    const body = JSON.stringify(readGame(JSON.stringify(file)));
+    const got = await raw('game/look', body, cookie);
+    const plan = JSON.parse(got.bytes.toString()) as Plan;
+    if (got.status !== 200) return { status: got.status, plan, done: plan as unknown as Replaced };
+    const r = await call('POST', 'game/replace', { ticket: plan.ticket, ...say }, cookie);
+    return { status: r.status, plan, done: r.body as Replaced };
+  };
   /** A new profile. The first one in an app is the DM. */
   const join = async (who: string) => {
     const r = await call('POST', 'profiles', { name: who });
@@ -77,5 +92,5 @@ export function testApp(name: string, options: Options = {}) {
     if (r.status !== 200) throw new Error(`Couldn’t make ${as}: ${JSON.stringify(r.body)}`);
     return r.body.id as string;
   };
-  return { app, dir, url, call, raw, join, fighter };
+  return { app, dir, url, call, raw, bring, join, fighter };
 }

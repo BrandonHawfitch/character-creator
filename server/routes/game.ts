@@ -67,9 +67,10 @@ export const game: Route = async (c, app) => {
     if (id === 'add' && m === 'POST') {
       const b = JSON.parse((await file(LARGEST)).toString('utf8'));
       const placed = new Map<string, string>();
-      const done = await app.game.prepare(b?.file, b?.to ?? {})(me, placed);
+      const write = app.game.prepare(b?.file, b?.to ?? {});
+      const { value } = await app.games.change(() => write(me, placed));
       await app.games.note(b.file, placed);
-      return ok(done);
+      return ok(value);
     }
     // a whole game at once
     if (id === 'games' && m === 'GET') return ok(app.games.list());
@@ -77,7 +78,8 @@ export const game: Route = async (c, app) => {
     if (id === 'replace' && m === 'POST') {
       const b = await json();
       const keep = Array.isArray(b.keep) ? b.keep.map(String) : [];
-      return ok(await app.games.replace(me, String(b.ticket ?? ''), { keep, all: b.all === true }));
+      const edits = Array.isArray(b.edits) ? b.edits.map(String) : [];
+      return ok(await app.games.replace(me, String(b.ticket ?? ''), { keep, all: b.all === true, edits }));
     }
     if (id === 'undo' && m === 'POST') return ok(await app.games.undo(me, String((await json()).id ?? '')));
     if (id === 'remove' && m === 'POST') return ok(await app.games.remove(String((await json()).id ?? '')));

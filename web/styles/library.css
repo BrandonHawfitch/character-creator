@@ -531,6 +531,23 @@ input[type='range'] {
   margin-top: 0.35rem;
   overflow-wrap: anywhere;
 }
+.packdiff {
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--line);
+}
+.packdiff p {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.follows h3 {
+  margin: 0;
+}
+button.inline {
+  display: inline;
+  min-height: 0;
+  padding: 0.35rem 0;
+  margin: -0.35rem 0;
+}
 .making > summary h2 {
   display: inline;
 }

@@ -1,11 +1,10 @@
 /** The library: what the browser gets, packs, and whole books. */
 import { HttpError, sendKept } from '../http.ts';
 import { withoutMonsters } from '../store.ts';
-import { checkPack } from '../../shared/schema.ts';
 import { type Pack, PACK_LISTS } from '../../shared/types.ts';
 import { edition, type Route } from './call.ts';
 
-export const library: Route = async ({ req, res, m, me, ok, json, dmOnly, parts }, { store, books }) => {
+export const library: Route = async ({ req, res, m, me, ok, json, dmOnly, parts }, { store, books, games }) => {
   const [a, id, sub, subId] = parts;
   if (a === 'content' && m === 'GET') {
     const c = store.content(edition(id));
@@ -31,58 +30,48 @@ export const library: Route = async ({ req, res, m, me, ok, json, dmOnly, parts 
           400,
           'A synced book can’t be added to: the next sync would undo it. Save to your own pack.',
         );
-      await store.savePack(pid, (old) => {
-        if (old) {
-          if (old.edition !== b.edition) throw new HttpError(400, `“${old.name}” is for the ${old.edition} rules.`);
-        }
-        const next: any = old
-          ? { ...old }
-          : {
-              format: 'loreforge.pack',
-              version: 1,
-              id: pid,
-              name: b.name,
-              edition: b.edition,
-              description: b.description,
-              addedBy: me.id,
-            };
-        for (const l of PACK_LISTS)
-          if (Array.isArray(b[l]) && b[l].length) {
-            const ids = new Set(b[l].map((e: any) => e?.id));
-            next[l] = [...(next[l] ?? []).filter((e: any) => !ids.has(e.id)), ...b[l]];
+      const { people } = await games.change(() =>
+        store.savePack(pid, (old) => {
+          if (old) {
+            if (old.edition !== b.edition) throw new HttpError(400, `“${old.name}” is for the ${old.edition} rules.`);
           }
-        return next;
-      });
-      return ok();
-    }
-    // a whole pack file, as it is: replaces the pack with the same id
-    if (m === 'POST' && id === 'whole') {
-      const b = checkPack(await json());
-      if (store.builtin.some((p) => p.id === b.id)) throw new HttpError(400, 'The built-in content can’t be changed.');
-      if (b.id.startsWith('homebrew-') && store.packs.has(b.id))
-        throw new HttpError(
-          400,
-          'This file would replace the edits made here. Add its entries through the review below instead.',
-        );
-      if (store.packs.get(b.id) && store.packs.get(b.id)!.edition !== b.edition)
-        throw new HttpError(400, 'A pack with this id is already here for the other edition.');
-      await store.savePack(b.id, () => ({ ...b, addedBy: me.id }));
-      return ok();
+          const next: any = old
+            ? { ...old }
+            : {
+                format: 'loreforge.pack',
+                version: 1,
+                id: pid,
+                name: b.name,
+                edition: b.edition,
+                description: b.description,
+                addedBy: me.id,
+              };
+          for (const l of PACK_LISTS)
+            if (Array.isArray(b[l]) && b[l].length) {
+              const ids = new Set(b[l].map((e: any) => e?.id));
+              next[l] = [...(next[l] ?? []).filter((e: any) => !ids.has(e.id)), ...b[l]];
+            }
+          return next;
+        }),
+      );
+      return ok({ ok: true, people });
     }
     const pack = store.packs.get(id ?? '');
     if (!pack) throw new HttpError(404, 'That pack doesn’t exist, or is built in.');
     if (m === 'GET') return ok(me.role === 'dm' ? pack : withoutMonsters(pack));
     if (m === 'DELETE') {
       const list = PACK_LISTS.find((l) => l === sub);
-      await store.savePack(pack.id, (old) => {
-        if (!sub || !old) return null;
-        if (!list) throw new HttpError(400, 'Unknown list.');
-        const next = {
-          ...old,
-          [list]: ((old[list] as { id: string }[]) ?? []).filter((e) => e.id !== subId),
-        } as Pack;
-        return PACK_LISTS.some((l) => next[l]?.length) ? next : null;
-      });
+      await games.change(() =>
+        store.savePack(pack.id, (old) => {
+          if (!sub || !old) return null;
+          if (!list) throw new HttpError(400, 'Unknown list.');
+          const next = {
+            ...old,
+            [list]: ((old[list] as { id: string }[]) ?? []).filter((e) => e.id !== subId),
+          } as Pack;
+          return PACK_LISTS.some((l) => next[l]?.length) ? next : null;
+        }),
+      );
       return ok();
     }
   }

@@ -5,6 +5,7 @@ import { mergePacks } from '../../shared/engine.ts';
 import { slug } from '../../shared/util.ts';
 import { EDITIONS, PACK_LISTS, type Content, type Edition, type Pack, type PackList } from '../../shared/types.ts';
 import { api, contentChanged, loadContent } from '../api.ts';
+import { useNews } from '../live.ts';
 import { unfinished } from '../../shared/unfinished.ts';
 import { blank, EntryForm, ONE } from '../editor/index.tsx';
 import { ReportView, TestDrive, useReport } from '../report.tsx';
@@ -111,6 +112,9 @@ const usePacks = (edition: Edition) => {
     setPacks(null);
     void load();
   }, [edition]);
+  useNews((what) => {
+    if (what === 'content') void load();
+  });
   return { packs, load };
 };
 
@@ -460,7 +464,8 @@ function Packs() {
     <div class="stack">
       <EditionPick v={edition} set={setEdition} />
       <p class="soft">
-        A pack is one JSON file of content. Where two packs have the same entry, the lower one is used.
+        A pack is one JSON file of content. Where two packs have the same entry, the lower one is used. To update a
+        pack, choose its newer file under <a href="#/workshop/import">Import</a>.
       </p>
       <section class="panel">
         {packs?.map((p) => (

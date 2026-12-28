@@ -90,7 +90,7 @@ describe('what an item can do', () => {
   });
 });
 
-const { app, url, call, join, fighter } = testApp('item-actions');
+const { app, url, call, join, fighter, bring } = testApp('item-actions');
 
 it('at the table: open pages hear of new content, and the DM sees what was used', async () => {
   const dm = await join('Dee');
@@ -107,7 +107,7 @@ it('at the table: open pages hear of new content, and the DM sees what was used'
       heard.push(value);
     }
   })().catch(() => {});
-  expect((await call('POST', 'packs/whole', pack(), dm.cookie)).status).toBe(200);
+  expect((await bring(pack(), dm.cookie)).status).toBe(200);
   await expect.poll(() => heard.join('')).toContain('event: content');
   stop.abort();
 

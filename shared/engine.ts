@@ -138,11 +138,19 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     fns: { ...env.fns, has: (id) => has.has(String(id)) },
   });
 
+  const exists = (choice: Choice, id: string) => {
+    if (choice.kind === 'subclass') return !!content.subclasses[id];
+    if (choice.kind === 'feat') return !!content.feats[id];
+    if (choice.kind === 'asi') return !id.startsWith('feat:') || !!content.feats[id.slice(5)];
+    if (choice.kind !== 'option') return true;
+    return !!(choice.options ?? content.optionSets[String(choice.from)]?.options)?.some((o) => o.id === id);
+  };
   const addSlot = (choice: Choice, ctx: Ctx, at: number): Slot | null => {
     const count = Math.floor(evalNumber(choice.count, envFor(ctx)));
     if (count <= 0) return null;
     const key = `${ctx.key}/${choice.id}`;
-    const chosen = choice.given ?? c.build.choices[key] ?? [];
+    // a pick that is no longer in the library is asked for again
+    const chosen = choice.given ?? (c.build.choices[key] ?? []).filter((id) => exists(choice, id));
     const limit = choice.kind === 'asi' ? 2 : count;
     const used = chosen.slice(0, limit);
     const complete = choice.kind === 'asi' ? used[0]?.startsWith('feat:') || used.length === 2 : used.length >= count;

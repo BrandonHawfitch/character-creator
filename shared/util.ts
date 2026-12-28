@@ -52,7 +52,7 @@ export async function readFiles(files: File[], format: string, wrong: string): P
       throw new Error(`${f.name} isn’t JSON.`);
     }
     if (x?.format === 'loreforge.game')
-      throw new Error(`${f.name} is a game file. A DM can add it under DM workshop > Game files.`);
+      throw new Error(`${f.name} is a game file. A DM can add it under DM workshop > Import or Game files.`);
     if (x?.format !== format) throw new Error(`${f.name} ${wrong}`);
     out.push(x);
   }

@@ -1,15 +1,14 @@
-import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { gather, refused } from '../scripts/export-content.ts';
 import { usesOf, worked } from '../scripts/worked.ts';
-import { createApp } from '../server/index.ts';
 import { convertKammerer } from '../shared/import/kammerer.ts';
 import { importText, knownSubclass } from '../shared/import/index.ts';
+import { isOurs, readGame } from '../shared/game.ts';
 import type { Pack } from '../shared/types.ts';
 import { c14 } from './helpers.ts';
+import { testApp } from './app.ts';
+
+const { app, bring, join } = testApp('export');
 
 const head = { format: 'loreforge.pack' as const, version: 1 as const, edition: '2014' as const };
 const f = (id: string, text: string, more = {}) => ({ id, name: id, level: 3, text, ...more });
@@ -135,52 +134,31 @@ describe('one file with everything', () => {
     expect(knownSubclass(lib, 'fighter', 'deep')).toBeUndefined();
     expect(knownSubclass(lib, 'fighter', 'the-deep')).toBeUndefined();
   });
-  it('is recognised as a complete pack', () => {
-    expect(importText(JSON.stringify(made.pack), c14, { edition: '2014' }).whole).toMatchObject({
-      id: 'my-library-2014',
-    });
-    expect(importText(JSON.stringify(made.pack), c14, { edition: '2024' }).whole).toBeUndefined();
+  it('is recognised as this app’s own, and can still be read entry by entry', () => {
+    const text = JSON.stringify(made.pack, null, 2);
+    expect(isOurs(text)).toBe(true);
+    expect(isOurs('{"format":"loreforge.character"}')).toBe(false);
+    expect(readGame(text)).toMatchObject({ solo: true, packs: [{ id: 'my-library-2014' }] });
+    expect(importText(text, c14, { edition: '2014' }).drafts.length).toBeGreaterThan(2);
+    expect(importText(text, c14, { edition: '2024' }).drafts).toEqual([]);
   });
 
-  describe('uploaded', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loreforge-whole-'));
-    const app = createApp({ data: dir });
-    let base = '';
-    beforeAll(async () => {
-      await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r));
-      base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/`;
-    });
-    afterAll(() => {
-      app.server.closeAllConnections();
-      app.server.close();
-      fs.rmSync(dir, { recursive: true, force: true });
-    });
-    const post = (url: string, body: unknown, cookie = '') =>
-      fetch(base + url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', cookie },
-        body: JSON.stringify(body),
-      });
-    it('arrives exactly, replaces itself, and can’t touch built-in content or edits', async () => {
-      const who = async (name: string) => (await post('profiles', { name })).headers.get('set-cookie')!.split(';')[0];
-      const dm = await who('Dee');
-      const ann = await who('Ann');
-      expect((await post('packs/whole', made.pack, ann)).status).toBe(403);
-      expect((await post('packs/whole', made.pack, dm)).status).toBe(200);
-      const { addedBy, ...got } = app.store.packs.get('my-library-2014')!;
-      expect(addedBy).toBeTruthy();
-      expect(got).toEqual(made.pack);
-      const { subclasses: _s, ...less } = made.pack;
-      expect((await post('packs/whole', less, dm)).status).toBe(200);
-      expect(app.store.packs.get('my-library-2014')!.subclasses).toBeUndefined();
-      expect(
-        (await post('packs/whole', { ...made.pack, id: app.store.builtin.find((p) => p.edition === '2014')!.id }, dm))
-          .status,
-      ).toBe(400);
-      expect((await post('packs/whole', { ...made.pack, edition: '2024' }, dm)).status).toBe(400);
-      await post('packs', { ...made.pack, id: 'homebrew-2014' }, dm);
-      expect((await post('packs/whole', { ...made.pack, id: 'homebrew-2014' }, dm)).status).toBe(400);
-      expect((await post('packs/whole', { nonsense: true }, dm)).status).toBe(400);
-    });
+  it('arrives exactly, replaces itself, and can’t touch built-in content', async () => {
+    const dm = await join('Dee');
+    const ann = await join('Ann');
+    expect((await bring(made.pack, ann.cookie)).status).toBe(403);
+    expect((await bring(made.pack, dm.cookie)).status).toBe(200);
+    const { addedBy, ...got } = app.store.packs.get('my-library-2014')!;
+    expect(addedBy).toBeTruthy();
+    expect(got).toEqual(made.pack);
+    const { subclasses: _s, ...less } = made.pack;
+    expect((await bring(less, dm.cookie)).status).toBe(200);
+    expect(app.store.packs.get('my-library-2014')!.subclasses).toBeUndefined();
+    // neither the built-in rules nor a pack for the other rules can be replaced
+    const own = app.store.builtin.find((p) => p.edition === '2014')!;
+    expect((await bring({ ...made.pack, id: own.id }, dm.cookie)).plan.rows[0].is).toBe('blocked');
+    expect((await bring({ ...made.pack, edition: '2024' }, dm.cookie)).plan.rows[0].is).toBe('blocked');
+    expect(app.store.packs.get('my-library-2014')!.edition).toBe('2014');
+    expect((await bring({ ...made.pack, feats: 7 }, dm.cookie)).status).toBe(400);
   });
 });

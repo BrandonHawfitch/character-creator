@@ -6,6 +6,7 @@ import { AI_SCHEMA, AI_SYSTEM, aiPrompt, LIMIT } from '../../shared/import/ai.ts
 import { detectFormat } from '../../shared/import/blocks.ts';
 import { decode } from '../../shared/import/decode.ts';
 import { type ImportOptions, importText, type Kind, KIND_LIST, toBlocks } from '../../shared/import/index.ts';
+import { isOurs } from '../../shared/game.ts';
 import { checkPack } from '../../shared/schema.ts';
 import { PACK_LISTS } from '../../shared/types.ts';
 import { edition, type Route } from './call.ts';
@@ -32,6 +33,8 @@ export const importing: Route = async ({ m, me, ok, json, dmOnly, parts }, { sto
     } else if (typeof b.base64 === 'string') text = decode(new Uint8Array(Buffer.from(b.base64, 'base64')));
     else text = String(b.text ?? '');
     if (!text.trim()) throw new HttpError(400, 'There is nothing to read.');
+    // made by this app: it goes in as a whole, unless its entries are to be picked one by one
+    if (!b.pieces && isOurs(text)) return ok({ file: text });
     // entries read a moment ago and not saved yet: a class's own pages need to know the class
     let library = store.content(o.edition).content;
     if (b.also && typeof b.also === 'object')

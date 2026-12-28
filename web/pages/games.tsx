@@ -1,7 +1,17 @@
 /** Games as a whole: what is here, and putting a newer file in place of one with a single button. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { type GameFile, type Installed, keyOf, PARTS, type Plan, type PlanRow, type Row } from '../../shared/game.ts';
+import type { Kept, Touch } from '../../shared/connect.ts';
+import {
+  type GameFile,
+  type Installed,
+  keyOf,
+  PARTS,
+  type Plan,
+  type PlanRow,
+  type Row,
+  rowsOf,
+} from '../../shared/game.ts';
 import { api, contentChanged } from '../api.ts';
 import { big } from './gamefile.tsx';
 import { Confirm, errorText, Icon, Note, useApp } from '../ui.tsx';
@@ -41,7 +51,7 @@ export function GamesHere({ round, changed }: { round: number; changed: () => vo
   };
   return (
     <section class="panel stack tight">
-      <h2>Games here</h2>
+      <h2>Games and packs here</h2>
       <ul class="gamelist">
         {list.map((g) => (
           <li key={g.id}>
@@ -117,13 +127,91 @@ function Names({ rows, children, open }: { rows: Row[]; children: ComponentChild
     </details>
   );
 }
-type Choice = { keep: ReadonlySet<string>; all: boolean };
+type Choice = { keep: ReadonlySet<string>; all: boolean; edits: ReadonlySet<string> };
+const START: Choice = { keep: new Set(), all: false, edits: new Set() };
+const flip = (s: ReadonlySet<string>, k: string) => {
+  const n = new Set(s);
+  if (!n.delete(k)) n.add(k);
+  return n;
+};
 type Looked = {
   file: GameFile;
   plan?: Plan;
   error?: string;
-  done?: { added: number; removed: number; notes: string[]; id: string };
+  done?: {
+    added: number;
+    removed: number;
+    notes: string[];
+    id: string;
+    people: Touch[];
+    fights: string[];
+    kept: Kept[];
+  };
 };
+
+/** A long list, cut short until it is opened. */
+function Some({ names, n = 6 }: { names: string[]; n?: number }) {
+  const [open, setOpen] = useState(false);
+  if (open || names.length <= n + 1) return <>{listed(names)}</>;
+  return (
+    <>
+      {names.slice(0, n).join(', ')}{' '}
+      <button class="quiet inline" onClick={() => setOpen(true)}>
+        and {names.length - n} more
+      </button>
+    </>
+  );
+}
+/** What a change of the library comes to for the characters here. */
+function People({ people, fights, kept, past }: { people: Touch[]; fights: string[]; kept: Kept[]; past?: boolean }) {
+  if (!people.length && !fights.length && !kept.length) return null;
+  return (
+    <div class="stack tight follows">
+      {people.length > 0 && (
+        <>
+          <h3>{past ? 'Characters that changed' : 'Characters that change with it'}</h3>
+          <ul class="log">
+            {people.map((x) => (
+              <li key={x.id}>
+                <b>{x.name}</b>
+                {x.numbers.length > 0 && <> {x.numbers.join(', ')}.</>}
+                {x.changed.length > 0 && (
+                  <>
+                    {' '}
+                    {past ? 'Has' : 'Gets'} the new version of <Some names={x.changed} />.
+                  </>
+                )}
+                {x.open.length > 0 && (
+                  <>
+                    {' '}
+                    <b class="flag">To choose:</b> {listed(x.open)}.
+                  </>
+                )}
+                {x.lost.length > 0 && (
+                  <>
+                    {' '}
+                    <b class="flag">Gone:</b> {listed(x.lost)}.
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {kept.length > 0 && (
+        <p>
+          <b>{past ? 'Kept' : 'Stays'}, because characters have it:</b>{' '}
+          {kept.map((k) => `${k.name} (${listed([...new Set(k.who)])})`).join(', ')}. It’s no longer in the file.
+        </p>
+      )}
+      {fights.length > 0 && (
+        <p>
+          <b>Creatures brought up to date in:</b> {listed(fights)}.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** What saying yes comes to, for one file. */
 const does = (p: Plan, c: Choice) => ({
@@ -152,6 +240,8 @@ function PlanCard({ x, c, set, pieces }: { x: Looked; c: Choice; set: (c: Choice
   ] as PlanRow[];
   const busy = [...over, ...gone].filter((r) => (r as PlanRow).busy);
   const older = p.had && p.made < p.had.made;
+  // library content is among what changes
+  const books = [...over, ...fresh, ...gone].some((r) => r.part === 'packs');
   return (
     <section class="panel stack tight">
       <div>
@@ -184,6 +274,82 @@ function PlanCard({ x, c, set, pieces }: { x: Looked; c: Choice; set: (c: Choice
           )}
         </div>
       )}
+      {p.rows.map(
+        (r) =>
+          r.diff &&
+          over.includes(r) && (
+            <div class="packdiff" key={keyOf(r)}>
+              <b>{r.name}</b>
+              {(
+                [
+                  ['changed', r.diff.changed],
+                  ['new', r.diff.fresh],
+                  ['removed', r.diff.gone],
+                ] as const
+              ).map(
+                ([say, l]) =>
+                  l.length > 0 && (
+                    <p key={say}>
+                      {l.length} {say}: <Some names={l} />
+                    </p>
+                  ),
+              )}
+              {!r.diff.changed.length && !r.diff.fresh.length && !r.diff.gone.length && (
+                <p>The same entries, listed differently.</p>
+              )}
+            </div>
+          ),
+      )}
+      {books && (
+        <People
+          people={p.people}
+          fights={p.fights}
+          kept={[...over, ...gone].flatMap((r) => ('kept' in r && r.kept) || [])}
+        />
+      )}
+      {books && p.others.length > 0 && (
+        <fieldset class="stack tight">
+          <legend>
+            <b>Other packs with the same content</b>
+          </legend>
+          <small>From now on the file’s version is used. Tick a pack to keep using that one instead.</small>
+          {p.others.map((o) => {
+            const k = `packs/${o.id}`;
+            return (
+              <label class="check" key={k}>
+                <input type="checkbox" checked={c.keep.has(k)} onChange={() => set({ ...c, keep: flip(c.keep, k) })} />
+                <span>
+                  Keep using “{o.name}”
+                  <small class="block">
+                    {o.names.length
+                      ? `${o.names.length === 1 ? '1 entry is' : `${o.names.length} entries are`} different in it. `
+                      : 'It has the same entries. '}
+                    {o.whole && !c.keep.has(k) && 'The file has everything in it, so this pack is deleted.'}
+                  </small>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {books && p.edited.length > 0 && (
+        <fieldset class="stack tight">
+          <legend>
+            <b>Edited by hand here</b>
+          </legend>
+          <small>Your version stays in use. Tick the ones where you’d rather have the file’s new version.</small>
+          {p.edited.map((e) => (
+            <label class="check" key={e.key}>
+              <input
+                type="checkbox"
+                checked={c.edits.has(e.key)}
+                onChange={() => set({ ...c, edits: flip(c.edits, e.key) })}
+              />
+              <span>Use the new {e.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {blocked.map((r) => (
         <Note key={keyOf(r)}>
           {r.name} is left out. {r.busy}
@@ -208,15 +374,7 @@ function PlanCard({ x, c, set, pieces }: { x: Looked; c: Choice; set: (c: Choice
             const k = keyOf(r);
             return (
               <label class="check" key={k}>
-                <input
-                  type="checkbox"
-                  checked={c.keep.has(k)}
-                  onChange={() => {
-                    const keep = new Set(c.keep);
-                    if (!keep.delete(k)) keep.add(k);
-                    set({ ...c, keep });
-                  }}
-                />
+                <input type="checkbox" checked={c.keep.has(k)} onChange={() => set({ ...c, keep: flip(c.keep, k) })} />
                 <span>
                   Keep my {r.name} <small>{PARTS[r.part]}</small>
                 </span>
@@ -248,14 +406,16 @@ export function Replacing({
   files,
   onClose,
   pieces,
+  back = 'Back to game files',
 }: {
   files: GameFile[];
   onClose: () => void;
   pieces: (f: GameFile) => void;
+  /** what the button that closes it says when it is done */ back?: string;
 }) {
   const { say } = useApp();
   const [all, setAll] = useState<Looked[]>(files.map((file) => ({ file })));
-  const [choice, setChoice] = useState<Choice[]>(files.map(() => ({ keep: new Set(), all: false })));
+  const [choice, setChoice] = useState<Choice[]>(files.map(() => START));
   const [busy, setBusy] = useState('');
   const put = <T,>(set: (f: (l: T[]) => T[]) => void, i: number, x: T | ((was: T) => T)) =>
     set((l) => l.map((y, j) => (j === i ? (typeof x === 'function' ? (x as (w: T) => T)(y) : x) : y)));
@@ -269,7 +429,7 @@ export function Replacing({
           put(setAll, i, { file, plan });
           // a character someone has been playing stays theirs unless the DM says otherwise
           const keep = plan.rows.filter((r) => r.part === 'characters' && r.touched && r.is === 'changed').map(keyOf);
-          put(setChoice, i, { keep: new Set(keep), all: false });
+          put(setChoice, i, { ...START, keep: new Set(keep) });
         } catch (e) {
           put(setAll, i, { file, error: errorText(e) });
         }
@@ -291,6 +451,7 @@ export function Replacing({
           ticket: x.plan!.ticket,
           keep: [...c.keep],
           all: c.all,
+          edits: [...c.edits],
         });
         put<Looked>(setAll, i, (was) => ({ ...was, done }));
       } catch (e) {
@@ -303,6 +464,7 @@ export function Replacing({
     setBusy('');
   };
   const finished = all.some((x) => x.done) && !todo.length;
+  const onlyBooks = files.every((f) => rowsOf(f).every((r) => r.part === 'packs'));
   const has = todo.some(({ x }) => x.plan!.rows.some((r) => r.to !== undefined) || x.plan!.gone.length);
   return (
     <div class="stack">
@@ -314,8 +476,11 @@ export function Replacing({
             </h2>
             <p role="status">
               Done: {things(x.done.added)} {x.plan?.had || has ? 'put in place' : 'added'}
-              {x.done.removed ? `, ${x.done.removed} removed` : ''}. New documents are only yours until you share them.
+              {x.done.removed ? `, ${x.done.removed} removed` : ''}.{' '}
+              {x.file.docs?.length ? 'New documents are only yours until you share them. ' : ''}
+              You can undo it under <a href="#/workshop/game">Game files</a>.
             </p>
+            <People people={x.done.people} fights={x.done.fights} kept={x.done.kept} past />
             {x.done.notes.map((n) => (
               <Note key={n}>{n}</Note>
             ))}
@@ -332,13 +497,14 @@ export function Replacing({
       )}
       {ready && !finished && todo.length > 0 && (
         <p class="soft">
-          Players’ own characters, who may read which document and who takes part in the tournament stay as they are.
-          You can undo this afterwards.
+          {onlyBooks
+            ? 'What players chose for their characters stays. You can undo this afterwards.'
+            : 'What players chose for their characters, who may read which document and who takes part in the tournament stay as they are. You can undo this afterwards.'}
         </p>
       )}
       <div class="savebar">
         <button class="grow_" onClick={onClose} disabled={!!busy}>
-          {finished || (ready && !todo.length) ? 'Back to game files' : 'Cancel'}
+          {finished || (ready && !todo.length) ? back : 'Cancel'}
         </button>
         {!finished && todo.length > 0 && (
           <button class="primary" disabled={!ready || !!busy} onClick={() => void run()}>
@@ -354,8 +520,8 @@ export function Replacing({
           </button>
         )}
         {finished && (
-          <a class="btn primary" href="#/dm">
-            Open the DM screen
+          <a class="btn primary" href={onlyBooks ? '#/library' : '#/dm'}>
+            {onlyBooks ? 'Open the library' : 'Open the DM screen'}
           </a>
         )}
       </div>

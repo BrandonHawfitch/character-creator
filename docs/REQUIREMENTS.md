@@ -110,6 +110,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F8.11 (P)** Whole books sync from Open5e in the DM workshop. Syncing again updates them and keeps DM edits. Entries withdrawn upstream are kept, and an incomplete download changes nothing. Only unconditional bonuses are calculated, because nobody reviews the entries. Each book's license is shown in the Library.
 - **F8.12 (P)** Everything a DM prepares can be put into one file, pictures included, and added to another copy of the app. The DM ticks what goes in and what is added, sees what it would replace, and nothing is added if part of it is damaged. PINs, results and sent messages are never in it.
 - **F8.13 (P)** A newer version of such a file replaces the older one as a whole, in one step: changed things are replaced, dropped ones removed, unchanged ones left alone. What was changed on the spot is pointed out and can be kept. Players' characters and whatever came from elsewhere are not touched. The last update can be undone.
+- **F8.14 (P)** Content packs and game files are recognized wherever content is added. A newer version of a pack says what it changes, for which characters, before it goes in. Characters, prepared fights and other packs follow it, also when entries are renamed; what a character still has is never lost; it can be undone.
 
 ### 3.9 AI-assisted importing
 - **F9.1 (P)** A small helper program runs on the visitor's computer and connects out to the Pi with a one-time code.

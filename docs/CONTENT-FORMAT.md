@@ -44,6 +44,8 @@ Entries refer to each other by `id`, a lower-case name with hyphens. When two pa
 
 A pack with `synced` (a date) is a whole book kept in step with Open5e. Entries can't be added to it; edits go in the homebrew pack.
 
+A file with the `id` of a pack that is there is a newer version of it and takes its place. Keep the `id` of an entry too, where you can. An entry that has another one is still recognized by its name, and so are options and choices. Where several packs have the same entry, the one added last is used.
+
 Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're always read last, and an option set in one replaces the whole list instead of adding to it.
 
 ### What a feature can do
@@ -194,7 +196,7 @@ An encounter with a battle map has `map`:
 
 ## Game file
 
-A file with `"format": "loreforge.game"`, for **DM workshop > Game files**: any mix of what a game needs. Every field but the first four is optional.
+A file with `"format": "loreforge.game"`, for **DM workshop > Game files** or **Import**: any mix of what a game needs. Every field but the first four is optional.
 
 | Field | Holds |
 | --- | --- |

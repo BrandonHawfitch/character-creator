@@ -175,7 +175,7 @@ Only DM profiles can do this. Everything is in the **DM workshop**:
 - **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
 - **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
 - **Import** is described below.
-- **Packs** exports and deletes whole content files. To judge one, look at it under **Library > By source**.
+- **Packs** exports and deletes whole content files. To judge one, look at it under **Library > By source**. To update one, choose its newer file under **Import**.
 - **Game files** moves a whole game to another copy of the app, as described below.
 
 ### Judging what you have
@@ -186,11 +186,27 @@ DMs also see a count of entries **to check**: ones without a description, that m
 
 ### Importing
 
-**Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
+A content pack or game file made by Loreforge is recognized and goes in as a whole: see [Updating the library](#updating-the-library).
+
+For everything else, **Import** reads a web page address, pasted text, or a file (HTML, Markdown, text, CSV, JSON). It shows what it understood, and saves nothing until you confirm. In a bulk import, entries the library already has start unticked.
 
 For a class, use its main page. Subclasses and option lists on other pages are offered next, and one button reads all the ticked ones. A subclass you already have from a whole-library file is ticked, and the page's version replaces it. The built-in class itself stays unless you tick it. **What works** shows, feature by feature, what the app applies and which sentences it couldn't. **Try it** builds a sample character at any level.
 
 The importer reads common rules phrasing: bonuses, limited uses, choices, action types, saves, damage, switches. Unusual or conditional rules are kept as text for you to add under **Edit**. The AI helper sorts messy pages but doesn't read rules, so it doesn't change this.
+
+### Updating the library
+
+Choose a content pack or a game file under **Import** or **Game files**; both pages take both kinds, and several at once. Before anything changes you see which entries are new, changed or removed, and what that means for the characters and prepared fights here. Then press **Add** or **Update**. An update can be undone under **Game files**.
+
+Everything that uses the library follows a newer version of it:
+
+- Characters show new text and numbers right away, also on a page that is open. What players chose stays, even where an entry, an option or a choice goes by another id in the new version. If there is something new to choose, the character asks for it, and the plan says so beforehand.
+- Entries the new version leaves out stay for as long as a character has them. Those nobody has are removed.
+- Creatures in prepared fights get the new stat block, unless you changed it for that fight. A fight that is running stays as it is.
+- Entries you edited by hand stay in front. Where the file has a new version of one, you can tick it to use that instead.
+- Other packs with the same content no longer count, because the pack added last is used. One that the file covers completely is deleted. Tick a pack to keep using it.
+
+**Choose piece by piece** goes through the entries of a pack one by one instead. Entries saved from there, from a web page or from the editor reach characters in the same way.
 
 ### Moving a whole game
 
@@ -207,7 +223,7 @@ A newer version of the same game goes the same way, and replaces the old version
 - what was changed here since it was added. Tick what you want to keep. Characters are kept unless you say otherwise
 - anything in use, such as a fight that is running. It is ended first
 
-What you made yourself, players' own characters, and what other files brought are never touched. **Undo the last update**, under **Games here**, puts everything back as it was before. **Remove…** takes a whole game away again, and **Bring it back** returns it. **Choose piece by piece** is for adding only some of a file, or replacing single things by hand.
+What you made yourself, players' own characters, and what other files brought are never touched. **Undo the last update**, under **Games and packs here**, puts everything back as it was before. **Remove…** takes a whole game away again, and **Bring it back** returns it. **Choose piece by piece** is for adding only some of a file, or replacing single things by hand.
 
 | It holds | Good to know |
 | --- | --- |
@@ -222,7 +238,7 @@ The app finds what is already there by its id, or by the same name for the same 
 
 ### Moving a whole library
 
-`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, open **DM workshop > Import**, choose the rules, pick the file, and press **Add the whole file**. Uploading a newer export replaces the older one.
+`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, choose it under **DM workshop > Import** and press **Add**. A newer export replaces the older one: see [Updating the library](#updating-the-library).
 
 Files in `data/fills/` improve entries on the way out, for example with real descriptions where a source only says "see rules". `data/` is private: exports can contain text based on published books.
 

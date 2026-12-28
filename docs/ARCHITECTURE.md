@@ -28,6 +28,7 @@ data/      what people created. Never in git
 | `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, and what an item would be for someone; which spells may be picked |
 | `progression.ts`, `terms.ts` | A class's table by level; what words such as Heavy or Finesse mean |
 | `sources.ts`, `quality.ts` | Which book and pack an entry is from; what looks missing in its text |
+| `connect.ts` | What follows when the library changes: renamed and removed entries, characters, creatures, references in other packs |
 | `merge.ts` | Two people changed one character at once |
 | `fight/` | `encounter.ts` what a fight is, `act.ts` every action in it, `view.ts` what players see |
 | `map/` | `grid.ts` the map itself, `sight.ts` who sees what, `moving.ts` steps and distances, `change.ts` every map action, `layers.ts` areas, falling floor and objects, `rooms.ts` rooms that slide and turn, `view.ts` a player's map, `kept.ts` the starting point |
@@ -40,7 +41,7 @@ data/      what people created. Never in git
 
 ## server/
 
-`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it; `games.ts` remembers what each one brought, so that a newer version can replace it as a whole and be undone. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
+`index.ts` answers requests and `routes/` has one file per subject. `store.ts` keeps characters, packs and encounters; every write goes to a temporary file first. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it; `games.ts` remembers what each one brought, so that a newer version can replace it as a whole and be undone. Every change to the library runs through its `change`, and `connected.ts` then lets characters, prepared fights and other packs follow. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
 
 ## web/
 
@@ -66,7 +67,7 @@ data/      what people created. Never in git
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
-| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `games`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
+| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `games`, `connect`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
 | `docs`, `qr` | That these documents match the code; QR codes |
 
 `tests/table.ts` sets up a fight without a server, and `tests/app.ts` a real server with an empty data folder.

@@ -43,6 +43,15 @@ export const addGame = async (
 ): Promise<{ added: number; notes: string[] }> =>
   (await big('add', JSON.stringify({ file, to }), 'application/octet-stream')).json();
 
+/** Game files and content packs, content first: characters and creatures may use it. */
+export async function readGames(l: File[]): Promise<GameFile[]> {
+  const all = await Promise.all(
+    l.map(async (f) => readGame(await f.text(), f.name, new Date(f.lastModified).toISOString())),
+  );
+  const books = (f: GameFile) => (rowsOf(f).every((r) => r.part === 'packs') ? 0 : 1);
+  return all.sort((a, b) => books(a) - books(b));
+}
+
 function Rows({
   rows,
   on,
@@ -136,10 +145,7 @@ function Choosing({ open }: { open: (f: GameFile[]) => void }) {
   const take = async (l: FileList | null | undefined) => {
     if (!l?.length) return;
     try {
-      const all = await Promise.all([...l].map(async (f) => readGame(await f.text(), f.name)));
-      // content first: characters and creatures may use it
-      const books = (f: GameFile) => (rowsOf(f).every((r) => r.part === 'packs') ? 0 : 1);
-      open(all.sort((a, b) => books(a) - books(b)));
+      open(await readGames([...l]));
     } catch (x) {
       say(errorText(x), true);
     }
@@ -264,7 +270,7 @@ function Making() {
   );
 }
 
-function Adding({ file, onClose }: { file: GameFile; onClose: () => void }) {
+export function Adding({ file, onClose }: { file: GameFile; onClose: () => void }) {
   const { say } = useApp();
   const rows = useMemo(() => rowsOf(file), [file]);
   const [states, setStates] = useState<Record<string, State> | null>(null);

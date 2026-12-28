@@ -2,12 +2,16 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { mergePacks } from '../../shared/engine.ts';
 import { KIND_LIST, type Draft, type ImportResult, type Kind, type PageLink } from '../../shared/import/index.ts';
+import type { Touch } from '../../shared/connect.ts';
+import { type GameFile, isOurs, readGame, rowsOf } from '../../shared/game.ts';
 import { missingSpells, spellPage } from '../../shared/spells.ts';
 import { slug } from '../../shared/util.ts';
 import type { Content, Edition, Monster, Pack, PackList } from '../../shared/types.ts';
 import { api, contentChanged, loadContent } from '../api.ts';
 import { unfinished } from '../../shared/unfinished.ts';
 import { EntryForm } from '../editor/index.tsx';
+import { Adding, readGames } from './gamefile.tsx';
+import { Replacing } from './games.tsx';
 import { ReportView, Tally, TestDrive, useReport } from '../report.tsx';
 import { EditionPick } from '../rules.tsx';
 import { StatBlock } from '../statblock.tsx';
@@ -54,7 +58,9 @@ export function ImportPage() {
   const [aiOpen, setAiOpen] = useState(false);
   const [links, setLinks] = useState<(PageLink & { on: boolean; state?: 'done' | string })[]>([]);
   const [view, setView] = useState('');
-  const [tidy, setTidy] = useState(true);
+  /** whole files made by this app: they show what they would do, and go in at once */
+  const [whole, setWhole] = useState<GameFile[] | null>(null);
+  const [piece, setPiece] = useState<GameFile | null>(null);
   useTitle('Import');
   useEffect(() => {
     if (edition) loadContent(edition).then(setLib, (e) => setError(errorText(e)));
@@ -101,9 +107,45 @@ export function ImportPage() {
     );
     setTimeout(() => document.getElementById('review')?.focus(), 50);
   };
-  const read = async () => {
-    setBusy('Reading…');
+  const chosen = async (l: File[]) => {
     setError('');
+    setFile(null);
+    if (!l.length) return;
+    try {
+      const ours = await Promise.all(l.map(async (f) => /\.json$/i.test(f.name) && isOurs(await f.text())));
+      if (ours.every(Boolean)) setWhole(await readGames(l));
+      else if (l.length > 1) setError('Several files at once only works with files made by Loreforge. Choose one.');
+      else setFile(l[0]);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  /** One pack from a file, entry by entry. */
+  const inPieces = async (f: GameFile) => {
+    setWhole(null);
+    const p = f.packs?.[0];
+    if (!p || rowsOf(f).length > 1) return setPiece(f);
+    setEdition(p.edition);
+    setBusy('Reading…');
+    try {
+      setLib(await loadContent(p.edition));
+      take(await api('POST', 'import', { edition: p.edition, text: JSON.stringify(p), pieces: true }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy('');
+  };
+  const read = async () => {
+    setError('');
+    if (from === 'text' && isOurs(text)) {
+      try {
+        setWhole([readGame(text, 'That text')]);
+      } catch (e) {
+        setError(errorText(e));
+      }
+      return;
+    }
+    setBusy('Reading…');
     try {
       const o = { edition, hint: hint || undefined };
       let body: Any;
@@ -115,7 +157,9 @@ export function ImportPage() {
         for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
         body = { ...o, base64: btoa(s), filename: file!.name };
       }
-      take(await api('POST', 'import', body));
+      const r = await api<Got & { file?: string }>('POST', 'import', body);
+      if (r.file) setWhole([readGame(r.file, 'That file')]);
+      else take(r);
     } catch (e) {
       setError(errorText(e));
     }
@@ -162,7 +206,9 @@ export function ImportPage() {
     }
     setBusy('');
   };
-  const ready = edition && (from === 'url' ? url.trim() : from === 'text' ? text.trim() : file);
+  const ready =
+    (edition || (from === 'text' && isOurs(text))) &&
+    (from === 'url' ? url.trim() : from === 'text' ? text.trim() : file);
   const keep = rows.filter((r) => r.keep);
   // everything being imported counts as already there, so a class can be tried with its subclass
   const content = useMemo(
@@ -198,7 +244,7 @@ export function ImportPage() {
         id = `my-${id}-${Date.now().toString(36)}`;
       // the same pack name may exist for the other edition
       if (!target) id = `${id}-${edition}`.replace(new RegExp(`(-${edition})+$`), `-${edition}`);
-      await api('POST', 'packs', {
+      const { people } = await api<{ people: Touch[] }>('POST', 'packs', {
         id,
         name: target?.name ?? packName,
         edition,
@@ -207,48 +253,14 @@ export function ImportPage() {
         ...asLists(keep),
       });
       contentChanged();
-      say(`Saved ${keep.length} ${keep.length === 1 ? 'entry' : 'entries'} to the ${edition} library.`);
+      say(
+        [
+          `Saved ${keep.length} ${keep.length === 1 ? 'entry' : 'entries'} to the ${edition} library.`,
+          ...(people.length ? [`Characters that changed: ${people.map((x) => x.name).join(', ')}.`] : []),
+        ].join(' '),
+      );
       const first = keep.find((r) => r.kind === 'class') ?? keep[0];
       go(`#/library/${edition}/${KIND_LIST[first.kind]}/${encodeURIComponent(first.entry.id)}`);
-    } catch (e) {
-      setError(errorText(e));
-    }
-    setBusy('');
-  };
-  /** earlier uploads with nothing in them that this file or the built-in content doesn't have */
-  const covered = got?.whole
-    ? mine.filter(
-        (p) =>
-          p.id !== got.whole!.id &&
-          !p.id.startsWith('homebrew-') &&
-          Object.values(KIND_LIST).every((l) =>
-            ((p[l] ?? []) as { id: string }[]).every((e) =>
-              l === 'optionSets'
-                ? got.extras?.optionSets?.some((x) => x.id === e.id)
-                : got.drafts.some((d) => KIND_LIST[d.kind] === l && d.entry.id === e.id) ||
-                  lib!.packs.some(
-                    (q) => q.id.startsWith('srd') && (q[l] as { id: string }[] | undefined)?.some((x) => x.id === e.id),
-                  ),
-            ),
-          ),
-      )
-    : [];
-  const addWhole = async () => {
-    setBusy('Adding…');
-    setError('');
-    try {
-      await api('POST', 'packs/whole', {
-        format: 'loreforge.pack',
-        version: 1,
-        edition,
-        ...got!.whole,
-        ...got!.extras,
-        ...asLists(got!.drafts as Row[]),
-      });
-      if (tidy) for (const p of covered) await api('DELETE', `packs/${p.id}`);
-      contentChanged();
-      say(`Added “${got!.whole!.name}” to the ${edition} library.`);
-      go('#/workshop/packs');
     } catch (e) {
       setError(errorText(e));
     }
@@ -263,6 +275,14 @@ export function ImportPage() {
     take({ format: 'text', drafts: [], notes: [], title: 'Spells', links: [] } as Got);
     setLinks(lacking.map((s) => ({ url: spellPage(s.id, edition!), label: s.name, kind: 'spell' as Kind, on: true })));
   };
+  const fresh = () => {
+    setWhole(null);
+    setPiece(null);
+    setFile(null);
+    if (edition) loadContent(edition).then(setLib, () => undefined);
+  };
+  if (piece) return <Adding file={piece} onClose={fresh} />;
+  if (whole) return <Replacing files={whole} onClose={fresh} pieces={(f) => void inPieces(f)} back="Back to import" />;
   return (
     <div class="stack">
       <section class="panel stack">
@@ -311,11 +331,15 @@ export function ImportPage() {
           </Field>
         )}
         {from === 'file' && (
-          <Field label="File" hint="A saved web page, text, Markdown, CSV, or JSON from Loreforge or Kammerer’s app.">
+          <Field
+            label="File"
+            hint="A content pack or game file from Loreforge (it knows its own rules), a saved web page, text, Markdown, CSV, or JSON from Kammerer’s app."
+          >
             <input
               type="file"
+              multiple
               accept=".html,.htm,.txt,.md,.csv,.tsv,.json"
-              onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
+              onChange={(e) => void chosen([...(e.currentTarget.files ?? [])])}
             />
           </Field>
         )}
@@ -380,34 +404,6 @@ export function ImportPage() {
             </details>
           ) : (
             got.notes.map((n, i) => <Note key={i}>{n}</Note>)
-          )}
-          {got.whole && rows.length > 0 && (
-            <div class="linked stack tight">
-              <h3>This is a complete content pack</h3>
-              <p>
-                Add “{got.whole.name}” as it is: all {rows.length} entries with their option lists, exactly as they were
-                exported.
-                {lib?.packs.some((p) => p.id === got.whole!.id) &&
-                  ' It replaces the pack of the same name that’s here now.'}{' '}
-                Your own edits stay in use.
-              </p>
-              {covered.length > 0 && (
-                <label class="row">
-                  <input type="checkbox" checked={tidy} onChange={() => setTidy(!tidy)} />
-                  <span class="grow">
-                    Also delete the earlier upload this file replaces: {covered.map((p) => p.name).join(', ')}
-                  </span>
-                </label>
-              )}
-              <div>
-                <button class="primary" disabled={!!busy || !lib} onClick={addWhole}>
-                  {busy || 'Add the whole file'}
-                </button>
-              </div>
-              <p>
-                <small>Or choose entries yourself below.</small>
-              </p>
-            </div>
           )}
           {waiting.length > 0 && (
             <div class="linked stack tight">

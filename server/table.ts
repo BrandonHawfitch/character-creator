@@ -228,7 +228,13 @@ export class Table {
       join: typeof have.join === 'string' ? have.join : '',
       address: typeof have.address === 'string' ? have.address : '',
     };
-    store.onPacks = () => this.tell('content');
+    store.onPacks = () => {
+      this.tell('content');
+      // numbers on every screen are worked out from the library
+      this.tell('table');
+      this.tell('fight', {}, (l) => l.me?.role === 'dm');
+      this.partyChanged();
+    };
     store.onCharacter = (c) => {
       this.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' || l.me?.id === c.ownerId);
       if (this.shown()?.combatants.some((x) => x.character === c.id)) this.tell('table');
@@ -558,6 +564,17 @@ export class Table {
     this.saved.shown = null;
     await this.save();
     this.tell('table');
+  }
+  /** Changes the creatures of an encounter that isn't being fought. Gives back how it was, if anything changed. */
+  refresh(id: string, f: (c: Combatant) => Combatant) {
+    return this.store.lock(`f/${id}`, async () => {
+      const e = this.store.encounters.get(id);
+      if (!e || e.running) return null;
+      const combatants = e.combatants.map(f);
+      if (combatants.every((c, i) => c === e.combatants[i])) return null;
+      this.changed(await this.store.putEncounter({ ...e, combatants }));
+      return e;
+    });
   }
   async drop(id: string) {
     await this.release(id);

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Content, Edition, Pack, PackList } from '../../../shared/types.ts';
 import { loadContent } from '../../api.ts';
+import { useNews } from '../../live.ts';
 import { EditionPick, startWith } from '../../rules.tsx';
 import { origins } from '../../../shared/sources.ts';
 import { Entry } from './entry.tsx';
@@ -81,6 +82,17 @@ export function Library({ path }: { path: string[] }) {
       (e) => setError(errorText(e)),
     );
   }, [edition]);
+  // added or updated while this page is open
+  useNews((what) => {
+    if (what === 'content' || what === 'hello')
+      loadContent(edition).then(
+        (x) => {
+          setContent(x.content);
+          setPacks(x.packs);
+        },
+        () => undefined,
+      );
+  });
   const e = list && id && content ? (content[list] as Any)[id] : undefined;
   const bySource = l === 'sources';
   useTitle(e?.name ?? (list ? listName(list, edition) : bySource ? 'By source' : 'Library'));

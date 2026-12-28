@@ -23,10 +23,6 @@ export interface ImportResult {
   /** pages this one relies on: its subclasses, its option lists */ links?: PageLink[];
   format: Format | 'json';
   drafts: Draft[];
-  /** the file is a complete pack, which can be added without going through its entries */ whole?: Pick<
-    Pack,
-    'id' | 'name' | 'description' | 'license' | 'synced'
-  >;
   /** things about the whole import */ notes: string[];
   extras?: Pick<Pack, 'optionSets' | 'buffs'>;
   title: string;
@@ -212,7 +208,6 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
     const data = JSON.parse(text);
     let pack: Pack;
     let notes: string[] = [];
-    let whole: ImportResult['whole'];
     if (data?.format === 'loreforge.pack') {
       pack = data;
       if (pack.edition !== o.edition)
@@ -225,13 +220,6 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
           title: pack.name,
           guess: pack.edition,
         };
-      whole = {
-        id: pack.id,
-        name: pack.name,
-        description: pack.description,
-        license: pack.license,
-        synced: pack.synced,
-      };
     } else if (isKammerer(data)) {
       ({ pack, notes } = convertKammerer(data, { id: 'import', name: 'Import', edition: o.edition, known: content }));
       // built-in options are tested; keep them, and leave out his plain human, which repeats the species
@@ -248,7 +236,7 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
       return {
         format,
         drafts: [],
-        notes: ['That is a game file. Add it under Game files, in the DM workshop.'],
+        notes: ['That is a game file. Save it on this device, then choose it here under File.'],
         title: '',
       };
     else if (data?.format === 'loreforge.character')
@@ -291,7 +279,6 @@ function readText(text: string, content: Content, o: ImportOptions): ImportResul
     return {
       format,
       drafts,
-      whole,
       notes,
       extras: { optionSets: pack.optionSets, buffs: pack.buffs },
       title: pack.name,

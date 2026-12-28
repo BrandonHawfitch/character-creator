@@ -1,4 +1,5 @@
 /** A game file: maps, encounters, characters, content, documents and everything else a game needs, with the pictures, in one file. */
+import type { Kept, PackDiff, Touch } from './connect.ts';
 import type { Encounter, TableSettings } from './fight/index.ts';
 import type { Kit } from './kits.ts';
 import { picturesIn } from './markdown.ts';
@@ -41,6 +42,7 @@ export interface GameFile {
   version: 1;
   name: string;
   made: string;
+  /** one content pack by itself, known by the pack's id: nothing else of the same name goes with it */ solo?: true;
   /** names of the profiles the characters belong to, to find the same players elsewhere */
   people?: Record<string, string>;
   packs?: Pack[];
@@ -76,6 +78,20 @@ export interface PlanRow extends Row {
   /** the one here */ to?: string;
   /** changed here since it was added */ touched?: boolean;
   /** in use: why, or for one that is blocked, why it can't be added */ busy?: string;
+  /** library content that changes: which entries */ diff?: PackDiff;
+  /** left out of the file, but kept because characters have them */ kept?: Kept[];
+}
+/** Another pack here that has some of the same entries. */
+export interface Other {
+  id: string;
+  name: string;
+  /** the entries they share, by name, where the two differ */ names: string[];
+  /** the file has everything that is in it, so it goes */ whole: boolean;
+}
+/** An entry that was edited by hand here, and that the file has a new version of. */
+export interface Edited {
+  /** edition/list/id */ key: string;
+  name: string;
 }
 /** What replacing a whole game with the one in a file comes to. */
 export interface Plan {
@@ -85,7 +101,12 @@ export interface Plan {
   made: string;
   /** the version that is here */ had?: { made: string; added: string };
   rows: PlanRow[];
-  /** here from an earlier version, and no longer in the game */ gone: (Row & { touched?: boolean; busy?: string })[];
+  /** here from an earlier version, and no longer in the game */
+  gone: (Row & { touched?: boolean; busy?: string; kept?: Kept[] })[];
+  /** what it does to the characters here */ people: Touch[];
+  /** prepared encounters whose creatures are brought up to date */ fights: string[];
+  others: Other[];
+  edited: Edited[];
   /** a tournament with results, which starts over */ results?: boolean;
 }
 /** A game that was added from a file. */
@@ -98,7 +119,10 @@ export interface Installed {
   /** the last change to it can be taken back: when it was, and whether it removed the whole game or first added it */
   undo?: { at: string; removed?: boolean; first?: boolean };
 }
-export const gameId = (name: string) => slug(name).slice(0, 60) || 'game';
+export const gameId = (f: GameFile) =>
+  f.solo && f.packs?.length === 1
+    ? `pack-${slug(String(f.packs[0]?.id))}`
+    : slug(String(f.name)).slice(0, 60) || 'game';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const LISTED: Partial<Record<(typeof PACK_LISTS)[number], [string, string]>> = {
@@ -206,8 +230,20 @@ export function only(f: GameFile, pick: ReadonlySet<string>): GameFile {
   return JSON.parse(JSON.stringify(out));
 }
 
-/** Reads a game file far enough to list it. The server checks everything in it again. */
-export function readGame(text: string, name = 'That file'): GameFile {
+/** Whether a text is a content pack or game file made by this app, without reading all of it. */
+export const isOurs = (text: string) =>
+  /^\s*\{/.test(text) && /"format"\s*:\s*"loreforge\.(game|pack)"/.test(text.slice(0, 2000));
+/** One pack of content, to be handled like a game that has nothing else. */
+export const gameOf = (p: Pack, made = p.synced ?? new Date().toISOString()): GameFile => ({
+  format: 'loreforge.game',
+  version: 1,
+  name: String(p.name || p.id),
+  made,
+  solo: true,
+  packs: [p],
+});
+/** Reads a game file, or a content pack, far enough to list it. The server checks everything in it again. */
+export function readGame(text: string, name = 'That file', made?: string): GameFile {
   let f: GameFile;
   try {
     f = JSON.parse(text);
@@ -215,15 +251,14 @@ export function readGame(text: string, name = 'That file'): GameFile {
     throw new Error(`${name} isn’t JSON.`);
   }
   const what = (f as { format?: string } | null)?.format;
-  if (what !== 'loreforge.game')
+  if (what === 'loreforge.pack') f = gameOf(f as unknown as Pack, made);
+  else if (what !== 'loreforge.game')
     throw new Error(
       what === 'loreforge.encounter'
         ? `${name} is a single encounter. Import it under DM screen > Encounters.`
         : what === 'loreforge.character'
           ? `${name} is a single character. Import it under Characters.`
-          : what === 'loreforge.pack'
-            ? `${name} is a content pack. Add it under Import.`
-            : `${name} isn’t a game file from this app.`,
+          : `${name} isn’t a game file from this app.`,
     );
   if (f.version !== 1) throw new Error(`${name} was made by a newer version of the app. Update this one first.`);
   try {

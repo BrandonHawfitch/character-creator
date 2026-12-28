@@ -39,15 +39,8 @@ export async function writeJson(file: string, value: unknown, pretty = true) {
 /** What players may have: everything but the monsters. */
 export const withoutMonsters = ({ monsters, ...p }: Pack): Pack => p;
 
-/** Later wins: single files, a whole library moved here, what was read from a page since, and a DM's own edits last. */
-const rank = (p: Pack) =>
-  p.id.startsWith('homebrew-')
-    ? 3
-    : p.addedBy && /^Imported from http/.test(p.description ?? '')
-      ? 2
-      : p.id.startsWith('my-library-')
-        ? 1
-        : 0;
+/** What was added last counts, and a DM's own edits always do. */
+const rank = (p: Pack) => (p.id.startsWith('homebrew-') ? 1 : 0);
 export class Store {
   dir: string;
   characters = new Map<string, Character>();
@@ -190,7 +183,8 @@ export class Store {
     });
   }
 
-  savePack(id: string, change: (have: Pack | undefined) => Pack | null) {
+  /** `still`: it keeps its place, so that it doesn't outrank packs that were added later. */
+  savePack(id: string, change: (have: Pack | undefined) => Pack | null, still = false) {
     return this.lock(`p/${id}`, async () => {
       const next = change(this.packs.get(id));
       if (next === null) {
@@ -201,19 +195,32 @@ export class Store {
         }
       } else {
         const ok = checkPack(next);
+        const at = still && this.packs.has(id) && (await fsp.stat(this.file('packs', id))).mtime;
         await writeJson(this.file('packs', id), ok);
+        if (at) await fsp.utimes(this.file('packs', id), at, at);
         // to the end, as it will be after a restart
-        this.packs.delete(id);
+        else this.packs.delete(id);
         this.packs.set(id, ok);
         this.onPacks();
       }
       this.cache.clear();
     });
   }
-  packsFor(edition: Edition) {
-    return [...this.builtin, ...this.packs.values()]
-      .filter((p) => p.edition === edition)
-      .sort((a, b) => rank(a) - rank(b));
+  /** Puts packs back in an earlier order. Those it doesn't name come first. */
+  arrange(order: string[]) {
+    return this.lock('packs', async () => {
+      const all = [...this.packs.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      const now = Date.now();
+      for (const [i, id] of all.entries()) {
+        const at = new Date(now - (all.length - i) * 1000);
+        await fsp.utimes(this.file('packs', id), at, at);
+      }
+      this.packs = new Map(all.map((id) => [id, this.packs.get(id)!]));
+      this.cache.clear();
+    });
+  }
+  packsFor(edition: Edition, packs: Iterable<Pack> = this.packs.values()) {
+    return [...this.builtin, ...packs].filter((p) => p.edition === edition).sort((a, b) => rank(a) - rank(b));
   }
   content(edition: Edition) {
     let hit = this.cache.get(edition);

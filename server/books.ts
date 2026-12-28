@@ -72,6 +72,8 @@ export class Books {
   private known: { at: number; books: Book[]; docs: Map<string, O5eDocument> } | null = null;
   private asking: Promise<void> | null = null;
   private job: BookJob | null = null;
+  /** how changes to the library are made, so that what is connected follows */
+  change: (fn: () => Promise<unknown>) => Promise<unknown> = (fn) => fn();
   constructor(store: Store, get: Fetcher = fetchPage) {
     this.store = store;
     this.get = get;
@@ -251,11 +253,13 @@ export class Books {
     );
     const made = convertBook(this.known!.docs.get(b.key)!, data, library);
     let sum = { added: 0, changed: 0, kept: 0 };
-    await this.store.savePack(id, (old): Pack => {
-      const m = mergeSync(old, made.pack);
-      sum = m;
-      return { ...m.pack, addedBy: old?.addedBy ?? by, synced: new Date().toISOString() };
-    });
+    await this.change(() =>
+      this.store.savePack(id, (old): Pack => {
+        const m = mergeSync(old, made.pack);
+        sum = m;
+        return { ...m.pack, addedBy: old?.addedBy ?? by, synced: new Date().toISOString() };
+      }),
+    );
     if (made.skipped.length)
       notes.push(`${made.skipped.length} couldn’t be read: ${made.skipped.slice(0, 5).join('; ')}`);
     if (sum.kept) notes.push(`${sum.kept} no longer on Open5e, kept because characters may use them.`);

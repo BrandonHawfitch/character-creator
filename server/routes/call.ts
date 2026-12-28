@@ -4,6 +4,7 @@ import { EDITIONS, type Edition, type Profile } from '../../shared/types.ts';
 import type { AiLink } from '../ai.ts';
 import type { Auth } from '../auth.ts';
 import type { Books } from '../books.ts';
+import type { Connected } from '../connected.ts';
 import type { GameFiles } from '../game.ts';
 import type { Games } from '../games.ts';
 import type { Handbook } from '../handbook.ts';
@@ -27,6 +28,7 @@ export interface App {
   posts: Posts;
   tourney: Tourney;
   books: Books;
+  connected: Connected;
   kits: Kits;
   handbook: Handbook;
   game: GameFiles;

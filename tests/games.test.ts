@@ -287,8 +287,8 @@ describe('a whole game', () => {
 
   it('lets what was added last count, also after a restart', async () => {
     const one = (id: string, text: string) => ({ ...pack(id, [feat('shared-feat', text)]) });
-    const saved = async (x: object) =>
-      expect((await pi.raw('packs/whole', JSON.stringify(x), pam.cookie, 'application/json')).status).toBe(200);
+    // through the review page, where the DM picks the entries
+    const saved = (x: object) => ask('POST', 'packs', x);
     const now = (s: Store) => s.content('2014').content.feats['shared-feat'].text;
     // by name, the newer one would come first
     await saved(one('zz-old', 'Old.'));
