@@ -26,7 +26,9 @@ data/      what people created. Never in git
 | `types.ts`, `schema.ts` | The file formats, and the check that everything from outside goes through |
 | `engine.ts`, `formula.ts` | From a character to a sheet; the small formula language |
 | `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, and what an item would be for someone; which spells may be picked |
-| `progression.ts`, `terms.ts` | A class's table by level; what words such as Heavy or Finesse mean |
+| `ready.ts` | The spells someone can cast right now |
+| `assist/` | Help for casual players: `favorites.ts` which options are good and what they do in plain words, `suggest.ts` what to pick and filling it in, `quick.ts` what matters most right now, `remind.ts` when to say something |
+| `progression.ts`, `terms.ts` | A class's table by level; what conditions and words such as Heavy or Finesse mean |
 | `sources.ts`, `quality.ts` | Which book and pack an entry is from; what looks missing in its text |
 | `connect.ts` | What follows when the library changes: renamed and removed entries, characters, creatures, references in other packs |
 | `merge.ts` | Two people changed one character at once |
@@ -45,7 +47,7 @@ data/      what people created. Never in git
 
 ## web/
 
-`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items.tsx` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's, `library/` has the lists, entries and sources, `games.tsx` updates whole games, and `creature.tsx` is what a player sees of a creature they run. `rules.tsx` keeps the rules someone doesn't use out of sight. `gear.tsx` and `classtable.tsx` show items and class tables. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
+`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items.tsx` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's, `library/` has the lists, entries and sources, `games.tsx` updates whole games, and `creature.tsx` is what a player sees of a creature they run. `quick.tsx` is the short sheet; it and `play/` share `play/doing.tsx`, which carries out attacks, casting and rests. `help.tsx` knows which help someone wants, `suggest.tsx` has the buttons that fill in choices, and `remind.tsx` the reminder cards. `character.ts` loads a character and keeps it up to date. `rules.tsx` keeps the rules someone doesn't use out of sight. `gear.tsx` and `classtable.tsx` show items and class tables. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
 
 ## To change something
 
@@ -56,6 +58,8 @@ data/      what people created. Never in git
 | Add a kind of effect | `types.ts`, `schema.ts`, `engine.ts`, the form in `web/editor/rules.tsx`, and [CONTENT-FORMAT](CONTENT-FORMAT.md) |
 | Add an action in a fight | `shared/fight/act.ts` and `schema.ts`. For the map: `shared/map/change.ts`; to let players use it, `PLAYER_OPS` there |
 | Show players something new | `shared/fight/view.ts` or `shared/map/view.ts`, with a test that what is hidden stays hidden |
+| Improve a suggestion or its wording | `shared/assist/favorites.ts` |
+| Add a reminder | `shared/assist/remind.ts`, with a test that it stays quiet otherwise |
 | Add a page | `web/pages/`, then `web/main.tsx` |
 
 ## Tests
@@ -63,6 +67,7 @@ data/      what people created. Never in git
 | File | Checks |
 | --- | --- |
 | `engine`, `combat`, `content`, `spells`, `item-actions`, `small-parts` | The rules, both editions, every class at every level |
+| `assist` | The order of choices; suggestions that finish every class; the quick view and reminders in each situation |
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |

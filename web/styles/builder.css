@@ -130,7 +130,7 @@
 .classcard {
   display: grid;
   justify-items: start;
-  justify-content: start;
+  place-content: start;
   gap: 0.1rem;
   text-align: left;
   padding: 0.7rem 0.9rem;
@@ -226,4 +226,58 @@
   padding: 0;
   width: 44px;
   font-size: 1.3rem;
+}
+
+/* suggestions */
+.sug {
+  display: block;
+  color: var(--accent);
+}
+.sug b,
+.classcard .sug b {
+  font-size: inherit;
+  font-weight: 700;
+}
+.sugchip {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.sugchip small {
+  display: block;
+  color: var(--accent);
+}
+.sugs {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.9rem;
+}
+.forme {
+  margin-left: auto;
+}
+.fillin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  border: 1px dashed var(--accent);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+}
+.fillin > span {
+  flex: 1 1 14rem;
+}
+.ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.2rem;
+}
+.offer > p {
+  flex: 1 1 18rem;
 }

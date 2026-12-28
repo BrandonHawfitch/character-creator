@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { EDITIONS, type Edition, type Profile } from '../shared/types.ts';
+import { EDITIONS, HELP, type Edition, type Help, type Profile } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 import { newId, sha, writeJson } from './store.ts';
 
@@ -77,9 +77,16 @@ export class Auth {
     if (!EDITIONS.includes(v as Edition)) throw new HttpError(400, 'Choose the 2014 rules, the 2024 rules or both.');
     return v as Edition;
   }
+  /** The kinds of help someone wants. Undefined: they were never asked. */
+  private help(v: unknown): Help[] | undefined {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v) || v.some((x) => !HELP.includes(x))) throw new HttpError(400, 'That isn’t a kind of help.');
+    return HELP.filter((x) => v.includes(x));
+  }
   async create(b: Record<string, unknown>, me: Profile | null): Promise<Profile> {
     const pin = await this.hash(b.pin);
     const rules = this.rules(b.rules);
+    const help = this.help(b.help);
     // checked after the slow part, so two at once can't both be "first"
     const first = !this.profiles.length;
     if (b.role === 'dm' && !first && me?.role !== 'dm') throw new HttpError(403, 'Only a DM can add another DM.');
@@ -91,6 +98,7 @@ export class Auth {
       color: /^#[0-9a-f]{6}$/i.test(String(b.color)) ? String(b.color) : '#5b7a8c',
       ...(pin ? { pin } : {}),
       ...(rules ? { rules } : {}),
+      ...(help ? { help } : {}),
     };
     this.profiles.push(p);
     await this.save('profiles');
@@ -112,6 +120,7 @@ export class Auth {
       if (rules) p.rules = rules;
       else delete p.rules;
     }
+    if (b.help !== undefined) p.help = this.help(b.help);
     if (b.pin !== undefined) {
       const pin = await this.hash(b.pin);
       if (pin) p.pin = pin;

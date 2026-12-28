@@ -21,28 +21,38 @@ import {
 import { explain, Term } from '../tips.tsx';
 import { Inventory } from './items.tsx';
 import { Play } from './play/index.tsx';
+import { MorePage, QuickView } from './quick.tsx';
+import { useHelp } from '../help.tsx';
 
-export const TABS = ['play', 'abilities', 'spells', 'items', 'features', 'about'] as const;
+export const TABS = ['quick', 'play', 'abilities', 'spells', 'items', 'features', 'about', 'more'] as const;
 export type Tab = (typeof TABS)[number];
 const NAMES: Record<Tab, string> = {
+  quick: 'Quick view',
   play: 'Play',
   abilities: 'Abilities',
   spells: 'Spells',
   items: 'Items',
   features: 'Features',
   about: 'About',
+  more: 'More',
 };
 
-export function SheetPage({ tab }: { tab: Tab }) {
+export function SheetPage({ tab }: { tab?: Tab }) {
   const { c, sheet, content, live } = useChar();
   const { me, profiles } = useApp();
   const wide = useMedia('(min-width: 960px)');
   useTitle(c.name);
   const left = todo(c, sheet, content);
-  const now = wide && tab === 'abilities' ? 'play' : tab;
+  const simple = useHelp('quick');
+  const first = simple ? 'quick' : 'play';
+  const now = !tab || (wide && tab === 'abilities') || (!simple && (tab === 'quick' || tab === 'more')) ? first : tab;
   const tabs = TABS.filter(
-    (t) => (t !== 'abilities' || !wide) && (t !== 'spells' || sheet.casters.length || sheet.granted.length),
+    (t) =>
+      (simple ? !['abilities', 'features', 'about'].includes(t) : t !== 'quick' && t !== 'more') &&
+      (t !== 'abilities' || !wide) &&
+      (t !== 'spells' || sheet.casters.length || sheet.granted.length),
   );
+  const lit = tabs.includes(now) ? now : 'more';
   const owner = profiles.find((p) => p.id === c.ownerId);
   return (
     <div class="has-tabs">
@@ -50,7 +60,9 @@ export function SheetPage({ tab }: { tab: Tab }) {
         <div class="grow">
           <h1>{c.name || 'Unnamed'}</h1>
           <p>
-            {sheet.classes.map((k) => `${k.name} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(', ')} ·{' '}
+            {sheet.classes.map((k) => `${k.name} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(', ') ||
+              'No class yet'}{' '}
+            ·{' '}
             {content.subspecies[c.build.subspecies ?? '']?.name ??
               content.species[c.build.species ?? '']?.name ??
               'no species'}{' '}
@@ -67,18 +79,22 @@ export function SheetPage({ tab }: { tab: Tab }) {
         >
           <Icon n="undo" />
         </button>
-        <a class="btn" href={`#/c/${c.id}/build/class`}>
-          Edit choices
-        </a>
-        {sheet.level < 20 ? (
-          <a class="btn primary" href={`#/c/${c.id}/level`}>
-            <Icon n="up" />
-            Level up
-          </a>
-        ) : (
-          <a class="btn" href={`#/c/${c.id}/level`}>
-            Levels
-          </a>
+        {!(now === 'quick' && c.play.turn) && (
+          <>
+            <a class="btn" href={`#/c/${c.id}/build/species`}>
+              Edit choices
+            </a>
+            {sheet.level < 20 ? (
+              <a class="btn primary" href={`#/c/${c.id}/level`}>
+                <Icon n="up" />
+                Level up
+              </a>
+            ) : (
+              <a class="btn" href={`#/c/${c.id}/level`}>
+                Levels
+              </a>
+            )}
+          </>
         )}
       </div>
       {left.length > 0 && (
@@ -91,7 +107,7 @@ export function SheetPage({ tab }: { tab: Tab }) {
           {left.length > 3 && '…'} <a href={`#/c/${c.id}/build/${left[0].step}`}>Decide now</a>
         </Note>
       )}
-      {(c.play.conditions.length > 0 || c.play.exhaustion > 0 || c.play.concentration) && (
+      {now !== 'quick' && (c.play.conditions.length > 0 || c.play.exhaustion > 0 || c.play.concentration) && (
         <p class="facts affecting">
           <span>Right now:</span>
           {c.play.conditions.map((x) => (
@@ -112,7 +128,7 @@ export function SheetPage({ tab }: { tab: Tab }) {
         <div style={{ display: 'grid' }}>
           <AcButton />
         </div>
-        <StatButton title="Max HP" stat={sheet.hp} id="hp" />
+        {now !== 'quick' && <StatButton title="Max HP" stat={sheet.hp} id="hp" />}
         <StatButton
           title="Speed"
           stat={sheet.speed}
@@ -125,12 +141,16 @@ export function SheetPage({ tab }: { tab: Tab }) {
           ))}
         />
         <StatButton title="Initiative" stat={sheet.initiative} id="initiative" sign />
-        <StatButton title="Passive Perception" stat={sheet.passive} id="passive" />
-        <StatButton
-          title="Proficiency"
-          stat={{ value: sheet.prof, parts: [{ label: `Level ${sheet.level}`, value: sheet.prof }] }}
-          sign
-        />
+        {now !== 'quick' && (
+          <>
+            <StatButton title="Passive Perception" stat={sheet.passive} id="passive" />
+            <StatButton
+              title="Proficiency"
+              stat={{ value: sheet.prof, parts: [{ label: `Level ${sheet.level}`, value: sheet.prof }] }}
+              sign
+            />
+          </>
+        )}
       </div>
       <div class="sheet">
         {wide && (
@@ -141,12 +161,14 @@ export function SheetPage({ tab }: { tab: Tab }) {
         <div>
           <nav class="tabs" aria-label="Sheet sections">
             {tabs.map((t) => (
-              <a key={t} href={`#/c/${c.id}/${t}`} aria-current={t === now ? 'page' : undefined}>
+              <a key={t} href={`#/c/${c.id}/${t}`} aria-current={t === lit ? 'page' : undefined}>
                 <Icon n={t} />
                 {NAMES[t]}
               </a>
             ))}
           </nav>
+          {now === 'quick' && <QuickView />}
+          {now === 'more' && <MorePage abilities={!wide} />}
           {now === 'play' && <Play />}
           {now === 'abilities' && (
             <div class="stack">

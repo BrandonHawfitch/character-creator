@@ -13,20 +13,8 @@ import './styles/stage.css';
 import './styles/contest.css';
 import './styles/handbook.css';
 import { Component, render, type ComponentChildren } from 'preact';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { compute } from '../shared/engine.ts';
-import type { Content } from '../shared/types.ts';
-import {
-  api,
-  contentChanged,
-  flushAll,
-  forget,
-  heard,
-  loadContent,
-  openCharacter,
-  type AppState,
-  type Live,
-} from './api.ts';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { api, contentChanged, flushAll, forget, heard, type AppState } from './api.ts';
 import { AS } from './as.ts';
 import { connect, useFresh, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
@@ -59,6 +47,8 @@ import { LevelPage } from './pages/level.tsx';
 import { Library } from './pages/library/index.tsx';
 import { Workshop } from './pages/workshop.tsx';
 import { CreaturePage } from './pages/creature.tsx';
+import { useCharacter } from './character.ts';
+import { useReminder } from './remind.tsx';
 import { setTipRules, TipLayer } from './tips.tsx';
 import { SheetPage, TABS, type Tab } from './pages/sheet.tsx';
 
@@ -78,8 +68,15 @@ const useRoute = () => {
 type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll; href?: string; link?: string };
 
 /** Whatever slides in from the DM or the tournament. */
-function Calls({ page, view }: { page?: string; view?: string }) {
-  return <PostBar page={page} other={useCall(page, view)} />;
+function Calls({ page, view, sub }: { page?: string; view?: string; sub?: string }) {
+  const call = useCall(page, view);
+  const tip = useReminder(page, view, sub);
+  return (
+    <>
+      <PostBar page={page} other={call ?? tip.card} />
+      {tip.more}
+    </>
+  );
 }
 /** Players see the way to the handbook once there is something in it for them. */
 function HandbookLink({ on, dm }: { on: boolean; dm: boolean }) {
@@ -274,7 +271,7 @@ function App() {
             </button>
           )}
         </header>
-        <Calls page={a} view={id} />
+        <Calls page={a} view={id} sub={sub} />
         <ShowingBar page={a} />
         <main>
           <Catch
@@ -350,40 +347,7 @@ class Catch extends Component<{ children: ComponentChildren }, { e?: Error }> {
 }
 
 function CharacterPage({ id, view, step }: { id: string; view?: string; step?: string }) {
-  const [live, setLive] = useState<Live | null>(null);
-  const [content, setContent] = useState<Content | null>(null);
-  const [error, setError] = useState('');
-  const [, bump] = useReducer((x: number) => x + 1, 0);
-  useEffect(() => {
-    let un = () => {};
-    let gone = false;
-    (async () => {
-      try {
-        const l = await openCharacter(id);
-        const k = await loadContent(l.c.edition);
-        if (gone) return;
-        un = l.subscribe(() => bump(0));
-        setLive(l);
-        setContent(k.content);
-      } catch (e) {
-        setError(errorText(e));
-      }
-    })();
-    return () => {
-      gone = true;
-      un();
-    };
-  }, [id]);
-  const c = live?.c;
-  // the DM may add or correct something while this page is open
-  useNews((what) => {
-    if ((what === 'content' || what === 'hello') && c && content)
-      loadContent(c.edition).then(
-        (k) => setContent(k.content),
-        () => undefined,
-      );
-  });
-  const sheet = useMemo(() => (c && content ? compute(c, content) : null), [c, content]);
+  const { live, c, content, sheet, error } = useCharacter(id);
   if (error)
     return (
       <div class="stack">
@@ -392,7 +356,6 @@ function CharacterPage({ id, view, step }: { id: string; view?: string; step?: s
       </div>
     );
   if (!live || !c || !content || !sheet) return <p>Loading…</p>;
-  live.max = sheet.hp.value;
   const says = {
     saved: 'Saved',
     saving: 'Saving…',
@@ -407,11 +370,11 @@ function CharacterPage({ id, view, step }: { id: string; view?: string; step?: s
           {says}
         </p>
         {view === 'build' ? (
-          <Builder step={(step ?? 'class') as Step} />
+          <Builder step={(step ?? 'species') as Step} />
         ) : view === 'level' ? (
           <LevelPage />
         ) : (
-          <SheetPage tab={TABS.includes(view as Tab) ? (view as Tab) : 'play'} />
+          <SheetPage tab={TABS.includes(view as Tab) ? (view as Tab) : undefined} />
         )}
         {live.state === 'conflict' && (
           <Dialog title="Changed on another device" onClose={() => live.resolve('theirs')}>

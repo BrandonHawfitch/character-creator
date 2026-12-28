@@ -206,7 +206,10 @@ export function playActions(c: Character, s: Sheet): PlayAction[] {
       (p) =>
         p !== f &&
         p.feature.choices?.some(
-          (ch) => ch.kind === 'option' && f.key.startsWith(`${p.key.slice(0, p.key.lastIndexOf('/'))}/${ch.id}/`),
+          (ch) =>
+            ch.kind === 'option' &&
+            (f.key.startsWith(`${p.key.slice(0, p.key.lastIndexOf('/'))}/${ch.id}/`) ||
+              f.key.startsWith(`${p.key}/${ch.id}/`)),
         ),
     );
   const parents = new Map(s.features.map((f) => [f, parentOf(f)]));

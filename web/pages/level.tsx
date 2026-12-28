@@ -1,9 +1,11 @@
 /** One level at a time: class, hit points, only what's new, then before and after. */
 import { useMemo, useState } from 'preact/hooks';
+import { fillChoices, fillSpells } from '../../shared/assist/suggest.ts';
 import { compute, hpForLevel, levelDown, levelUp, prune, signed } from '../../shared/engine.ts';
 import { evalBool } from '../../shared/formula.ts';
 import { ABILITIES, ABILITY_NAMES, type Character, type Sheet } from '../../shared/types.ts';
 import { ChoiceBox, spellCounts, SpellPicker, type Editing } from '../choices.tsx';
+import { useHelp } from '../help.tsx';
 import {
   Confirm,
   Field,
@@ -22,6 +24,7 @@ import {
 export function LevelPage() {
   const { c, content, sheet, update } = useChar();
   const { say } = useApp();
+  const help = useHelp('picks');
   const [cls, setCls] = useState(c.build.levels.at(-1)?.class ?? '');
   const [adding, setAdding] = useState(false);
   const [hpMode, setHpMode] = useState<'avg' | 'roll'>('avg');
@@ -123,7 +126,7 @@ export function LevelPage() {
   const spellsLeft = caster && n ? Math.max(0, caster.cantrips - n.cantrips) + Math.max(0, caster.count - n.spells) : 0;
   const apply = () => {
     update((x) => ({ ...x, build: next.build, spells: next.spells }));
-    say(`${c.name} is now level ${after.level}.`);
+    say(`${c.name || 'Your character'} is now level ${after.level}.`);
     go(`#/c/${c.id}/play`);
   };
   const last = c.build.levels.at(-1);
@@ -247,6 +250,27 @@ export function LevelPage() {
                 </details>
               ))}
             </section>
+          )}
+          {help && left.length + spellsLeft > 0 && (
+            <div class="fillin">
+              <span class="grow">
+                Not sure? Everything new can be filled in with good picks. You see them all before you level up.
+              </span>
+              <button
+                class="primary"
+                onClick={() => {
+                  const keys = new Set(sheet.slotsToFill.map((s) => s.key));
+                  const filled = fillChoices(
+                    next,
+                    content,
+                    (s) => !keys.has(s.key) || slots.some((x) => x.key === s.key),
+                  );
+                  setDraft(caster ? fillSpells(filled, content, cls) : filled);
+                }}
+              >
+                Fill in for me
+              </button>
+            </div>
           )}
           {slots.length > 0 && (
             <section class="panel stack">

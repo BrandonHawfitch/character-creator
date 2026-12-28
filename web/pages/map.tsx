@@ -22,10 +22,10 @@ import type { Edition } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
 import { asThem } from '../as.ts';
 import { Board, type BoardApi, type Held, type Point, type Scene, Tiles } from '../board.tsx';
-import { useFresh, usePings, useTable } from '../live.ts';
+import { together, useFresh, usePings, useTable } from '../live.ts';
 import { Join } from './join.tsx';
 import { Checks, TimeLeft, useTell } from './table.tsx';
-import { CONDITION } from '../tips.tsx';
+import { CONDITION } from '../../shared/terms.ts';
 import { buzz, Dialog, errorText, Icon, Note, Segmented, typing, useApp, useTitle } from '../ui.tsx';
 import { HEALTH, type SeenAudience } from '../../shared/fight/index.ts';
 import { AS } from '../as.ts';
@@ -53,11 +53,11 @@ export interface MapAnswer {
   now?: number;
 }
 
-export const useMap = (from = 'table') =>
-  useFresh<MapAnswer>(
-    () => api('GET', `${from}/map`),
-    (w) => w === 'map' || w === 'table' || w === 'party' || w === 'character',
-    from,
+export const useMap = (from = 'table', on = true) =>
+  useFresh<MapAnswer | undefined>(
+    () => (on ? together<MapAnswer>(`${from}/map`) : Promise.resolve(undefined)),
+    (w) => on && (w === 'map' || w === 'table' || w === 'party' || w === 'character'),
+    on ? from : 'off',
   );
 
 /** The squares of the picture this device may have, fetched as they come into view. */
@@ -546,7 +546,7 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const doing = mine && !(mine.character && AS) && (
     <a
       class="btn"
-      href={mine.character ? `#/c/${mine.character}/play` : `#/creature/${mine.id}`}
+      href={mine.character ? `#/c/${mine.character}` : `#/creature/${mine.id}`}
       data-tip={
         mine.character
           ? 'Attacks, spells, features and items. Map brings you back.'

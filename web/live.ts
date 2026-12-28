@@ -161,10 +161,21 @@ export type SeenTable =
       next: boolean;
     })
   | null;
-export const useTable = () =>
+/** When several parts of a page want the same thing at the same moment, it is fetched once. */
+const going = new Map<string, { at: number; p: Promise<any> }>();
+export function together<T>(url: string): Promise<T> {
+  const g = going.get(url);
+  if (g && performance.now() - g.at < 25) return g.p;
+  const p = api<T>('GET', url);
+  going.set(url, { at: performance.now(), p });
+  return p;
+}
+/** The fight or map as this player sees it. Off, it asks for nothing. */
+export const useTable = (on = true) =>
   useFresh<SeenTable>(
-    () => api('GET', 'table'),
-    (w) => w === 'table',
+    () => (on ? together('table') : Promise.resolve(null)),
+    (w) => on && w === 'table',
+    on ? '' : 'off',
   );
 /** Seconds since a moment on the server's clock. */
 export function useSeconds(since: number | undefined, serverNow: number | undefined) {

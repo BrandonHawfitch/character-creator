@@ -1,6 +1,7 @@
 /** Guided creation: any step, any order. Everything saves as you go. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ClassTable } from '../classtable.tsx';
+import { backgroundsFor, classesFor, gearFor, ideaOf, speciesFor, subspeciesFor } from '../../shared/assist/suggest.ts';
 import { lacks, signed } from '../../shared/engine.ts';
 import { gearComplete, gearGroups, gearTaken, returnGear, takeGear, takenAt, type Taken } from '../../shared/gear.ts';
 import { ABILITY_NAMES, type GearOption, type Item, SKILLS } from '../../shared/types.ts';
@@ -26,14 +27,17 @@ import {
   Note,
   PickList,
   Prose,
+  Suggested,
   useApp,
   useChar,
   useTitle,
 } from '../ui.tsx';
+import { useHelp } from '../help.tsx';
+import { FillIn, Idea, Rearrange } from '../suggest.tsx';
 import { AboutItem, ItemBrowser, ItemFacts } from '../gear.tsx';
 import { Inventory } from './items.tsx';
 
-const STEPS: Step[] = ['class', 'species', 'background', 'abilities', 'spells', 'equipment', 'review'];
+export const STEPS: Step[] = ['species', 'abilities', 'background', 'class', 'spells', 'equipment', 'review'];
 
 export function Builder({ step }: { step: Step }) {
   const { c, content, sheet, update } = useChar();
@@ -98,6 +102,8 @@ export function Builder({ step }: { step: Step }) {
           </Note>
         ))}
       <div class="stack">
+        {now === 'species' && <Idea e={e} />}
+        {now !== 'review' && now !== 'spells' && <FillIn key={now} part={now} name={names[now].toLowerCase()} />}
         {now === 'class' && <ClassStep e={e} />}
         {now === 'species' && <SpeciesStep e={e} />}
         {now === 'background' && <BackgroundStep e={e} />}
@@ -108,7 +114,7 @@ export function Builder({ step }: { step: Step }) {
               <p class="soft">Bonuses from your race are included in the totals.</p>
             ) : (
               <p class="soft">
-                Bonuses from your background are included in the totals. You place them on the Background step.
+                Bonuses from your background are included in the totals. You place them in the next step.
               </p>
             )}
           </>
@@ -191,6 +197,8 @@ function ClassStep({ e }: { e: Editing }) {
   const { c, content, sheet, set } = e;
   const ids = [...new Set(c.build.levels.map((l) => l.class))];
   const cls = content.classes[ids[0]];
+  const help = useHelp('picks');
+  const why = useMemo(() => (help && !cls ? classesFor(c, content) : {}), [help, cls, c, content]);
   const choose = (id: string) =>
     set((x) =>
       setBuild(x, {
@@ -206,27 +214,41 @@ function ClassStep({ e }: { e: Editing }) {
         levels: Array.from({ length: n }, (_, i) => x.build.levels[i] ?? { class: ids[0], hp: 'avg' as const }),
       }),
     );
+  // all of them until one is chosen; after that they are out of the way of what the class asks
+  const [picked] = useState(!!cls);
+  const grid = (
+    <div class="classgrid">
+      {Object.values(content.classes)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((k) => (
+          <button
+            key={k.id}
+            class="classcard"
+            style={hue(k.id)}
+            aria-pressed={ids[0] === k.id}
+            onClick={() => ids[0] !== k.id && choose(k.id)}
+          >
+            <b>{k.name}</b>
+            <small>
+              {help ? ideaOf(k.id, content) : `d${k.hitDie} hit die${k.spellcasting ? ' · casts spells' : ''}`}
+            </small>
+            {k.id in why && <Suggested why={why[k.id]} />}
+          </button>
+        ))}
+    </div>
+  );
   return (
     <>
       <h2>What do they do?</h2>
-      <div class="classgrid">
-        {Object.values(content.classes)
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((k) => (
-            <button
-              key={k.id}
-              class="classcard"
-              style={hue(k.id)}
-              aria-pressed={ids[0] === k.id}
-              onClick={() => ids[0] !== k.id && choose(k.id)}
-            >
-              <b>{k.name}</b>
-              <small>
-                d{k.hitDie} hit die{k.spellcasting ? ' · casts spells' : ''}
-              </small>
-            </button>
-          ))}
-      </div>
+      <Rearrange e={e} />
+      {picked ? (
+        <details class="otherclass">
+          <summary>Choose another class</summary>
+          {grid}
+        </details>
+      ) : (
+        grid
+      )}
       {cls && (
         <div class="panel stack">
           <h2>{cls.name}</h2>
@@ -274,7 +296,10 @@ function ClassStep({ e }: { e: Editing }) {
 }
 function SpeciesStep({ e }: { e: Editing }) {
   const { c, content, set } = e;
+  const help = useHelp('picks');
+  const why = useMemo(() => (help ? speciesFor(c, content) : {}), [help, c, content]);
   const s = content.species[c.build.species ?? ''];
+  const whySub = useMemo(() => (help && !s?.subspeciesOptional ? subspeciesFor(c, content) : {}), [help, c, content]);
   const subs = Object.values(content.subspecies)
     .filter((x) => x.speciesId === c.build.species)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -293,6 +318,7 @@ function SpeciesStep({ e }: { e: Editing }) {
       <h2>Where do they come from?</h2>
       <PickList
         label={race}
+        why={why}
         picks={Object.values(content.species)
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((x) => ({ id: x.id, name: x.name, source: x.source, text: about(x) }))}
@@ -318,6 +344,7 @@ function SpeciesStep({ e }: { e: Editing }) {
               </header>
               <PickList
                 label={s.subspeciesLabel ?? 'Subrace'}
+                why={whySub}
                 picks={subs.map((x) => ({ id: x.id, name: x.name, source: x.source, text: about(x) }))}
                 chosen={sub ? [sub.id] : []}
                 count={1}
@@ -339,6 +366,8 @@ function SpeciesStep({ e }: { e: Editing }) {
 }
 function BackgroundStep({ e }: { e: Editing }) {
   const { c, content, set } = e;
+  const help = useHelp('picks');
+  const why = useMemo(() => (help ? backgroundsFor(c, content, e.sheet) : {}), [help, c, content]);
   const b = content.backgrounds[c.build.background ?? ''];
   const about = (x: typeof b) =>
     [
@@ -355,6 +384,7 @@ function BackgroundStep({ e }: { e: Editing }) {
       <h2>What did they do before?</h2>
       <PickList
         label="Background"
+        why={why}
         picks={Object.values(content.backgrounds)
           .sort((a, z) => a.name.localeCompare(z.name))
           .map((x) => ({ id: x.id, name: x.name, source: x.source, text: about(x) }))}
@@ -390,6 +420,8 @@ function EquipmentStep() {
   const groups = gearGroups(c, content);
   const [taken, setTaken] = useState<Record<number, Taken>>({});
   const [ask, setAsk] = useState(false);
+  const help = useHelp('picks');
+  const good = useMemo(() => (help && !gearTaken(c) ? gearFor(c, content) : null), [help, c, content]);
   const g0 = c.build.gear;
   const names = (ids: string[]) =>
     ids
@@ -480,6 +512,7 @@ function EquipmentStep() {
                     o={x}
                     name={`gear${i}`}
                     on={one || t.option === j}
+                    why={!one && good?.taken[i]?.option === j ? good.why[i] : undefined}
                     onChoose={one ? undefined : () => setTaken({ ...taken, [i]: { option: j, picks: [] } })}
                     picks={t.option === j ? t.picks : []}
                     onPick={(at, n, id) => {
@@ -526,7 +559,9 @@ function GearCard({
   onChoose,
   picks,
   onPick,
+  why,
 }: {
+  why?: string;
   o: GearOption;
   name: string;
   on: boolean;
@@ -556,6 +591,7 @@ function GearCard({
       ) : (
         <b>{o.label}</b>
       )}
+      {why && <Suggested why={why} />}
       {known.map(card)}
       {(o.picks ?? []).flatMap((p, at) =>
         Array.from({ length: p.count }, (_, n) => {
@@ -639,6 +675,7 @@ function Review({ e, left, names }: { e: Editing; left: { step: Step; text: stri
           />
         </Field>
       </div>
+      <FillIn part="all" />
       {left.length > 0 && (
         <div class="panel">
           <h2>Still to decide</h2>
@@ -679,7 +716,7 @@ function Review({ e, left, names }: { e: Editing; left: { step: Step; text: stri
           disabled={!c.build.levels.length}
           onClick={() => {
             update((x) => setBuild(x, { done: true }));
-            go(`#/c/${c.id}/play`);
+            go(`#/c/${c.id}`);
           }}
         >
           {left.length ? 'Finish later, open the sheet' : 'Open the character sheet'}

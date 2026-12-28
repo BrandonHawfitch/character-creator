@@ -2,9 +2,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentHp } from '../../shared/combat.ts';
 import { compute } from '../../shared/engine.ts';
-import { newCharacter, type Character, type Content, type Edition, type Profile } from '../../shared/types.ts';
+import {
+  HELP,
+  newCharacter,
+  type Character,
+  type Content,
+  type Edition,
+  type Help,
+  type Profile,
+} from '../../shared/types.ts';
 import { readFiles } from '../../shared/util.ts';
 import { api, flushAll, forget, loadContent, type AppState } from '../api.ts';
+import { HelpChoice } from '../help.tsx';
+import { hushed, unhush } from '../remind.tsx';
 import { RulesChoice, rulesOf, type Rules } from '../rules.tsx';
 import { setTipPrefs, Term, tipPrefs, type TipLevel } from '../tips.tsx';
 import {
@@ -32,6 +42,7 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
   const [pin, setPin] = useState('');
   // most groups agree on one: start from what the DM uses, if they chose
   const [rules, setRules] = useState<Rules | ''>(state.profiles.find((p) => p.role === 'dm')?.rules ?? '');
+  const [help, setHelp] = useState<Help[]>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useTitle('');
@@ -63,7 +74,7 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
           onSubmit={(e) => {
             e.preventDefault();
             void run(() =>
-              api('POST', 'profiles', { name, pin, rules, color: COLORS[state.profiles.length % COLORS.length] }),
+              api('POST', 'profiles', { name, pin, rules, help, color: COLORS[state.profiles.length % COLORS.length] }),
             );
           }}
         >
@@ -91,6 +102,11 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
                 : 'You only see the ones you choose. You can switch or show both later, in your settings.'}
             </small>
           </div>
+          <div class="field">
+            <b>How well do you know the game?</b>
+            <HelpChoice v={help} set={setHelp} />
+            <small>You can change this at any time, in your settings.</small>
+          </div>
           <Field label="PIN (optional)" hint="4 to 12 digits. Keeps other players out of your characters.">
             <input
               type="password"
@@ -102,7 +118,7 @@ export function Gate({ state, reload, joining }: { state: AppState; reload: () =
           </Field>
           {error && <Note bad>{error}</Note>}
           <div class="row">
-            <button class="primary" disabled={busy || !rules}>
+            <button class="primary" disabled={busy || !rules || !help}>
               Start
             </button>
             {!first && (
@@ -234,7 +250,7 @@ export function Home() {
         </div>
         <div class="in">
           <h3>
-            <a href={`#/c/${c.id}/${c.build.done ? 'play' : 'build/class'}`}>{c.name || 'Unnamed'}</a>
+            <a href={`#/c/${c.id}/${c.build.done ? 'play' : 'build/species'}`}>{c.name || 'Unnamed'}</a>
           </h3>
           <p>{s?.classes.map((x) => `${x.name} ${x.level}`).join(', ') || 'No class yet'}</p>
           <p class="row" style={{ gap: '.3rem .8rem' }}>
@@ -317,13 +333,14 @@ export function Home() {
         }}
       />
       {error && <Note bad>{error}</Note>}
+      {!me.help && <Offer />}
       {!list && !error && <p>Loading…</p>}
       {list && !mine.length && !groups.length && (
         <div class="panel stack tight" style={{ justifyItems: 'start' }}>
           <h2>No characters yet</h2>
           <p>
-            You’ll be walked through class, origins, abilities and gear. It takes about ten minutes, and you can stop at
-            any point.
+            You’ll be walked through race or species, abilities, background, class and gear. It takes about ten minutes,
+            and you can stop at any point.
           </p>
           <button class="primary" onClick={() => setMaking(true)}>
             Make your first character
@@ -356,6 +373,33 @@ export function Home() {
     </>
   );
 }
+/** For profiles from before there was any help to choose. Answered once, then gone. */
+function Offer() {
+  const { me, reload, say } = useApp();
+  const set = async (help: Help[]) => {
+    try {
+      await api('PATCH', `profiles/${me.id}`, { help });
+      await reload();
+      say(help.length ? 'Help is on. Change it in your settings.' : 'No help, then. You’ll find it in your settings.');
+    } catch (e) {
+      say(errorText(e), true);
+    }
+  };
+  return (
+    <section class="panel offer" aria-label="Help while you play">
+      <p>
+        <b>Want some help while you play?</b> Suggested choices, a short sheet for your turn, and reminders of what you
+        can do.
+      </p>
+      <div class="row">
+        <button class="primary" onClick={() => void set([...HELP])}>
+          Help me along
+        </button>
+        <button onClick={() => void set([])}>No thanks</button>
+      </div>
+    </section>
+  );
+}
 function NewCharacter({ onClose }: { onClose: () => void }) {
   const { me, say } = useApp();
   const [name, setName] = useState('');
@@ -368,7 +412,7 @@ function NewCharacter({ onClose }: { onClose: () => void }) {
         ...newCharacter(edition!, me.id, 'new'),
         name: name.trim(),
       });
-      go(`#/c/${c.id}/build/class`);
+      go(`#/c/${c.id}/build/species`);
     } catch (e) {
       say(errorText(e), true);
       setBusy(false);
@@ -462,6 +506,31 @@ export function Settings({ dark, flip }: { dark: boolean; flip: () => void }) {
           />
         </div>
         <small>Characters and fights made for the other rules stay, and still open.</small>
+      </section>
+      <section class="panel stack">
+        <h2>Help</h2>
+        <p>For anyone who doesn’t play often. Each part can be on or off, and nothing about your characters changes.</p>
+        <HelpChoice
+          v={me.help ?? []}
+          set={(help) =>
+            void run(
+              () => api('PATCH', `profiles/${me.id}`, { help }),
+              help.length ? 'Your help is set.' : 'Help is off.',
+            )
+          }
+        />
+        {me.help?.includes('remind') && hushed(me.id).length > 0 && (
+          <div>
+            <button
+              onClick={() => {
+                unhush(me.id);
+                say('All reminders can appear again.');
+              }}
+            >
+              Bring back reminders you turned off
+            </button>
+          </div>
+        )}
       </section>
       <section class="panel stack">
         <h2>Tooltips</h2>

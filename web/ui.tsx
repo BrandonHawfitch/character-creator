@@ -114,6 +114,8 @@ const ICONS: Record<string, string> = {
   heart: 'M12 20S4 15 4 9a4 4 0 0 1 8-1.500A4 4 0 0 1 20 9c0 6-8 11-8 11z',
   skull: 'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14zM9 11v1M15 11v1M12 15v1',
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
+  quick: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  more: 'M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   play: 'M14.5 4 20 3l-1 5.500L9 18.500 5.500 15zM4 13l7 7M7 17l-4 4',
   abilities: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.500-8 8-8s8 3 8 8',
   spells: 'M12 3l2.200 6.300L21 11l-6.800 1.700L12 19l-2.200-6.300L3 11l6.800-1.700zM19 16v5M16.500 18.500h5',
@@ -586,6 +588,7 @@ export function PickList({
   onChange,
   label,
   empty,
+  why = {},
 }: {
   picks: Pick[];
   chosen: string[];
@@ -593,6 +596,7 @@ export function PickList({
   onChange: (ids: string[]) => void;
   label: string;
   empty?: string;
+  /** what is suggested, with the reason: shown first */ why?: Record<string, string>;
 }) {
   const [q, setQ] = useState('');
   const [all, setAll] = useState(false);
@@ -606,9 +610,11 @@ export function PickList({
         ? picks.filter((p) => p.name.toLowerCase().includes(s) || p.source?.toLowerCase().includes(s))
         : picks;
     return [...list].sort(
-      (a, b) => Number(!!a.locked && !chosen.includes(a.id)) - Number(!!b.locked && !chosen.includes(b.id)),
+      (a, b) =>
+        (done ? 0 : Number(b.id in why) - Number(a.id in why)) ||
+        Number(!!a.locked && !chosen.includes(a.id)) - Number(!!b.locked && !chosen.includes(b.id)),
     );
-  }, [picks, q, done, chosen]);
+  }, [picks, q, done, chosen, why]);
   const toggle = (id: string) => {
     if (chosen.includes(id)) onChange(chosen.filter((x) => x !== id));
     else if (count === 1) {
@@ -652,6 +658,7 @@ export function PickList({
                   <b>{p.name}</b>
                   {p.source && <small> {p.source}</small>}
                   {p.locked && !on && <small class="locked">{p.locked}</small>}
+                  {p.id in why && !on && <Suggested why={why[p.id]} />}
                 </span>
               </button>
               {p.text && (
@@ -678,18 +685,27 @@ export function PickList({
     </div>
   );
 }
+/** The mark on something suggested, with the reason if there is one. */
+export const Suggested = ({ why }: { why?: string }) => (
+  <small class="sug">
+    <b>Suggested</b>
+    {why && ` ${why}`}
+  </small>
+);
 export function Chips({
   picks,
   chosen,
   count,
   onChange,
   label,
+  why = {},
 }: {
   picks: Pick[];
   chosen: string[];
   count: number;
   onChange: (ids: string[]) => void;
   label: string;
+  why?: Record<string, string>;
 }) {
   return (
     <div class="chips" role="group" aria-label={label}>
@@ -699,7 +715,7 @@ export function Chips({
         return (
           <button
             key={p.id}
-            class="chip"
+            class={`chip${p.id in why && !on ? ' sugchip' : ''}`}
             aria-pressed={on}
             disabled={!on && (!!p.locked || full)}
             data-tip={p.locked ?? (p.text ? plainText(p.text) : explain(p.name))}
@@ -709,6 +725,7 @@ export function Chips({
             {on && <Icon n="check" />}
             {p.name}
             {p.locked && !on && <small> {p.locked.toLowerCase()}</small>}
+            {p.id in why && !on && <small>{why[p.id] || 'Suggested'}</small>}
           </button>
         );
       })}

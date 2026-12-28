@@ -9,7 +9,7 @@ import { api } from '../../api.ts';
 import type { Do, Full } from './parts.tsx';
 
 import { backTo, PickBack } from '../dmmap/startpoint.tsx';
-import { CONDITION } from '../../tips.tsx';
+import { CONDITION } from '../../../shared/terms.ts';
 import { Dialog, errorText, Field, go, Icon, NumberInput, Segmented, useApp } from '../../ui.tsx';
 
 export type Ask =

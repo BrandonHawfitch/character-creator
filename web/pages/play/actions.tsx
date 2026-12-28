@@ -2,44 +2,19 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PlayAction } from '../../../shared/actions.ts';
+import { type Castable, readySpells } from '../../../shared/ready.ts';
 import * as K from '../../../shared/combat.ts';
 import { mod, signed } from '../../../shared/engine.ts';
-import { type Ability, ABILITY_NAMES, type Attack, type Spell, type Stat } from '../../../shared/types.ts';
+import { type Ability, ABILITY_NAMES, type Attack, type Stat } from '../../../shared/types.ts';
 import { levelName, SpellText } from '../../choices.tsx';
 import { weaponTerm } from '../../../shared/terms.ts';
 import { plainText, Term } from '../../tips.tsx';
 import { Dialog, Field, Icon, Note, useApp, useChar } from '../../ui.tsx';
 
-export interface Castable {
-  spell: Spell;
-  ability: Ability;
-  classId?: string;
-  ritualOnly?: boolean;
-  granted?: boolean;
-  note?: string;
-  /** cast from an item or feature: its uses, not a slot */ from?: PlayAction;
-}
-
+export type { Castable };
 export function useSpells(): Castable[] {
   const { c, sheet, content } = useChar();
-  const rows = new Map<string, Castable>();
-  for (const k of sheet.casters) {
-    const s = c.spells[k.id] ?? { known: [], prepared: [] };
-    for (const id of [...s.known, ...s.prepared]) {
-      const sp = content.spells[id];
-      if (!sp || (rows.get(id)?.ritualOnly === undefined && rows.has(id))) continue;
-      const ready = sp.level === 0 || k.mode === 'known' || s.prepared.includes(id);
-      if (ready) rows.set(id, { spell: sp, ability: k.ability, classId: k.id });
-      else if (sp.ritual && k.mode === 'spellbook')
-        rows.set(id, { spell: sp, ability: k.ability, classId: k.id, ritualOnly: true });
-    }
-  }
-  for (const g of sheet.granted) {
-    const sp = content.spells[g.spell];
-    if (sp && (!rows.has(g.spell) || rows.get(g.spell)!.ritualOnly))
-      rows.set(g.spell, { spell: sp, ability: g.ability, granted: true, note: g.note ?? g.source });
-  }
-  return [...rows.values()].sort((a, b) => a.spell.level - b.spell.level || a.spell.name.localeCompare(b.spell.name));
+  return readySpells(c, sheet, content);
 }
 
 export const useWord = (a: PlayAction) =>

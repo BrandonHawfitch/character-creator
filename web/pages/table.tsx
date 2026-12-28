@@ -8,7 +8,7 @@ import { AudiencePick } from '../audience.tsx';
 import { StatsView } from './fight/parts.tsx';
 import { Shown } from './screen.tsx';
 import { PlayerPage, useTourney } from './tourney.tsx';
-import { CONDITION } from '../tips.tsx';
+import { CONDITION } from '../../shared/terms.ts';
 import { Dialog, errorText, Field, Icon, Note, Segmented, useApp, useTitle } from '../ui.tsx';
 import { ordinal } from '../../shared/util.ts';
 
@@ -467,7 +467,7 @@ function Fight() {
           <h2>{mine.length > 1 ? `${turn.name}’s turn` : 'It’s your turn'}</h2>
           <TimeLeft v={v} mine />
           <div class="row">
-            <a class="btn" href={turn.character ? `#/c/${turn.character}/play` : `#/creature/${turn.id}`}>
+            <a class="btn" href={turn.character ? `#/c/${turn.character}` : `#/creature/${turn.id}`}>
               {turn.character ? 'Open my sheet' : 'What it can do'}
             </a>
             <button class="primary" onClick={() => tell({ do: 'end-turn', id: turn.id })}>

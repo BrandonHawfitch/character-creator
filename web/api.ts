@@ -200,15 +200,26 @@ export class Live {
   }
 }
 const open = new Map<string, Live>();
+const opening = new Map<string, Promise<Live>>();
 export async function openCharacter(id: string): Promise<Live> {
-  let l = open.get(id);
+  const l = open.get(id);
   if (l) {
     void l.refresh();
     return l;
   }
-  l = new Live(await api<Character>('GET', `characters/${id}`));
-  open.set(id, l);
-  return l;
+  // two parts of a page may ask at once, and have to end up with the same one
+  let p = opening.get(id);
+  if (!p) {
+    p = api<Character>('GET', `characters/${id}`)
+      .then((c) => {
+        const x = new Live(c);
+        open.set(id, x);
+        return x;
+      })
+      .finally(() => opening.delete(id));
+    opening.set(id, p);
+  }
+  return p;
 }
 /** The server says this character changed. */
 export const heard = (id: string | undefined, rev?: number) => {

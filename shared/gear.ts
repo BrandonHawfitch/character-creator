@@ -64,6 +64,10 @@ export function takeGear(c: Character, content: Content, taken: Record<number, T
     (o.picks ?? []).forEach((_, j) => (t.picks[j] ?? []).filter(Boolean).forEach((y) => put(y, 1)));
     gold += o.gold ?? 0;
   });
+  // a shield leaves one hand: a bow or a great sword waits in the pack
+  if (worn((i) => i?.kind === 'shield'))
+    for (const e of added)
+      if (content.items[e.item ?? '']?.weapon?.properties.some((p) => /^two-handed/i.test(p))) delete e.equipped;
   const { gearOpen: _, ...build } = c.build;
   return {
     ...c,

@@ -145,10 +145,14 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     if (choice.kind !== 'option') return true;
     return !!(choice.options ?? content.optionSets[String(choice.from)]?.options)?.some((o) => o.id === id);
   };
-  const addSlot = (choice: Choice, ctx: Ctx, at: number): Slot | null => {
+  const asks = (x: Choice) => JSON.stringify([x.kind, x.from, x.options?.map((o) => o.id)]);
+  const addSlot = (choice: Choice, ctx: Ctx, at: number, feature = ''): Slot | null => {
     const count = Math.floor(evalNumber(choice.count, envFor(ctx)));
     if (count <= 0) return null;
-    const key = `${ctx.key}/${choice.id}`;
+    let key = `${ctx.key}/${choice.id}`;
+    // imported features can use one name for different questions: each keeps its own answer
+    if (feature && slots.some((s) => s.key === key && asks(s.choice) !== asks(choice)))
+      key = `${ctx.key}/${feature}/${choice.id}`;
     // a pick that is no longer in the library is asked for again
     const chosen = choice.given ?? (c.build.choices[key] ?? []).filter((id) => exists(choice, id));
     const limit = choice.kind === 'asi' ? 2 : count;
@@ -174,7 +178,7 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     found.add(f.id);
     live.push({ feature: f, ctx, level });
     for (const choice of f.choices ?? []) {
-      const slot = addSlot(choice, ctx, at);
+      const slot = addSlot(choice, ctx, at, f.id);
       if (!slot) continue;
       const sub = (id: string): Ctx => ({ ...ctx, key: `${slot.key}/${id}` });
       const feat = (id: string) => {
@@ -228,6 +232,8 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     found.add(id);
     const base = { group: 'class' as const, classId: id, classLevel: level, charLevel };
     const ctx: Ctx = { ...base, key: id, source: cls.name };
+    const from = slots.length;
+    let chosenSub = '';
     const skillCount = index === 0 ? cls.skills.count : (cls.multiclass?.skills ?? 0);
     if (skillCount)
       addSlot(
@@ -240,17 +246,24 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     if (level >= cls.subclassLevel) {
       const slot = addSlot(
         { id: 'subclass', label: cls.subclassLabel ?? 'Subclass', kind: 'subclass', count: '1' },
-        ctx,
+        { ...ctx, source: `${cls.name} ${cls.subclassLevel}` },
         gained[id][cls.subclassLevel],
       );
       const sub = content.subclasses[slot?.chosen[0] ?? ''];
       if (sub?.classId === id) {
         found.add(sub.id);
+        chosenSub = sub.id;
         for (const f of sub.features)
           if (f.level <= level)
             visit(f, { ...base, key: sub.id, source: `${sub.name} ${f.level}` }, f.level, gained[id][f.level]);
       }
     }
+    // asked in the order they come up: skills, then level by level, with the subclass first at its level and what it asks next
+    const turn = (s: Slot) =>
+      s.key === `${id}/skills`
+        ? 0
+        : s.charLevel * 4 + (s.key === `${id}/subclass` ? 0 : chosenSub && s.key.startsWith(`${chosenSub}/`) ? 1 : 2);
+    slots.push(...slots.splice(from).sort((a, b) => turn(a) - turn(b)));
   });
   return { live, slots, has: found };
 }
@@ -1468,6 +1481,18 @@ export function mergePacks(edition: Content['edition'], packs: import('./types.t
           ? { ...have, options: [...have.options.filter((o) => !s.options.some((n) => n.id === o.id)), ...s.options] }
           : s;
     }
+  }
+  // a species that came without subspecies was complete: those another book adds are extras, not a choice left open
+  for (const s of Object.values(out.subspecies)) {
+    const of = out.species[s.speciesId];
+    if (!of || of.subspeciesOptional !== undefined) continue;
+    const asks = packs.some(
+      (p) =>
+        p.edition === edition &&
+        p.species?.some((x) => x.id === of.id) &&
+        p.subspecies?.some((x) => x.speciesId === of.id),
+    );
+    if (!asks) out.species[of.id] = { ...of, subspeciesOptional: true };
   }
   // spells go by several names, and books say in words which ones a feature adds to a class's list
   const find = spellFinder(out.spells);

@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { useTable } from '../live.ts';
 import { hasBlock, StatBlock } from '../statblock.tsx';
-import { CONDITION } from '../tips.tsx';
+import { CONDITION } from '../../shared/terms.ts';
 import { errorText, Note, useTitle } from '../ui.tsx';
 import { AtTable, MyCreatures, Suggest, useTell } from './table.tsx';
 

@@ -13,13 +13,29 @@ Not sure what a button does? Hold the mouse over it, or press it longer on a pho
 
 **Joining.** Scan the DM's QR code, or open the address they give you. Pick your profile, or make one; a PIN is optional and keeps others out of your characters. A new profile is asked which rules it uses: 2014, 2024 or both. With one of them, the other stays out of sight everywhere: in the library, when you make a character, and in every list. Change it whenever you like under your name, **Settings**.
 
-**Making a character.** Press **New character**. If you use both rules, choose one first: a 2014 character stays a 2014 character. Then go through class, race or species, background, abilities, spells and equipment, in any order. The review lists what is still open. For a higher level, choose the starting level under **Class**. Everything saves by itself.
+It is also asked how well you know the game. **Help me along** switches on the [help for casual players](#help-for-casual-players); **I know it well** leaves everything as it is. You can change that in **Settings** too, one kind of help at a time.
+
+**Making a character.** Press **New character**. If you use both rules, choose one first: a 2014 character stays a 2014 character. The steps are race or species, abilities, background, class, spells and equipment, and a review that lists what is still open. Take them in any order you like. Under **Class**, each choice stands at the level you make it, so the subclass comes where you gain it. For a higher level, choose the starting level under **Class**. Everything saves by itself.
 
 - Values show how they came about when you press them, and can be overridden there. An override is always marked.
 - A class shows its whole table, level by level. A subclass, species, background, feat or spell opens with everything it does.
 - Wherever you choose equipment, each item shows its damage or AC, what it would be for you, and words such as Heavy or Finesse. Hover over a word or tap it to read what it means, or press the round **i** for everything about the item. Lists of weapons can be narrowed to, for example, only light ones.
 - Starting equipment can be taken once, and handed back to choose again.
 - **Level up** asks only for what the new level brings.
+
+### Help for casual players
+
+Three kinds of help, each with its own switch in **Settings**. None of them ever chooses, rolls or spends anything by itself, and without them the app looks as it always did.
+
+- **Suggested choices.** A new character starts with **What sounds like you?**: pick an idea, such as someone who hits hard or someone who heals. From then on, good picks carry a mark with a short reason, and every step has a button that fills in what is still open there. **Fill in the rest for me** finishes the whole character. What you chose yourself stays, and one tap undoes it.
+- **Quick view.** Your character sheet opens on a short page, and the tabs behind it are fewer: **Play**, **Spells**, **Items** and **More**. The quick view follows the game:
+  - On your turn, it shows your best options for the action, bonus action and movement, with a line on what each does. With a map open, it says who is in reach and how far you would have to move.
+  - Between turns, it shows your reactions and what you could do next.
+  - With a condition, it says what it does to you and what you have that ends it. When you or a friend is badly hurt, healing comes first.
+  - Outside a fight, it shows the skills you are best at and what you have left.
+- **Reminders.** A small note when something you have would help: a way to end a condition you just got, a Rage not yet started, a reaction when you are hit, a friend who is down, a rest after a fight. There is one at a time, with a button to do it, and none twice for the same thing. **Don’t remind me again** stops that one for good; **Settings** can bring it back.
+
+The advice goes by what you can see yourself. It never gives away a hidden creature or a monster's hit points. It is a rule of thumb, and **Play** still has everything you can do.
 
 **Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
 
@@ -28,7 +44,7 @@ Not sure what a button does? Hold the mouse over it, or press it longer on a pho
 - **Table** is what the DM is showing everyone. Beside it are the turn order, where you roll initiative and end your turn, and the party.
 - **Map** shows what your character sees. Drag or pinch to look around; that never moves you. The arrow pad does: freely while exploring, and in a fight on your turn, with the feet you have left beside it. You can take steps back until one reveals something.
 - **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door.
-- **My actions**, on the map, opens your **Play** page, where everything you can do has a button. Attacks and spells roll there, and once you use something the DM sees it.
+- **My actions**, on the map, opens your character sheet, where everything you can do has a button under **Play**. Attacks and spells roll there, and once you use something the DM sees it.
 - Tap an object beside you to pick it up. If the DM allows it, **Snatch** takes one from whoever carries it, and **Use** opens something that heals.
 - The **book** opens the **Handbook**: rules and notes the DM shared, with a search over all of them.
 - The **envelope** holds everything the DM sent you, and is where you write to them.

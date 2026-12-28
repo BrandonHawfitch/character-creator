@@ -457,3 +457,17 @@ body:has(.mapview) .handpic img {
 .order.plain_ .body {
   padding-left: 0.9rem;
 }
+
+/* a reminder is quieter than something from the DM */
+.tipcard {
+  border-width: 1px;
+  gap: 0.35rem;
+}
+.tipcard h2 {
+  font-size: 1.1rem;
+}
+.tipcard .small {
+  font-size: 0.95rem;
+  color: var(--soft);
+  padding-inline: 0;
+}

@@ -431,6 +431,7 @@ const characterSchema = z.object({
       )
       .max(20),
     choices: z.record(z.string().max(600), strs),
+    aim: id.optional(),
     done: z.boolean().optional(),
     gear: z.object({ ids: strs, gold: z.number(), class: id.optional(), background: id.optional() }).optional(),
     gearOpen: z.literal(true).optional(),

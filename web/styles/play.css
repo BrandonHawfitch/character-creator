@@ -265,3 +265,85 @@
 .coins input.num {
   width: 4.6rem;
 }
+
+/* ---- the quick view */
+.quick .qstep + .qstep {
+  border-top: 1px solid var(--line);
+  padding-top: 0.8rem;
+}
+.quick .qstep header button.quiet {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+.quick .qstep.used h3 {
+  color: var(--soft);
+}
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.35rem 0;
+}
+.qrow + .qrow {
+  border-top: 1px solid var(--line);
+}
+.qrow .grow {
+  display: grid;
+  min-width: 0;
+}
+.qrow .rowname {
+  justify-self: start;
+  min-height: 40px;
+}
+.qrow > .use {
+  flex: none;
+  min-width: 4.4rem;
+}
+.qrow.atk_ {
+  display: block;
+}
+.qrow.atk_ .act {
+  border: 0;
+  padding: 0.2rem 0 0;
+}
+.qcond + .qcond {
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}
+.qcond .way {
+  padding: 0.3rem 0;
+  font-weight: 700;
+}
+.qrolls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.4rem;
+}
+.qrolls button {
+  text-align: left;
+  justify-content: space-between;
+}
+.qleft {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+}
+.qleft .none {
+  color: var(--soft);
+}
+.qlist {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.morelink {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  color: var(--ink);
+  text-decoration: none;
+}

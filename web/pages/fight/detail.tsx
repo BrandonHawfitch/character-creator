@@ -21,7 +21,7 @@ import { lasts } from './fighter.tsx';
 import { type Do, type Full, vital } from './parts.tsx';
 import { PlayedBy } from './runs.tsx';
 import { PicturePick, StatBlock } from '../../statblock.tsx';
-import { CONDITION } from '../../tips.tsx';
+import { CONDITION } from '../../../shared/terms.ts';
 import { Dialog, Field, Icon, Note, NumberInput, Segmented, useApp } from '../../ui.tsx';
 
 const COLORS = [

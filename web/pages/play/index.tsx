@@ -1,13 +1,15 @@
 /** Everything a character can do right now, next to what they have left. */
 import { useState } from 'preact/hooks';
-import { type PlayAction, playActions, type Standard, standardActions, TIME_NAMES } from '../../../shared/actions.ts';
+import { playActions, standardActions, TIME_NAMES } from '../../../shared/actions.ts';
 import * as K from '../../../shared/combat.ts';
 import { signed } from '../../../shared/engine.ts';
-import { ABILITY_NAMES, type ActionTime, type Attack, type Spell } from '../../../shared/types.ts';
-import { ActRow, AttackRow, type Castable, CastDialog, SpellRows, useSpells, useWord } from './actions.tsx';
-import { Conditions, Effects, Rest, Spend, Status } from './status.tsx';
+import { spellTime } from '../../../shared/ready.ts';
+import type { ActionTime } from '../../../shared/types.ts';
+import { ActRow, AttackRow, SpellRows, useSpells } from './actions.tsx';
+import { left, useDoing } from './doing.tsx';
+import { Conditions, Effects, Spend, Status } from './status.tsx';
 import { AtTable } from '../table.tsx';
-import { Breakdown, Dialog, Icon, Note, Prose, RollRow, Segmented, useApp, useChar } from '../../ui.tsx';
+import { Note, Prose, Segmented, useApp, useChar } from '../../ui.tsx';
 
 export const EX14 = [
   '',
@@ -18,15 +20,6 @@ export const EX14 = [
   'Speed 0',
   'Death',
 ];
-
-const spellTime = (s: Spell): ActionTime =>
-  /bonus/i.test(s.time)
-    ? 'bonus'
-    : /reaction/i.test(s.time)
-      ? 'reaction'
-      : /^(?:1 )?(?:action|magic action)/i.test(s.time)
-        ? 'action'
-        : 'special';
 
 const TIMES: ActionTime[] = ['action', 'bonus', 'reaction', 'free', 'special'];
 
@@ -41,52 +34,15 @@ const HEAD: Record<ActionTime, string> = {
 export type Show = 'all' | 'action' | 'bonus' | 'reaction' | 'other';
 
 export function Play() {
-  const { c, sheet, content, update } = useChar();
-  const { say, roll, mode, setMode, dice } = useApp();
-  const [casting, setCasting] = useState<Castable | null>(null);
-  const [save, setSave] = useState<number | null>(null);
-  const [resting, setResting] = useState(false);
-  const [atk, setAtk] = useState<string | null>(null);
-  const [info, setInfo] = useState<PlayAction | null>(null);
-  const [std, setStd] = useState<Standard | null>(null);
+  const { c, sheet } = useChar();
+  const { mode, setMode } = useApp();
+  const d = useDoing();
   const [show, setShow] = useState<Show>('all');
   const [ready, setReady] = useState(false);
   const p = c.play;
-  const attack = sheet.attacks.find((a) => a.id === atk);
   const acts = playActions(c, sheet);
   const spells = useSpells();
   const basics = standardActions(c.edition, sheet).filter((s) => s.name !== 'Attack');
-  const left = (a: PlayAction) => !a.uses || a.uses.max >= 99 || a.uses.left >= a.uses.cost || !!a.on;
-  const strike = (a: Attack) => {
-    roll({ ...a.toHit, adv: a.adv, dis: a.dis }, a.name, a.crit);
-    const r = K.attack(c, a);
-    update(() => r.c);
-    if (r.note) say(r.note, /no ammunition/.test(r.note));
-  };
-  const act = (a: PlayAction) => {
-    if (a.spell) {
-      const spell = content.spells[a.spell];
-      if (!spell) {
-        say('That spell isn’t in the library.', true);
-        return;
-      }
-      setCasting({ spell, ability: sheet.casters[0]?.ability ?? 'int', from: a });
-      return;
-    }
-    if (!left(a)) {
-      say(K.doAction(c, sheet, content, a).note ?? '', true);
-      return;
-    }
-    const total = a.roll && !a.on ? dice(a.roll, a.name).total : undefined;
-    const r = K.doAction(c, sheet, content, a, total);
-    if (r.note) {
-      say(r.note, true);
-      return;
-    }
-    update(() => r.c);
-    if (!a.roll) say(a.on ? `${a.name} ended.` : a.buff ? `${a.name} is on.` : `Used ${a.name}.`);
-    setInfo(null);
-  };
   const shownTimes = TIMES.filter(
     (t) => show === 'all' || show === t || (show === 'other' && (t === 'free' || t === 'special')),
   );
@@ -120,7 +76,7 @@ export function Play() {
   return (
     <div class="stack">
       <AtTable id={c.id} />
-      <Status onSave={setSave} onRest={() => setResting(true)} />
+      <Status onSave={d.save} onRest={d.rest} />
       {!c.build.levels.length && c.details.notes && (
         <section class="panel stack tight" aria-label="What it can do">
           <h2>{c.name}</h2>
@@ -191,7 +147,7 @@ export function Play() {
                       )}
                     </h4>
                     {sheet.attacks.map((a) => (
-                      <AttackRow key={a.id} a={a} onInfo={() => setAtk(a.id)} onHit={() => strike(a)} />
+                      <AttackRow key={a.id} a={a} onInfo={() => d.explain(a)} onHit={() => d.strike(a)} />
                     ))}
                     {!c.inventory.some((i) => i.equipped && sheet.attacks.some((a) => a.id === i.id)) && (
                       <p class="soft">
@@ -204,7 +160,7 @@ export function Play() {
                   <div class="grp">
                     <h4>{t === 'special' ? 'Features that act on their own terms' : 'Features and items'}</h4>
                     {g.acts.map((a) => (
-                      <ActRow key={a.key} a={a} ok={left(a)} onInfo={() => setInfo(a)} onUse={() => act(a)} />
+                      <ActRow key={a.key} a={a} ok={left(a)} onInfo={() => d.read(a)} onUse={() => d.act(a)} />
                     ))}
                   </div>
                 )}
@@ -226,7 +182,7 @@ export function Play() {
                         </small>
                       ))}
                     </h4>
-                    <SpellRows list={g.spells} onCast={setCasting} />
+                    <SpellRows list={g.spells} onCast={d.cast} />
                   </div>
                 )}
                 {g.basics.length > 0 && (
@@ -234,7 +190,7 @@ export function Play() {
                     <h4>Anyone can</h4>
                     <div class="chips">
                       {g.basics.map((b) => (
-                        <button class="chip" key={b.name} data-tip={b.text} onClick={() => setStd(b)}>
+                        <button class="chip" key={b.name} data-tip={b.text} onClick={() => d.basic(b)}>
                           {b.name}
                         </button>
                       ))}
@@ -279,126 +235,7 @@ export function Play() {
           </section>
         </aside>
       </div>
-      {casting && <CastDialog {...casting} onClose={() => setCasting(null)} />}
-      {info && (
-        <Dialog title={info.name} onClose={() => setInfo(null)}>
-          <p class="soft">
-            {TIME_NAMES[info.time]}, from {info.source}
-            {info.uses &&
-              info.uses.max < 99 &&
-              `. ${info.uses.left} of ${info.uses.max} ${info.uses.name} left${info.uses.cost > 1 ? `, costs ${info.uses.cost}` : ''}`}
-          </p>
-          <div class="row">
-            <button class="primary" disabled={!left(info)} onClick={() => act(info)}>
-              {useWord(info)}
-            </button>
-            {info.save && (
-              <b>
-                {ABILITY_NAMES[info.save]} save{info.dc ? `, DC ${info.dc}` : ''}
-              </b>
-            )}
-          </div>
-          <Prose text={info.full} />
-        </Dialog>
-      )}
-      {std && (
-        <Dialog title={std.name} onClose={() => setStd(null)}>
-          <p>{std.text}</p>
-          <div>
-            <button
-              class="primary"
-              onClick={() => {
-                update((x) => K.spendTurn(K.log(x, `Took ${std.name}.`), std.time));
-                setStd(null);
-              }}
-            >
-              Do this
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {save !== null && p.concentration && (
-        <Dialog title="Keep concentrating?" onClose={() => setSave(null)}>
-          <p>
-            You took damage while concentrating on <b>{p.concentration.name}</b>. Make a Constitution save against{' '}
-            <b>DC {save}</b>.
-          </p>
-          <RollRow title="Constitution save" stat={sheet.saves.con} />
-          <div class="row end">
-            <button
-              onClick={() => {
-                update((x) => K.dropConcentration(x, 'Lost'));
-                setSave(null);
-              }}
-            >
-              Failed: it ends
-            </button>
-            <button onClick={() => setSave(null)}>Made it</button>
-            <button
-              class="primary"
-              onClick={() => {
-                const r = roll(sheet.saves.con, 'Concentration save');
-                if (r.total < save) update((x) => K.dropConcentration(x, 'Lost'));
-                say(
-                  r.total < save
-                    ? `${r.total} against DC ${save}: concentration lost.`
-                    : `${r.total} against DC ${save}: you hold on.`,
-                  r.total < save,
-                );
-                setSave(null);
-              }}
-            >
-              Roll it for me
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {resting && <Rest onClose={() => setResting(false)} />}
-      {attack && (
-        <Breakdown
-          title={`${attack.name}: to hit`}
-          stat={{ ...attack.toHit, adv: attack.adv, dis: attack.dis }}
-          id={`attack.${attack.id}`}
-          sign
-          onClose={() => setAtk(null)}
-          notes={
-            <>
-              <h3>
-                Damage: {attack.damage} {attack.damageType}
-              </h3>
-              <table class="parts">
-                <tbody>
-                  {attack.damageParts.map((x, i) => (
-                    <tr key={i}>
-                      <th scope="row">{x.label}</th>
-                      <td>{typeof x.value === 'number' ? signed(x.value) : x.value}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <button
-                onClick={() => {
-                  dice(attack.damage, `${attack.name} critical damage`, true);
-                  setAtk(null);
-                }}
-              >
-                <Icon n="d20" />
-                Roll critical damage
-              </button>
-              {attack.versatile && (
-                <button
-                  onClick={() => {
-                    dice(attack.versatile!, `${attack.name}, two-handed`);
-                    setAtk(null);
-                  }}
-                >
-                  Roll two-handed damage
-                </button>
-              )}
-            </>
-          }
-        />
-      )}
+      {d.dialogs}
     </div>
   );
 }

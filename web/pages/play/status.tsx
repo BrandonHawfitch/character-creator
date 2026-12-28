@@ -6,7 +6,8 @@ import { describeEffect } from '../../../shared/import/effects.ts';
 
 import { EX14 } from './index.tsx';
 import { useFightFor } from '../table.tsx';
-import { CONDITION, Term } from '../../tips.tsx';
+import { Term } from '../../tips.tsx';
+import { CONDITION } from '../../../shared/terms.ts';
 import { Dialog, Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 const Pips = ({
@@ -138,7 +139,13 @@ export function Status({ onSave, onRest }: { onSave: (dc: number) => void; onRes
   );
 }
 
-function Hp({ onSave }: { onSave: (dc: number) => void }) {
+export function Hp({
+  onSave,
+  small,
+}: {
+  onSave: (dc: number) => void;
+  /** the boxes to change it folded away */ small?: boolean;
+}) {
   const { c, sheet, update } = useChar();
   const { say, roll } = useApp();
   const [n, setN] = useState('');
@@ -154,6 +161,41 @@ function Hp({ onSave }: { onSave: (dc: number) => void }) {
   };
   const mark = (k: 'success' | 'fail') =>
     update((x) => ({ ...x, play: { ...x.play, death: { ...x.play.death, [k]: (x.play.death[k] + 1) % 4 } } }));
+  const form = (
+    <div class="row hpform">
+      <input
+        class="num"
+        type="text"
+        inputMode="numeric"
+        placeholder="0"
+        aria-label="Amount"
+        value={n}
+        onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))}
+      />
+      <button disabled={!v} onClick={hit}>
+        Damage
+      </button>
+      <button
+        disabled={!v}
+        onClick={() => {
+          update((x) => K.heal(x, sheet, v));
+          setN('');
+        }}
+      >
+        Heal
+      </button>
+      <button
+        disabled={!v}
+        onClick={() => {
+          if (v <= c.play.temp) say('You already have as many temporary HP. They don’t add up.');
+          update((x) => K.gainTemp(x, v));
+          setN('');
+        }}
+      >
+        Temporary
+      </button>
+    </div>
+  );
   return (
     <section class="panel stack tight">
       <div class="row between">
@@ -174,40 +216,15 @@ function Hp({ onSave }: { onSave: (dc: number) => void }) {
       <div class={`bar${hp <= sheet.hp.value / 4 ? ' low' : ''}`}>
         <i style={{ width: `${(hp / Math.max(1, sheet.hp.value)) * 100}%` }} />
       </div>
-      <div class="row hpform">
-        <input
-          class="num"
-          type="text"
-          inputMode="numeric"
-          placeholder="0"
-          aria-label="Amount"
-          value={n}
-          onInput={(e) => setN(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))}
-        />
-        <button disabled={!v} onClick={hit}>
-          Damage
-        </button>
-        <button
-          disabled={!v}
-          onClick={() => {
-            update((x) => K.heal(x, sheet, v));
-            setN('');
-          }}
-        >
-          Heal
-        </button>
-        <button
-          disabled={!v}
-          onClick={() => {
-            if (v <= c.play.temp) say('You already have as many temporary HP. They don’t add up.');
-            update((x) => K.gainTemp(x, v));
-            setN('');
-          }}
-        >
-          Temporary
-        </button>
-      </div>
-      {hp === 0 && (
+      {small ? (
+        <details>
+          <summary>Damage or heal</summary>
+          {form}
+        </details>
+      ) : (
+        form
+      )}
+      {hp === 0 && sheet.hp.value > 0 && (
         <div class="stack tight">
           <h3>
             <Term tip="At 0 HP, roll a d20 on your turn. 10 or more is a success. Three successes and you’re stable; three failures and you die.">

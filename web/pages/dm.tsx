@@ -12,7 +12,7 @@ import { addGame, makeGame, saveFile } from './gamefile.tsx';
 import { api } from '../api.ts';
 import { EditionPick, startWith } from '../rules.tsx';
 import { useFresh } from '../live.ts';
-import { CONDITION } from '../tips.tsx';
+import { CONDITION } from '../../shared/terms.ts';
 import {
   Confirm,
   Dialog,

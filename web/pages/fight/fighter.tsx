@@ -16,7 +16,7 @@ import { saveOf } from '../../../shared/monsters.ts';
 import { type Do, type Full, HpBar, vital } from './parts.tsx';
 
 import { useRunners } from './runs.tsx';
-import { CONDITION } from '../../tips.tsx';
+import { CONDITION } from '../../../shared/terms.ts';
 import { Icon, useApp } from '../../ui.tsx';
 import { ordinal } from '../../../shared/util.ts';
 

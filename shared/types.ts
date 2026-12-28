@@ -501,6 +501,8 @@ export interface Character {
     levels: { class: string; hp: 'max' | 'avg' | number }[];
     /** what was picked, by choice: { "fighter/fighting-style": ["defense"] } */
     choices: Record<string, string[]>;
+    /** the class someone has in mind before choosing one: only steers what is suggested */
+    aim?: string;
     /** set once creation is finished */
     done?: boolean;
     /** the starting equipment taken, so it can only be taken once and can be handed back */
@@ -580,7 +582,12 @@ export interface Profile {
   hasPin: boolean;
   /** the only rules this person uses: the others are hidden from them. Without it, both are shown. */
   rules?: Edition;
+  /** the help this person wants. Without it they were never asked, and get none. */
+  help?: Help[];
 }
+/** Help for people who don't know the game well. picks: suggested choices. quick: a short sheet. remind: hints during play. */
+export const HELP = ['picks', 'quick', 'remind'] as const;
+export type Help = (typeof HELP)[number];
 
 // ---------------------------------------------------------------- calculated sheet
 

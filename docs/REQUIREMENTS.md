@@ -40,6 +40,7 @@ A web app, hosted on a Raspberry Pi, where a D&D group creates, levels up and pl
 | D18 | Moving on the map | With an on-screen arrow pad: freely while exploring, by turns in a fight. The DM can move anyone |
 | D19 | Maps and fights | Separate. The DM can show a map without a fight, and starting combat switches it to turns by itself |
 | D20 | The table | One shared view, controlled by the DM, the same on a big screen and on every player's Table page. Players look up their own turn order, party and map beside it |
+| D21 | Help for casual players | Three kinds, each on or off per profile: suggested choices, a quick view and reminders. Asked when a profile is made. They advise and never act by themselves; without them nothing changes |
 
 Choices made without asking, easy to revisit:
 
@@ -63,7 +64,7 @@ Status: **P** = in this prototype, **L** = later.
 - **F2.2 (P)** Deleted characters go to a trash folder on disk, not straight to oblivion.
 
 ### 3.3 Creation
-- **F3.1 (P)** Guided steps: edition, class, species, background, abilities, spells, equipment, review. Steps can be revisited in any order.
+- **F3.1 (P)** Guided steps: edition, species, abilities, background, class, spells, equipment, review. Steps can be revisited in any order. Within the class, choices stand in the order they are gained, the subclass at its own level.
 - **F3.2 (P)** Ability scores by standard array, point buy, rolling or typing. Base, bonus, score and modifier are always shown side by side; increases show the score before and after.
 - **F3.3 (P)** Every decision the rules require appears as a labelled choice, and the app lists what is still undecided. Unfinished characters can be saved.
 - **F3.4 (P)** Start at any level from 1 to 20.
@@ -127,6 +128,10 @@ Status: **P** = in this prototype, **L** = later.
 
 ### 3.11 Help
 - **F11.1 (P)** Tooltips on hover, keyboard focus and long press. Settings: off, essentials or everything, and how soon. Kept per device.
+- **F11.2 (P)** Each profile chooses its help when it is made and can change it at any time: suggested choices, quick view, reminders. Profiles from before are asked once.
+- **F11.3 (P)** Suggested choices: good picks are marked with a reason. One tap fills in a step or the whole character, keeps what was chosen, and can be undone. Works for every class, at every level, in both editions.
+- **F11.4 (P)** Quick view: a short first page of the sheet that follows the turn, conditions, hit points, what is left to spend, and distances on the map. It uses only what the player can see.
+- **F11.5 (P)** Reminders: one at a time, never blocking, never twice for the same event, and each can be switched off for good.
 
 ### 3.12 DM screen
 - **F12.1 (P)** Party: every character's HP, AC, passive scores, save DCs, conditions and slots, live. Damage, heal, add conditions, rest, or roll one check for everyone.

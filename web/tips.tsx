@@ -1,6 +1,6 @@
 /** Explanations on hover, keyboard focus or a long press. How many appear, and how soon, is a setting on each device. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { weaponTerm } from '../shared/terms.ts';
+import { CONDITION, weaponTerm } from '../shared/terms.ts';
 
 export type TipLevel = 'off' | 'essential' | 'all';
 export const tipPrefs = () => ({
@@ -15,23 +15,6 @@ export const setTipPrefs = (p: Partial<{ level: TipLevel; delay: number }>) => {
 document.documentElement.dataset.tips = tipPrefs().level;
 
 /** Reminders in our own words. The full wording is in the rulebook. */
-export const CONDITION: Record<string, string> = {
-  Blinded: 'You can’t see. Your attacks have disadvantage; attacks against you have advantage.',
-  Charmed: 'You can’t attack the charmer, who has advantage on social checks with you.',
-  Deafened: 'You can’t hear.',
-  Frightened: 'Disadvantage on checks and attacks while you can see the source, and you can’t move closer to it.',
-  Grappled: 'Your speed is 0.',
-  Incapacitated: 'No actions, bonus actions or reactions. Concentration ends.',
-  Invisible: 'You can’t be seen without help. Your attacks have advantage; attacks against you have disadvantage.',
-  Paralyzed: 'You can’t move or act, and you fail Strength and Dexterity saves. Close hits on you are critical.',
-  Petrified: 'You are stone: no moving or acting, but resistant to all damage.',
-  Poisoned: 'Disadvantage on attacks and ability checks.',
-  Prone:
-    'You crawl or spend half your speed to stand. Your attacks have disadvantage; nearby attackers have advantage on you.',
-  Restrained: 'Speed 0. Your attacks and Dexterity saves have disadvantage; attacks against you have advantage.',
-  Stunned: 'You can’t move or act, and you fail Strength and Dexterity saves.',
-  Unconscious: 'You drop what you hold, fall prone, and can’t act. Close hits on you are critical.',
-};
 const WORDS: Record<string, string> = {
   // numbers on the sheet
   ac: 'Armor Class: an attack has to roll this or higher to hit you.',

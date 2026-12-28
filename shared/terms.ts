@@ -6,6 +6,24 @@ export interface ItemTerm {
   text: string;
 }
 
+/** What each condition does to you. */
+export const CONDITION: Record<string, string> = {
+  Blinded: 'You can’t see. Your attacks have disadvantage; attacks against you have advantage.',
+  Charmed: 'You can’t attack the charmer, who has advantage on social checks with you.',
+  Deafened: 'You can’t hear.',
+  Frightened: 'Disadvantage on checks and attacks while you can see the source, and you can’t move closer to it.',
+  Grappled: 'Your speed is 0.',
+  Incapacitated: 'No actions, bonus actions or reactions. Concentration ends.',
+  Invisible: 'You can’t be seen without help. Your attacks have advantage; attacks against you have disadvantage.',
+  Paralyzed: 'You can’t move or act, and you fail Strength and Dexterity saves. Close hits on you are critical.',
+  Petrified: 'You are stone: no moving or acting, but resistant to all damage.',
+  Poisoned: 'Disadvantage on attacks and ability checks.',
+  Prone:
+    'You crawl or spend half your speed to stand. Your attacks have disadvantage; nearby attackers have advantage on you.',
+  Restrained: 'Speed 0. Your attacks and Dexterity saves have disadvantage; attacks against you have advantage.',
+  Stunned: 'You can’t move or act, and you fail Strength and Dexterity saves.',
+  Unconscious: 'You drop what you hold, fall prone, and can’t act. Close hits on you are critical.',
+};
 const PROPERTIES: Record<string, string | Record<Edition, string>> = {
   ammunition:
     'Each shot uses up one arrow, bolt, needle or bullet. After a fight, a minute of searching finds half of them again. You need a free hand to load it.',
