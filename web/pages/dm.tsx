@@ -32,6 +32,7 @@ import { Sample } from './campaigns.tsx';
 import { ToolsPanel } from './dmtools.tsx';
 import { PlayersSee } from './preview.tsx';
 import { ScreenControl } from './screenctl.tsx';
+import { DmSupplies } from './dmsupplies.tsx';
 import { DmTourney } from './dmtourney/index.tsx';
 import { FightPage } from './fight/index.tsx';
 import { HpBar } from './fight/parts.tsx';
@@ -75,6 +76,7 @@ export function DmPage({ path }: { path: string[] }) {
     tab === 'maps' ||
     tab === 'screen' ||
     tab === 'tourney' ||
+    tab === 'supplies' ||
     tab === 'view'
       ? tab
       : 'encounters';
@@ -93,6 +95,7 @@ export function DmPage({ path }: { path: string[] }) {
             ['encounters', 'Encounters', ''],
             ['maps', 'Maps', '/maps'],
             ['party', 'Party', '/party'],
+            ['supplies', 'Shops', '/supplies'],
             ['screen', 'Table', '/screen'],
             ['tools', 'Table tools', '/tools'],
             ['tourney', 'Tournament', '/tourney'],
@@ -110,6 +113,8 @@ export function DmPage({ path }: { path: string[] }) {
         <ToolsPanel />
       ) : now === 'screen' ? (
         <ScreenControl />
+      ) : now === 'supplies' ? (
+        <DmSupplies id={id} />
       ) : now === 'tourney' ? (
         <DmTourney />
       ) : now === 'view' ? (

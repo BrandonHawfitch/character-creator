@@ -1,8 +1,24 @@
 /** What one campaign keeps: its encounters, and its share of the characters and the library (see shelf.ts). */
 import type { Encounter } from '../shared/fight/index.ts';
 import { checkEncounter } from '../shared/schema.ts';
-import type { Character, Edition, Pack } from '../shared/types.ts';
-import { Files, type Shelf, writeJson } from './shelf.ts';
+import { freshMarks, handOver, itemName, takeIn } from '../shared/craft.ts';
+import { compute } from '../shared/engine.ts';
+import type { Character, Edition, InventoryEntry, Made, Pack } from '../shared/types.ts';
+import { HttpError } from './http.ts';
+import { Files, newId, type Shelf, writeJson } from './shelf.ts';
+
+/** Who has it now, as its maker knows it; nobody else when it is back with them. */
+const held = (made: Made[], was: string, e: InventoryEntry, to?: Character): Made[] =>
+  made.map((m) => {
+    if (m.entry !== was) return m;
+    const { holder: _, ...m1 } = m;
+    const rest = { ...m1, entry: e.id };
+    return to ? { ...rest, holder: { id: to.id, name: to.name } } : rest;
+  });
+export const noted = (c: Character, text: string): Character => ({
+  ...c,
+  play: { ...c.play, log: [{ at: new Date().toISOString(), text }, ...c.play.log].slice(0, 100) },
+});
 
 export class Store extends Files {
   readonly shelf: Shelf;
@@ -50,7 +66,67 @@ export class Store extends Files {
   get builtin() {
     return this.shelf.builtin;
   }
-  saveCharacter = (c: Character, isNew = false) => this.shelf.saveCharacter({ ...c, campaign: this.campaign }, isNew);
+  saveCharacter = async (c: Character, isNew = false) => {
+    const now = await this.shelf.saveCharacter({ ...c, campaign: this.campaign }, isNew);
+    // what others hold gets better along with the one who made it
+    const holders = new Set((now.made ?? []).flatMap((m) => m.holder?.id ?? []));
+    if (holders.size) {
+      const sheet = compute(now, this.content(now.edition).content);
+      for (const id of holders) await this.changeCharacter(id, (x) => freshMarks(x, now.id, sheet));
+    }
+    return now;
+  };
+  /** From one character to another in this campaign. Whatever somebody made keeps being theirs. */
+  async give(from: Character, to: Character, entry: string, qty: number) {
+    let gone: InventoryEntry | undefined;
+    const name = (e: InventoryEntry, x: Character) => itemName(e, this.content(x.edition).content);
+    await this.shelf.changeCharacter(
+      from.id,
+      (c) => {
+        const e = c.inventory.find((x) => x.id === entry);
+        if (!e) return c;
+        const r = handOver(e, qty, newId);
+        // two copies of one character can hold things with the same id
+        const it = to.inventory.some((x) => x.id === r.gone.id) ? { ...r.gone, id: newId() } : r.gone;
+        gone = it;
+        return noted(
+          {
+            ...c,
+            inventory: c.inventory.flatMap((x) => (x.id !== entry ? [x] : r.left ? [r.left] : [])),
+            ...(c.made ? { made: held(c.made, entry, it, to) } : {}),
+          },
+          `Gave ${name(it, c)} to ${to.name}.`,
+        );
+      },
+      false,
+      true,
+    );
+    if (!gone) throw new HttpError(404, 'That isn’t in the inventory any more.');
+    const it = gone;
+    const got = await this.shelf.changeCharacter(
+      to.id,
+      (c) =>
+        noted(
+          { ...takeIn(c, it), ...(c.made ? { made: held(c.made, entry, it) } : {}) },
+          `Got ${name(it, c)} from ${from.name}.`,
+        ),
+      false,
+      true,
+    );
+    if (!got) {
+      await this.shelf.changeCharacter(from.id, (c) => takeIn(c, it), false, true);
+      throw new HttpError(404, 'That character isn’t here any more.');
+    }
+    for (const by of new Set((it.marks ?? []).map((m) => m.by)))
+      if (by !== from.id && by !== to.id)
+        await this.shelf.changeCharacter(
+          by,
+          (c) => (c.made ? { ...c, made: held(c.made, entry, it, to) } : c),
+          false,
+          true,
+        );
+    return this.characters.get(from.id)!;
+  }
   changeCharacter = (id: string, f: (c: Character) => Character) =>
     this.characters.has(id) ? this.shelf.changeCharacter(id, f) : Promise.resolve(null);
   deleteCharacter = (id: string) => this.shelf.deleteCharacter(id);

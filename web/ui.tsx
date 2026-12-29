@@ -585,6 +585,92 @@ export function RollRow({
 
 // ---------------------------------------------------------------- picking things
 
+/** A pick that has to name something, and can be made again for something else. */
+function Each({
+  p,
+  blocked,
+  chosen,
+  onPick,
+}: {
+  p: Pick;
+  blocked: boolean;
+  chosen: string[];
+  onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const s = q.trim().toLowerCase();
+  const { label, items } = p.each!;
+  const list = items.filter((i) => !chosen.includes(i.id) && (!s || i.name.toLowerCase().includes(s)));
+  const n = chosen.filter((id) => id.startsWith(`${p.id}:`)).length;
+  const pick = (id: string) => {
+    onPick(id);
+    setQ('');
+  };
+  return (
+    <>
+      <button class="pick" aria-expanded={open} disabled={blocked} onClick={() => setOpen(!open)}>
+        <span class="tick" aria-hidden="true">
+          <Icon n={open ? 'down' : 'plus'} />
+        </span>
+        <span>
+          <b>{p.name}</b>
+          <small>
+            {p.locked ??
+              (n
+                ? `${n} chosen. Take it again for another item.`
+                : 'Choose an item. You can take this more than once.')}
+          </small>
+        </span>
+      </button>
+      {open && !blocked && (
+        <div class="stack tight eachlist">
+          <details>
+            <summary>How it works</summary>
+            <Prose text={p.text} />
+          </details>
+          <input
+            type="search"
+            placeholder={`Search ${items.length} items, or type another`}
+            aria-label={label}
+            value={q}
+            onInput={(e) => setQ(e.currentTarget.value)}
+          />
+          <ul class="picks" aria-label={label}>
+            {[...list]
+              .sort((a, b) => Number(!!a.locked) - Number(!!b.locked))
+              .map((i) => (
+                <li key={i.id}>
+                  <button
+                    class="pick"
+                    disabled={!!i.locked}
+                    data-tip={plainText(i.text)}
+                    data-tip-title={i.name}
+                    data-tip-more
+                    onClick={() => pick(i.id)}
+                  >
+                    <span class="tick" aria-hidden="true" />
+                    <span>
+                      <b>{i.name}</b>
+                      <small>{i.locked ?? i.note}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {q.trim() && !items.some((i) => i.name.toLowerCase() === s) && (
+            <div>
+              <button onClick={() => pick(`${p.id}:~${q.trim().slice(0, 80)}`)}>
+                <Icon n="plus" />
+                Use “{q.trim()}”
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 /** Cards for picking one or more entries, with search once the list is long. Text opens on request. */
 export function PickList({
   picks,
@@ -645,6 +731,12 @@ export function PickList({
         {shown.map((p) => {
           const on = chosen.includes(p.id);
           const blocked = !on && (!!p.locked || (count > 1 && chosen.length >= count));
+          if (p.each)
+            return (
+              <li key={p.id} class="eachof">
+                <Each p={p} blocked={blocked} chosen={chosen} onPick={(id) => onChange([...chosen, id])} />
+              </li>
+            );
           return (
             <li key={p.id} class={on ? 'on' : ''}>
               <button

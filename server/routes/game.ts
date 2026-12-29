@@ -105,6 +105,20 @@ export const game: Route = async (c, app) => {
     if (id && m === 'DELETE') return ok(await app.kits.remove(id));
     throw lost();
   }
+  if (a === 'supplies') {
+    if (!id && m === 'GET') {
+      dmOnly();
+      return ok(app.supplies.list());
+    }
+    // what one character finds open
+    if (id === 'for' && m === 'GET') {
+      const x = app.store.characters.get(sub ?? '');
+      if (!x || (me.role !== 'dm' && x.ownerId !== me.id)) throw lost();
+      return ok(app.supplies.stalls(x));
+    }
+    if (!id && m === 'POST') return ok(await app.supplies.handle(me, await json()));
+    throw lost();
+  }
   if (a === 'maps') {
     dmOnly();
     if (!id && m === 'POST') {

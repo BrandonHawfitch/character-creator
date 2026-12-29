@@ -19,7 +19,7 @@ import {
   Breakdown,
 } from '../ui.tsx';
 import { explain, Term } from '../tips.tsx';
-import { Inventory } from './items.tsx';
+import { Inventory } from './items/index.tsx';
 import { Play } from './play/index.tsx';
 import { MorePage, QuickView } from './quick.tsx';
 import { CheckPicks } from '../check.tsx';

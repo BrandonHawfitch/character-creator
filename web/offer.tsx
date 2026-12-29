@@ -9,7 +9,7 @@ import { ItemView } from './pages/library/entry.tsx';
 import { usePosts } from './posts.tsx';
 import { Dialog, errorText, Icon, Note, Prose, useApp } from './ui.tsx';
 
-function useLibrary(edition: Edition) {
+export function useLibrary(edition: Edition) {
   const [content, setContent] = useState<Content>();
   const [error, setError] = useState('');
   useEffect(() => {

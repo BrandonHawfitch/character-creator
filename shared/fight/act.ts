@@ -1,4 +1,5 @@
 /** Running a fight. Every change is one action applied to the whole encounter, so the server can apply them in order whoever sends them. */
+import { stow } from '../supplies.ts';
 import * as K from '../combat.ts';
 import {
   type Audience,
@@ -1334,6 +1335,11 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
         const t = `${nm(h)} regained ${n} hit points.`;
         say(t);
         notes.push(t);
+      }
+      if (r.gain) {
+        const ids = r.gain.loot.map(() => w.id());
+        const { loot } = r.gain;
+        chars.push({ id: r.gain.character, f: (ch) => loot.reduce((a, l, i) => stow(a, l, l.qty, ids[i]), ch) });
       }
       const x = r.sheet;
       if (x && !x.id && op.map.m === 'vanish')

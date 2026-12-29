@@ -23,7 +23,18 @@ export interface Scene {
   areas?: { id: string; name: string; color: string; at: number[]; smoke?: boolean; hidden?: boolean }[];
   /** per square: about to fall, or gone */
   floor?: string;
-  things?: { id: string; name: string; color: string; x: number; y: number; by?: string; hidden?: boolean }[];
+  things?: {
+    id: string;
+    name: string;
+    color: string;
+    x: number;
+    y: number;
+    by?: string;
+    hidden?: boolean;
+    /** something is in it */ full?: boolean;
+    items?: unknown[];
+    supply?: string;
+  }[];
 }
 export interface Marks {
   reach?: Map<number, number>;
@@ -613,15 +624,19 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
       g.fillStyle = '#fff';
       g.fillText(a.name, X(lx), ly);
     }
-    const gem = (px: number, py: number, r: number, color: string, n: number, faint?: boolean) => {
+    const gem = (px: number, py: number, r: number, color: string, n: number, faint?: boolean, box?: boolean) => {
       g.save();
       if (faint) g.globalAlpha = 0.5;
       g.beginPath();
-      g.moveTo(px, py - r);
-      g.lineTo(px + r * 0.85, py);
-      g.lineTo(px, py + r);
-      g.lineTo(px - r * 0.85, py);
-      g.closePath();
+      // a chest, or a cut stone
+      if (box) g.roundRect(px - r, py - r * 0.75, r * 2, r * 1.5, r * 0.25);
+      else {
+        g.moveTo(px, py - r);
+        g.lineTo(px + r * 0.85, py);
+        g.lineTo(px, py + r);
+        g.lineTo(px - r * 0.85, py);
+        g.closePath();
+      }
       g.lineWidth = Math.max(3, r / 2.5);
       g.strokeStyle = '#101517';
       g.stroke();
@@ -630,6 +645,12 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
       g.lineWidth = Math.max(1, r / 7);
       g.strokeStyle = '#fff';
       g.stroke();
+      if (box) {
+        g.beginPath();
+        g.moveTo(px - r, py - r * 0.15);
+        g.lineTo(px + r, py - r * 0.15);
+        g.stroke();
+      }
       if (n > 1) {
         g.font = `800 ${Math.max(10, r * 1.15)}px "Alegreya Sans", sans-serif`;
         g.textAlign = 'center';
@@ -659,6 +680,7 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
         t.color,
         l.length,
         l.every((q) => q.hidden),
+        l.some((q) => q.full || q.items || q.supply),
       );
       if (z >= 38) {
         g.font = `700 ${Math.min(14, z / 3.6)}px "Alegreya Sans", sans-serif`;

@@ -1,4 +1,5 @@
 /** The map on a player’s own screen: what their character sees, and an arrow pad to move with. */
+import { Chest, StallAt } from '../stalls.tsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   beside,
@@ -178,6 +179,8 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const [look, setLook] = useState('');
   const [list, setList] = useState(false);
   const [items, setItems] = useState<'take' | 'leave' | null>(null);
+  /** the chest or shop that is open */
+  const [inside, setInside] = useState('');
   const [left, setLeft] = useState(localStorage.getItem('mapHand') === 'left');
   const [ending, setEnding] = useState(false);
   const [sneaking, setSneaking] = useState(false);
@@ -482,6 +485,8 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
       setLook('');
       return;
     }
+    const on_ = hit ? undefined : boxes.find((x) => x.x === Math.floor(p.x) && x.y === Math.floor(p.y));
+    if (on_) setInside(on_.id);
     setLook(hit && hit.id !== look ? hit.id : '');
   };
   const seen = tokens.find((k) => k.id === look);
@@ -507,7 +512,14 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
   const doors =
     can && walker ? doorsBy(grid, walker).filter((d) => v.walls.some(([k, w]) => k === d.edge && w !== 'far')) : [];
   const carried = (v.things ?? []).filter((x) => x.by === mine?.id);
-  const loose = can && walker ? (v.things ?? []).filter((x) => !x.by && !x.fixed && inHand(grid, walker, x)) : [];
+  const loose =
+    can && walker ? (v.things ?? []).filter((x) => !x.by && !x.fixed && !x.full && inHand(grid, walker, x)) : [];
+  // chests, piles and shops beside them; what is in one shows only from there
+  const boxes =
+    mine?.character && walker
+      ? (v.things ?? []).filter((x) => (x.supply || (can && x.items?.length)) && (!x.by || x.by === mine.id))
+      : [];
+  const box = boxes.find((x) => x.id === inside);
   // what others carry and might lose: only from right beside them
   const rivals = can && token ? tokens.filter((k) => !k.mine && !k.mate && feetBetween(token, k) <= 5) : [];
   const theirs = mine?.tried ? [] : (v.things ?? []).filter((x) => x.grab && rivals.some((k) => k.id === x.by));
@@ -758,6 +770,11 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
                   Snatch {x.name} from {rivals.find((k) => k.id === x.by)?.name}
                 </button>
               ))}
+              {boxes.map((x) => (
+                <button key={x.id} data-tip="It costs nothing to look." onClick={() => setInside(x.id)}>
+                  Look at {x.name}
+                </button>
+              ))}
               {doing}
               {loose.length > 0 && (
                 <button
@@ -836,6 +853,15 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
             ))}
           </ul>
         </Dialog>
+      )}
+      {box?.supply && <StallAt char={mine!.character!} id={box.supply} onClose={() => setInside('')} />}
+      {box && !box.supply && (
+        <Chest
+          edition={v.edition}
+          t={box}
+          onClose={() => setInside('')}
+          take={(picks) => send({ m: 'loot', id: mine!.id, thing: box.id, picks })}
+        />
       )}
       {aim && (
         <div class="aiming" role="status">

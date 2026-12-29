@@ -11,6 +11,7 @@ import {
   type MapOp,
   type Thing,
 } from '../../../shared/map/index.ts';
+import { Contents, WhichShop } from './contents.tsx';
 import { FallingFloor, FLOOR_KIT, type FloorKit } from './floor.tsx';
 import { MovingRooms, type RoomKit, type SlideRooms } from './rooms.tsx';
 import { Field, Icon, NumberInput, Segmented, useApp } from '../../ui.tsx';
@@ -37,6 +38,16 @@ export const KIT: Kit = {
   mold: { name: 'Trophy', color: '#c22a3a', lamp: [0, 10], worth: 1 },
   rooms: { mode: 'move' },
 };
+/** What a new one starts as. */
+const MOLDS: Record<'object' | 'items' | 'shop', Mold> = {
+  object: KIT.mold,
+  items: { name: 'Chest', color: '#d98324', items: [] },
+  shop: { name: 'Shop', color: '#2f7fb5', fixed: true, supply: '' },
+};
+const kindOf = (t: Mold) => (t.supply !== undefined ? 'shop' : t.items ? 'items' : 'object');
+/** Why it can't be put down yet. */
+export const unready = (t: Mold) =>
+  t.supply === '' ? 'Pick a shop or supply first.' : t.items && !t.items.length ? 'Put something in it first.' : '';
 const COLORS = [
   ['#c0392b', 'Red'],
   ['#d98324', 'Orange'],
@@ -434,6 +445,7 @@ function Things({
   const list = m.things ?? [];
   const t = list.find((x) => x.id === kit.thing);
   const v: Mold = t ?? kit.mold;
+  const kind = kindOf(v);
   const put = (p: Partial<Mold>) => {
     if (t) void op({ m: 'thing', put: { ...t, ...p } });
     else set({ mold: { ...kit.mold, ...p } });
@@ -457,7 +469,11 @@ function Things({
   return (
     <>
       <p>
-        <b>{t ? `Click the map to move ${t.name}.` : 'Click the map to put one down, as often as you like.'}</b>
+        <b>
+          {t
+            ? `Click the map to move ${t.name}.`
+            : unready(v) || 'Click the map to put one down, as often as you like.'}
+        </b>
       </p>
       <section class="stack tight" key={kit.thing} aria-label={t ? t.name : 'New object'}>
         {t && (
@@ -476,6 +492,8 @@ function Things({
                     fixed: t.fixed,
                     grab: t.grab,
                     heals: t.heals,
+                    items: t.items,
+                    supply: t.supply,
                   },
                 })
               }
@@ -485,43 +503,84 @@ function Things({
             </button>
           </div>
         )}
-        <Name v={v.name} onSet={(name) => put({ name })} />
-        <Colors v={v.color} onSet={(color) => put({ color })} />
-        <div class="row two_">
-          <Field label="Light" tip="Whoever carries it is lit up too, so it gives them away in the dark">
-            <select
-              value={v.lamp?.join() ?? ''}
-              onChange={(x) => put({ lamp: GLOWS.find((g) => g[0] === x.currentTarget.value)?.[2] })}
-            >
-              {GLOWS.map(([k, n]) => (
-                <option key={k} value={k}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            label="Worth"
-            tip="Added up for whoever carries it, and shown to everyone who sees them. 0 shows nothing."
-          >
-            <NumberInput value={v.worth ?? 0} max={999} onSet={(worth) => put({ worth: worth || undefined })} />
-          </Field>
-        </div>
-        <Field
-          label="Heals"
-          tip="Hit points for whoever uses it, as a number or dice: 20, or 2d4 + 2. It is used up. Empty for nothing."
-        >
-          <input
-            maxLength={40}
-            placeholder="2d4 + 2"
-            defaultValue={v.heals ?? ''}
-            onBlur={(x) => {
-              const heals = x.currentTarget.value.trim() || undefined;
-              if (heals !== v.heals) put({ heals });
-            }}
+        {!t && (
+          <Segmented
+            label="What to put down"
+            value={kind}
+            onSet={(k) => set({ mold: MOLDS[k] })}
+            options={[
+              { id: 'object', name: 'Object' },
+              { id: 'items', name: 'Chest or pile' },
+              { id: 'shop', name: 'Shop' },
+            ]}
           />
-        </Field>
-        {t && (
+        )}
+        {kind === 'shop' && (
+          <WhichShop
+            edition={e.edition}
+            v={v.supply ?? ''}
+            onSet={(s) => put({ supply: s.id, name: s.name.slice(0, 40) })}
+          />
+        )}
+        <Name key={v.name} v={v.name} onSet={(name) => put({ name })} />
+        {v.items && (
+          <Contents
+            name={v.name}
+            edition={e.edition}
+            v={v.items}
+            onSet={(items) =>
+              // a lone thing on the ground is called what it is
+              put({
+                items,
+                ...(!t && items.length === 1 && !v.items!.length && v.name === 'Chest'
+                  ? { name: items[0].name.slice(0, 40) }
+                  : !t && items.length > 1 && v.items!.length === 1 && v.name === v.items![0].name.slice(0, 40)
+                    ? { name: 'Chest' }
+                    : {}),
+              })
+            }
+          />
+        )}
+        <Colors v={v.color} onSet={(color) => put({ color })} />
+        {kind === 'object' && (
+          <>
+            <div class="row two_">
+              <Field label="Light" tip="Whoever carries it is lit up too, so it gives them away in the dark">
+                <select
+                  value={v.lamp?.join() ?? ''}
+                  onChange={(x) => put({ lamp: GLOWS.find((g) => g[0] === x.currentTarget.value)?.[2] })}
+                >
+                  {GLOWS.map(([k, n]) => (
+                    <option key={k} value={k}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Worth"
+                tip="Added up for whoever carries it, and shown to everyone who sees them. 0 shows nothing."
+              >
+                <NumberInput value={v.worth ?? 0} max={999} onSet={(worth) => put({ worth: worth || undefined })} />
+              </Field>
+            </div>
+            <Field
+              label="Heals"
+              tip="Hit points for whoever uses it, as a number or dice: 20, or 2d4 + 2. It is used up. Empty for nothing."
+            >
+              <input
+                maxLength={40}
+                placeholder="2d4 + 2"
+                defaultValue={v.heals ?? ''}
+                onBlur={(x) => {
+                  const heals = x.currentTarget.value.trim() || undefined;
+                  if (heals !== v.heals) put({ heals });
+                }}
+              />
+            </Field>
+          </>
+        )}
+        {t && kind === 'object' && (
           <Field label="Give it to">
             <select value={t.by ?? ''} onChange={(x) => void op({ m: 'give', thing: t.id, to: x.currentTarget.value })}>
               <option value="">Nobody: it lies on the map</option>
@@ -536,16 +595,33 @@ function Things({
         <Tick on={v.hidden} set={(h) => put({ hidden: h || undefined })} hint="No light either, until you show it">
           Only you see it
         </Tick>
-        <Tick on={v.fixed} set={(h) => put({ fixed: h || undefined })} hint="Players see it, but only you can move it">
-          Can’t be picked up
-        </Tick>
-        <Tick
-          on={v.grab}
-          set={(g) => put({ grab: g || undefined })}
-          hint="From beside them, once a turn, as an action: Athletics or Sleight of Hand against their Athletics or Acrobatics"
-        >
-          Rivals can snatch it from whoever has it
-        </Tick>
+        {kind === 'items' && (
+          <Tick
+            on={v.fixed}
+            set={(h) => put({ fixed: h || undefined })}
+            hint="Otherwise it’s gone with the last thing in it"
+          >
+            It stays when it’s empty
+          </Tick>
+        )}
+        {kind === 'object' && (
+          <>
+            <Tick
+              on={v.fixed}
+              set={(h) => put({ fixed: h || undefined })}
+              hint="Players see it, but only you can move it"
+            >
+              Can’t be picked up
+            </Tick>
+            <Tick
+              on={v.grab}
+              set={(g) => put({ grab: g || undefined })}
+              hint="From beside them, once a turn, as an action: Athletics or Sleight of Hand against their Athletics or Acrobatics"
+            >
+              Rivals can snatch it from whoever has it
+            </Tick>
+          </>
+        )}
       </section>
       {list.length > 0 && (
         <ul class="painted">
@@ -560,7 +636,13 @@ function Things({
                 <b>{x.name}</b>
                 <small>
                   {' '}
-                  {[x.by && `with ${who(x.by)}`, x.hidden && 'only you see it', x.worth && `worth ${x.worth}`]
+                  {[
+                    x.by && `with ${who(x.by)}`,
+                    x.supply && 'shop',
+                    x.items && (x.items.length ? `${x.items.length} inside` : 'empty'),
+                    x.hidden && 'only you see it',
+                    x.worth && `worth ${x.worth}`,
+                  ]
                     .filter(Boolean)
                     .join(', ')}
                 </small>
@@ -579,7 +661,7 @@ function Things({
       )}
       <p class="soft">
         Players pick things up beside them and put them down with buttons on their map, for free. Whoever is knocked out
-        or removed drops everything where they stood.
+        or removed drops everything where they stood. What they take from a chest or pile goes onto their sheet.
       </p>
     </>
   );

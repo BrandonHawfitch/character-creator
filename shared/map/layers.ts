@@ -1,4 +1,5 @@
 /** What lies on top of a battle map's squares: named areas and smoke, a floor that falls away, and things to pick up. */
+import type { Loot } from '../supplies.ts';
 import { at, inside } from './grid.ts';
 
 interface Size {
@@ -54,6 +55,10 @@ export interface Thing {
   grab?: boolean;
   /** used up to regain this many hit points, such as "2d4 + 2" */
   heals?: string;
+  /** what is in it. Something that can be picked up is gone once it is empty; a fixed chest stays */
+  items?: Loot[];
+  /** the shop or supply that is used from here */
+  supply?: string;
 }
 export interface Layers {
   areas?: Area[];

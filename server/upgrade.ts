@@ -25,6 +25,7 @@ const OWN = [
   'tournament.json',
   'tournament.broken.json',
   'kits.json',
+  'supplies.json',
   'games.json',
   'handbook.json',
 ];

@@ -3,6 +3,7 @@ import './styles/base.css';
 import './styles/home.css';
 import './styles/builder.css';
 import './styles/sheet.css';
+import './styles/items.css';
 import './styles/play.css';
 import './styles/library.css';
 import './styles/dm.css';
@@ -26,6 +27,7 @@ import { InboxButton, InboxPage, PostBar, PostsProvider } from './posts.tsx';
 import { HandbookPage, isNew } from './pages/handbook.tsx';
 import { JoinPage } from './pages/join.tsx';
 import { MapPage } from './pages/map.tsx';
+import { freshMarks } from '../shared/craft.ts';
 import type { Step } from './choices.tsx';
 import {
   AppContext,
@@ -466,6 +468,12 @@ function CharacterPage({ id, view, step }: { id: string; view?: string; step?: s
   useEffect(() => {
     if (elsewhere) void enter(elsewhere);
   }, [elsewhere]);
+  // magic they made gets better as they do
+  useEffect(() => {
+    if (!live || !c || !sheet) return;
+    const next = freshMarks(c, c.id, sheet);
+    if (next !== c) live.update(() => next, 'marks');
+  }, [sheet]);
   if (error && !elsewhere)
     return (
       <div class="stack">

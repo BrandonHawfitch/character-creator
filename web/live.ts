@@ -18,6 +18,7 @@ type News =
   | 'ping'
   | 'tourney'
   | 'handbook'
+  | 'supplies'
   | 'creature'
   | 'people';
 type Hear = (what: News, data: { id?: string; name?: string; rev?: number; x?: number; y?: number }) => void;
@@ -52,6 +53,7 @@ const open = () => {
     'ping',
     'tourney',
     'handbook',
+    'supplies',
     'creature',
     'people',
   ] as News[])

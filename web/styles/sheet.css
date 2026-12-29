@@ -463,6 +463,8 @@ dialog::backdrop {
   padding: 0.3rem 1.2rem 1.2rem;
   overflow: auto;
   display: grid;
+  /* a long list may not squash what is above it */
+  grid-auto-rows: max-content;
   gap: 1rem;
   align-content: start;
 }

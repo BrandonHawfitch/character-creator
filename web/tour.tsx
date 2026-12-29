@@ -48,6 +48,16 @@ const TOURS = {
       text: 'Play has what you need in a fight: actions, spells and what is left of each. The others are for gear, reading up and your story.',
     },
     { at: '.hpnow', title: 'Hit points', text: 'Type a number, then press Damage or Heal. The DM sees it at once.' },
+    {
+      at: '.hands',
+      title: 'In your hands',
+      text: 'What you hold and wear, and what it does for you. Press a place to put something else there.',
+    },
+    {
+      at: '[data-tour="made"]',
+      title: 'What you make',
+      text: 'Infusions and other things of yours: make one, see how many you have, or end it, whoever carries it.',
+    },
     { at: 'a[href$="/level"]', title: 'Levelling up', text: 'It asks only for what is new at that level.' },
   ],
   build: [
@@ -75,6 +85,11 @@ const TOURS = {
       at: '.tabs a[href="#/dm/maps"]',
       title: 'Maps',
       text: 'Draw a place or use a picture. Players walk around on their own devices and see only what their characters see.',
+    },
+    {
+      at: '.tabs a[href="#/dm/supplies"]',
+      title: 'Shops and supplies',
+      text: 'Things for players to buy, or to take for free. They can also stand on a map.',
     },
     {
       at: '.tabs a[href="#/dm/screen"]',

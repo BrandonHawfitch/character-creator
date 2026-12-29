@@ -212,5 +212,8 @@ const FORMULA_NAMES = [
   'spellAttack',
   'weapons',
   'attuned',
+  'armorWeapon',
+  'makerInt',
+  'makerDc',
   'class',
 ];

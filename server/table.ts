@@ -1,4 +1,5 @@
 /** The DM's table: fights, the party, what players see, and telling every open screen when something changed. */
+import { handed } from '../shared/supplies.ts';
 import { createHash, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
@@ -29,7 +30,7 @@ import {
   watchers,
   type World,
 } from '../shared/fight/index.ts';
-import { NoMove } from '../shared/map/index.ts';
+import { inHand, NoMove } from '../shared/map/index.ts';
 import { compute } from '../shared/engine.ts';
 import {
   feetBetween,
@@ -49,7 +50,7 @@ import {
 import { usesOf } from '../shared/monsters.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
-import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
+import { EDITIONS, type Character, type Profile, type Content } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 import type { Pictures } from './pictures.ts';
 import { newId, writeJson } from './shelf.ts';
@@ -143,12 +144,25 @@ const MAP_NAMES: Record<string, string> = {
   reveal: 'hiding',
   vanish: 'invisibility',
   leave: 'putting down',
+  loot: 'taking items',
   consume: 'using the object',
   snatch: 'taking the object',
 };
 /** Short enough to type, without letters that look alike. */
 const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 const picOf = (image: string) => createHash('sha256').update(image).digest('base64url').slice(0, 24);
+
+/** What lies on the map, with every item as the library has it now. */
+const unpacked = (e: Encounter, content: Content): Encounter =>
+  e.map?.things?.some((t) => t.items)
+    ? {
+        ...e,
+        map: {
+          ...e.map,
+          things: e.map.things.map((t) => (t.items ? { ...t, items: t.items.map((l) => handed(l, content)) } : t)),
+        },
+      }
+    : e;
 
 /** What a player did while exploring, carried into an earlier state so that undoing something else leaves it alone. */
 function follow(was: BattleMap | undefined, now: BattleMap | undefined, op: MapOp): BattleMap | undefined {
@@ -161,6 +175,10 @@ function follow(was: BattleMap | undefined, now: BattleMap | undefined, op: MapO
     ...(op.m === 'door' && was.walls[op.edge] ? { walls: { ...was.walls, [op.edge]: now.walls[op.edge] } } : {}),
     ...((op.m === 'take' || op.m === 'leave') && was.things
       ? { things: was.things.map((t) => (t.id === op.thing ? (now.things?.find((x) => x.id === t.id) ?? t) : t)) }
+      : {}),
+    // what was taken is on their sheet, so it can't be back on the map as well
+    ...(op.m === 'loot' && was.things
+      ? { things: was.things.flatMap((t) => (t.id === op.thing ? (now.things?.find((x) => x.id === t.id) ?? []) : t)) }
       : {}),
   };
 }
@@ -273,6 +291,20 @@ export class Table {
   online(id: string) {
     for (const l of this.listeners) if (l.me?.id === id && !l.ghost) return true;
     return false;
+  }
+  /** Whether a character can reach a shop or supply on the map everyone has open. */
+  beside(character: string, supply: string) {
+    const e = this.shown();
+    if (!e || !mapShown(e)) return false;
+    const c = e.combatants.find((x) => x.character === character);
+    const k = c && e.map.tokens[c.id];
+    return (
+      !!k &&
+      (e.map.things ?? []).some(
+        (t) =>
+          t.supply === supply && !t.hidden && (t.by ? t.by === c.id : inHand(e.map!, { ...k, size: sizeOf(c, k) }, t)),
+      )
+    );
   }
   /** The finished characters who are at the table. */
   playing(): Person[] {
@@ -672,7 +704,9 @@ export class Table {
       ]);
       let out: ReturnType<typeof act>;
       try {
-        out = act({ ...was, checks: checksOf(was, w.people) }, op, w);
+        const at =
+          op.do === 'map' && op.map.m === 'loot' ? unpacked(was, this.store.content(was.edition).content) : was;
+        out = act({ ...at, checks: checksOf(was, w.people) }, op, w);
       } catch (x) {
         if (x instanceof NoMove) throw new HttpError(409, x.message);
         throw x;

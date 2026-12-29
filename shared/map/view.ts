@@ -1,6 +1,7 @@
 /** What a player’s device is sent of the map: only what they may see. */
 import type { Combatant, Encounter, Health } from '../fight/index.ts';
-import { floorAt } from './layers.ts';
+import type { Loot } from '../supplies.ts';
+import { floorAt, type Thing } from './layers.ts';
 import {
   at,
   type BattleMap,
@@ -14,7 +15,7 @@ import {
   type WallKind,
   whereIs,
 } from './grid.ts';
-import { allowance, campOf, fallen, feetLeft, speedOf } from './moving.ts';
+import { allowance, campOf, fallen, feetLeft, inHand, speedOf } from './moving.ts';
 import type { Sight } from './sight.ts';
 import type { Edition } from '../types.ts';
 
@@ -63,6 +64,9 @@ export interface SeenThing {
   fixed?: boolean;
   grab?: boolean;
   heals?: string;
+  /** there is something in it, or to buy */ full?: boolean;
+  /** only for someone beside it */ items?: Loot[];
+  /** the shop or supply here, for someone beside it */ supply?: string;
 }
 
 export interface Mine {
@@ -162,6 +166,13 @@ export function viewMap(
       const l = a.at.filter((i) => level[i]);
       return l.length ? [{ id: a.id, name: a.name, color: a.color, at: l, ...(a.smoke ? { smoke: true } : {}) }] : [];
     });
+  // what is inside shows only from beside it
+  const within = (t: Thing) =>
+    mine.some((id) => {
+      const k = m.tokens[id];
+      const c = e.combatants.find((x) => x.id === id);
+      return t.by ? t.by === id : !!k && !!c && inHand(m, { ...k, size: sizeOf(c, k) }, t);
+    });
   const things = (m.things ?? []).flatMap((t): SeenThing[] =>
     t.hidden || !(t.by ? visible.has(t.by) : knows(t.x, t.y, 2))
       ? []
@@ -176,6 +187,8 @@ export function viewMap(
             ...(t.fixed ? { fixed: true } : {}),
             ...(t.grab ? { grab: true } : {}),
             ...(t.heals ? { heals: t.heals } : {}),
+            ...(t.items?.length || t.supply ? { full: true } : {}),
+            ...(within(t) ? { ...(t.items ? { items: t.items } : {}), ...(t.supply ? { supply: t.supply } : {}) } : {}),
           },
         ],
   );

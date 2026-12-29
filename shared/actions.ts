@@ -2,6 +2,7 @@
  * What a character can do on a turn. Features may spell their actions out; where they don't, they are read from the text,
  * so anything imported or typed in still turns up on the Play page.
  */
+import { signed } from './engine.ts';
 import { evalNumber, evaluate, type Env } from './formula.ts';
 import {
   ABILITIES,
@@ -163,6 +164,7 @@ export function playActions(c: Character, s: Sheet): PlayAction[] {
       armor: 'none',
       shield: false,
       class: '',
+      armorWeapon: s.armorWeapon,
     },
     fns: {
       level: (id) => s.classes.find((k) => k.id === id)?.level ?? 0,
@@ -303,6 +305,31 @@ export function playActions(c: Character, s: Sheet): PlayAction[] {
         consume: a.consume,
       });
     }
+  // companions and devices they made: what each can do on your word
+  for (const m of c.made ?? []) {
+    const x = s.makes.find((k) => k.from === m.from);
+    if (!x?.making.body) continue;
+    const kind = x.making.kinds?.find((k) => k.id === m.kind);
+    const e = env(x.classLevel);
+    for (const a of kind?.actions ?? x.making.actions ?? []) {
+      const r = a.uses ? left(`${m.id}/${a.uses}`) : undefined;
+      out.push({
+        key: `${m.id}/${a.id}`,
+        name: a.name,
+        time: a.time,
+        source: m.name,
+        text: a.text,
+        full: kind?.text ?? x.making.text ?? '',
+        ...(r ? { uses: { ...r, cost: num(a.cost, e) ?? 1 } } : {}),
+        attack: num(a.attack, e),
+        roll: fill(a.roll, e),
+        effect: a.effect,
+        damageType: a.damageType,
+        save: a.save,
+        dc: a.dc ? num(a.dc, e) : a.save ? x.dc : undefined,
+      });
+    }
+  }
   return out;
 }
 const deriveItem = (i: {
@@ -328,10 +355,7 @@ export interface Standard {
 /** What everyone can do, in short. */
 export function standardActions(edition: Edition, s: Sheet): Standard[] {
   const y = edition === '2024';
-  const light =
-    s.attacks.filter(
-      (a) => a.properties.some((p) => /^light/i.test(p)) && !a.properties.some((p) => /ammunition/i.test(p)),
-    ).length > 1;
+  const off = s.attacks.find((a) => a.second);
   return [
     {
       name: 'Attack',
@@ -390,12 +414,12 @@ export function standardActions(edition: Edition, s: Sheet): Standard[] {
             text: 'Use an object that needs your action, or a second object this turn.',
           },
         ]),
-    ...(light
+    ...(off
       ? [
           {
-            name: 'Two-weapon fighting',
+            name: `Off hand: ${off.name}`,
             time: 'bonus' as const,
-            text: `After attacking with a light weapon, attack with another one. ${y ? 'It’s part of the Attack action with the Nick mastery; otherwise a bonus action.' : ''} Don’t add your ability modifier to the damage unless a feature says so.`,
+            text: `After attacking with your main hand: ${signed(off.toHit.value)} to hit, ${off.second} ${off.damageType}.${y ? ' With the Nick mastery it’s part of the Attack action instead.' : ''}`,
           },
         ]
       : []),

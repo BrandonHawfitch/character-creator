@@ -1,16 +1,21 @@
 /** What you carry: what's in use and why it matters, attunement, then everything else by kind. */
 import { useMemo, useState } from 'preact/hooks';
-import { playActions } from '../../shared/actions.ts';
-import { doAction } from '../../shared/combat.ts';
-import { lacks, resolveItem, signed } from '../../shared/engine.ts';
-import { equip, groupOf, wearable as canWear } from '../../shared/gear.ts';
-import { itemFact } from '../../shared/terms.ts';
-import type { InventoryEntry, Item } from '../../shared/types.ts';
-import { GROUPS, ItemBrowser } from '../gear.tsx';
-import { plainText, Term } from '../tips.tsx';
-import { Dialog, Field, Icon, Note, NumberInput, useApp, useChar } from '../ui.tsx';
-import { ItemView } from './library/entry.tsx';
-import { uid } from '../../shared/util.ts';
+import { playActions } from '../../../shared/actions.ts';
+import { doAction } from '../../../shared/combat.ts';
+import { lacks, resolveItem, signed } from '../../../shared/engine.ts';
+import { groupOf } from '../../../shared/gear.ts';
+import { itemFact } from '../../../shared/terms.ts';
+import type { InventoryEntry, Item, Spot } from '../../../shared/types.ts';
+import { StallsPanel } from '../../stalls.tsx';
+import { GROUPS, ItemBrowser } from '../../gear.tsx';
+import { plainText, Term } from '../../tips.tsx';
+import { Dialog, Field, Icon, Note, NumberInput, useApp, useChar } from '../../ui.tsx';
+import { ItemView } from '../library/entry.tsx';
+import { uid } from '../../../shared/util.ts';
+import { placeOf, spotName, spotsFor, wear } from '../../../shared/worn.ts';
+import { Give } from './give.tsx';
+import { Makings } from './made.tsx';
+import { canUse, InUse, trouble, useWear } from './worn.tsx';
 
 /** An item in one line, where there's no room to explain its words. */
 const itemLine = (i?: Item) =>
@@ -20,14 +25,14 @@ const itemLine = (i?: Item) =>
         itemFact(i),
         i.weapon?.properties.join(', ').toLowerCase(),
         i.armor && `${i.armor.kind} armor`,
-        i.kind === 'shield' && '+2 AC',
+        i.kind === 'shield' && `+${2 + (i.bonus ?? 0)} AC`,
         i.rarity,
         i.attunement && 'needs attunement',
       ]
         .filter(Boolean)
         .join(' · ');
 export function Inventory() {
-  const { c, content, sheet, update } = useChar();
+  const { c, live, content, sheet, update } = useChar();
   const { say, dice } = useApp();
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -37,36 +42,19 @@ export function Inventory() {
     const base = e.base && content.items[e.base]?.name;
     return e.name || (i ? `${i.name}${base && i.base && i.base.length > 1 ? ` (${base})` : ''}` : (e.item ?? 'Item'));
   };
-  const wearable = (e: InventoryEntry) => {
-    const i = item(e);
-    return i ? canWear(i) : !!e.bonus;
-  };
-  const flip = (e: InventoryEntry) => {
-    const i = item(e);
-    const need = lacks(e, i, sheet);
-    update((x) =>
-      equip(x, e.id, (o) => {
-        const y = resolveItem(o, content);
-        return y?.armor ? 'armor' : y?.kind === 'shield' ? 'shield' : 'other';
-      }),
-    );
-    if (!e.equipped && need)
-      say(
-        `You aren’t trained with ${need}. ${i?.weapon ? 'Attacks with it don’t add your proficiency bonus.' : 'You’ll have disadvantage on Strength and Dexterity rolls and can’t cast spells.'}`,
-        true,
-      );
-  };
+  const wearable = (e: InventoryEntry) => canUse(e, content);
+  const { put, away } = useWear();
+  const flip = (e: InventoryEntry) => (e.equipped ? away(e) : put(e));
+  const bad = (e: InventoryEntry) => trouble(e, content, sheet);
   const attune = (e: InventoryEntry) => {
     if (!e.attuned && sheet.attuned >= sheet.attunement) {
       say(`You can be attuned to ${sheet.attunement} items. End another one first.`, true);
       return;
     }
-    update((x) => ({
-      ...x,
-      inventory: x.inventory.map((o) =>
-        o.id === e.id ? { ...o, attuned: !e.attuned, ...(!e.attuned ? { equipped: true } : {}) } : o,
-      ),
-    }));
+    update((x) => {
+      const y = !e.attuned && !e.equipped ? wear(x, content, e.id).c : x;
+      return { ...y, inventory: y.inventory.map((o) => (o.id === e.id ? { ...o, attuned: !e.attuned } : o)) };
+    });
   };
   const acts = playActions(c, sheet);
   const use = (e: InventoryEntry) => {
@@ -79,86 +67,19 @@ export function Inventory() {
   };
   const cap = sheet.scores.str.value * 15;
   const cur = c.inventory.find((e) => e.id === open);
-  const worn = c.inventory.filter((e) => e.equipped);
-  const armor = worn.filter((e) => item(e)?.armor);
-  const shield = worn.filter((e) => item(e)?.kind === 'shield');
-  const hands = worn.filter((e) => item(e)?.weapon);
-  const other = worn.filter((e) => !armor.includes(e) && !shield.includes(e) && !hands.includes(e));
   const tuned = c.inventory.filter((e) => e.attuned);
   const idle = c.inventory.filter((e) => item(e)?.attunement && !e.attuned && e.equipped);
-  const trouble = (e: InventoryEntry) => {
-    const i = item(e);
-    const need = lacks(e, i, sheet);
-    return [
-      need && `not trained with ${need}`,
-      i?.base?.length && !i.weapon && !i.armor && i.kind !== 'shield' && 'choose which kind it is',
-      e.equipped && i?.attunement && !e.attuned && 'does nothing until you attune',
-    ]
-      .filter(Boolean)
-      .join('; ');
-  };
-  const slot = (label: string, list: InventoryEntry[], none: string, tip?: string) => (
-    <div class={`slot${list.length ? '' : ' none'}`}>
-      <h4 data-tip={tip} data-tip-more>
-        {label}
-      </h4>
-      {list.map((e) => (
-        <div class="slotitem" key={e.id}>
-          <button class="rowname" onClick={() => setOpen(e.id)}>
-            <b>{nameOf(e)}</b>
-            {trouble(e) && <small class="danger">{trouble(e)}</small>}
-            {!trouble(e) && (
-              <small>
-                {item(e)?.weapon
-                  ? (() => {
-                      const a = sheet.attacks.find((x) => x.id === e.id);
-                      return a ? `${signed(a.toHit.value)} to hit, ${a.damage}` : '';
-                    })()
-                  : itemLine(item(e))}
-              </small>
-            )}
-          </button>
-          <button class="iconbtn" aria-label={`Put away ${nameOf(e)}`} data-tip="Put away" onClick={() => flip(e)}>
-            <Icon n="close" />
-          </button>
-        </div>
-      ))}
-      {!list.length && <p class="soft">{none}</p>}
-    </div>
-  );
   return (
     <div class="stack">
-      <section class="panel">
-        <div class="row between">
-          <h2>In use</h2>
-          <span class="facts">
-            <span data-tip="ac">
-              AC <b>{sheet.ac.value}</b>
-            </span>
-            <span>
-              Attuned <b>{sheet.attuned}</b> of {sheet.attunement}
-            </span>
-          </span>
-        </div>
-        <div class="slots">
-          {slot('Armor', armor, 'No armor', 'One suit at a time.')}
-          {slot('Shield', shield, 'No shield')}
-          {slot('In hand', hands, 'No weapon ready', 'Weapons here appear as attacks on the Play page.')}
-          {slot(
-            'Worn or carried ready',
-            other,
-            'Nothing else',
-            'Rings, cloaks, wands: magic items work only while they’re in use.',
-          )}
-        </div>
+      <InUse onOpen={setOpen} onAdd={() => setAdding(true)}>
         <div class="attune">
           <h4>
-            <Term tip="A bond with a magic item, made over a short rest. Some items do nothing without it. Three at most.">
+            <Term tip="A bond with a magic item, made over a short rest. Some items do nothing without it. Most characters can have three.">
               Attuned items
             </Term>
           </h4>
           <div class="row">
-            {[0, 1, 2, ...tuned.slice(3).map((_, i) => i + 3)].map((i) =>
+            {Array.from({ length: Math.max(sheet.attunement, tuned.length) }, (_, i) => i).map((i) =>
               tuned[i] ? (
                 <button key={i} class="chip" aria-pressed="true" onClick={() => setOpen(tuned[i].id)}>
                   <Icon n="spells" />
@@ -177,7 +98,9 @@ export function Inventory() {
             ))}
           </div>
         </div>
-      </section>
+      </InUse>
+      <Makings onOpen={setOpen} />
+      <StallsPanel char={c.id} first={() => live.flush()} />
       <section class="panel stack tight">
         <div class="row between">
           <h2>Everything you have</h2>
@@ -212,7 +135,7 @@ export function Inventory() {
                           {e.attuned && <span class="st auto">Attuned</span>}
                           <small>
                             {itemLine(i) || e.notes || i?.category}
-                            {trouble(e) && <b class="danger"> {trouble(e)}</b>}
+                            {e.equipped && bad(e) && <b class="danger"> {bad(e)}</b>}
                           </small>
                         </button>
                         <span class="qty">{e.qty !== 1 && `× ${e.qty}`}</span>
@@ -230,12 +153,12 @@ export function Inventory() {
                             {e.equipped ? (
                               <>
                                 <Icon n="check" />
-                                In use
+                                {spotName(sheet.spots.get(e.id) ?? 'extra')}
                               </>
-                            ) : i?.armor || i?.kind === 'magic' ? (
-                              'Put on'
+                            ) : placeOf(i) === 'hand' ? (
+                              'Hold'
                             ) : (
-                              'Ready'
+                              'Put on'
                             )}
                           </button>
                         ) : (
@@ -281,7 +204,7 @@ export function Inventory() {
         <ItemDialog
           e={cur}
           name={nameOf(cur)}
-          trouble={trouble(cur)}
+          trouble={bad(cur)}
           onClose={() => setOpen(null)}
           flip={wearable(cur) ? () => flip(cur) : undefined}
           attune={() => attune(cur)}
@@ -308,6 +231,7 @@ function ItemDialog({
 }) {
   const { content, sheet, update } = useChar();
   const { say } = useApp();
+  const { put } = useWear();
   const raw = content.items[e.item ?? ''];
   const it = resolveItem(e, content);
   const set = (p: Partial<InventoryEntry>, key = '') =>
@@ -338,16 +262,28 @@ function ItemDialog({
       <div class="row">
         {flip && (
           <button class={e.equipped ? '' : 'primary'} onClick={flip}>
-            {e.equipped ? 'Put away' : it?.weapon ? 'Ready it' : 'Put it on'}
+            {e.equipped ? 'Put away' : placeOf(it) === 'hand' ? 'Hold it' : 'Put it on'}
           </button>
         )}
-        {raw?.attunement && (
+        {it?.attunement && (
           <button class={e.attuned ? '' : 'primary'} onClick={attune}>
             {e.attuned ? 'End attunement' : 'Attune'}
           </button>
         )}
       </div>
+      {flip && e.equipped && (
+        <Field label="Where it is">
+          <select value={sheet.spots.get(e.id)} onChange={(ev) => put(e, ev.currentTarget.value as Spot)}>
+            {spotsFor(it).map((s) => (
+              <option key={s} value={s}>
+                {spotName(s)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {it && <ItemView i={it} content={content} />}
+      <Give e={e} onDone={onClose} />
       <details>
         <summary>Quantity, name, notes and bonus</summary>
         <div class="stack tight">

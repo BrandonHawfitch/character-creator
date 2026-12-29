@@ -1,6 +1,7 @@
 /** Puts a game into one file, and adds what is in such a file to this app. */
 import { z } from 'zod';
-import { checkCharacter, checkEncounter, checkPack } from '../shared/schema.ts';
+import { asCopy } from '../shared/craft.ts';
+import { checkCharacter, checkEncounter, checkPack, checkSupply } from '../shared/schema.ts';
 import {
   ALL_PARTS,
   docId,
@@ -49,7 +50,7 @@ export class GameFiles {
 
   /** Everything here, without the pictures. */
   here(): GameFile {
-    const { store, people, table, kits, handbook, tourney, stage, posts } = this.app;
+    const { store, people, table, kits, handbook, tourney, stage, posts, supplies } = this.app;
     const characters = [...store.characters.values()].map(({ campaign: _, ...c }): Character => c);
     return {
       format: 'loreforge.game',
@@ -60,6 +61,7 @@ export class GameFiles {
       packs: [...store.packs.values()],
       characters,
       encounters: [...store.encounters.values()],
+      supplies: supplies.list().map((s) => ({ ...s, open: false, who: [], taken: {}, log: [] })),
       kits: kits.list().map((x) => x.kit),
       docs: handbook.all(),
       tourney: tourney.program().trials.length ? tourney.program() : undefined,
@@ -107,12 +109,13 @@ export class GameFiles {
 
   /** What each row would replace here. The same id counts first, then the same name for the same rules. */
   match(rows: Row[]): Record<string, State> {
-    const { store, table, kits, handbook, tourney, stage, posts } = this.app;
+    const { store, table, kits, handbook, tourney, stage, posts, supplies } = this.app;
     const out: Record<string, State> = {};
     const have: Record<Part, { id: string; name: string; edition?: string }[]> = {
       packs: [],
       characters: [...store.characters.values()],
       encounters: [...store.encounters.values()],
+      supplies: supplies.list(),
       kits: kits.list().map((x) => ({ id: x.kit.name, name: x.kit.name })),
       docs: handbook.all().map((d) => ({ id: docId(d), name: d.title })),
       tourney: tourney.program().trials.length ? [{ id: 'program', name: '' }] : [],
@@ -172,7 +175,7 @@ export class GameFiles {
   prepare(raw: unknown, to: Record<string, string>, later = false): (me: Profile, placed: Placed) => Promise<Added> {
     const f = raw as GameFile;
     if (f?.format !== 'loreforge.game' || f.version !== 1) throw no(400, 'That isn’t a game file from this app.');
-    const { hub, store, pictures, table, kits, handbook, tourney, stage, posts } = this.app;
+    const { hub, store, pictures, table, kits, handbook, tourney, stage, posts, supplies } = this.app;
     const named = <T>(what: string, fn: () => T): T => {
       try {
         return fn();
@@ -209,6 +212,7 @@ export class GameFiles {
       named(x.e.name, () => x.squares && pictures.checkSquares(x.squares));
       named(x.e.name, () => x.source && pictures.check(x.source));
     }
+    const shops = list(f.supplies).map((s) => named(s.name, () => checkSupply(s)));
     const parts = list(f.kits).map((k) =>
       named(k.name, () => {
         const r = kitSchema.safeParse(k);
@@ -284,7 +288,7 @@ export class GameFiles {
         const by = owner(c);
         const name = f.people?.[c.ownerId];
         if (name && by === me.id && name.toLowerCase() !== me.name.toLowerCase()) lost.add(name);
-        await store.saveCharacter({ ...c, id, ownerId: by }, true);
+        await store.saveCharacter({ ...(id === c.id ? c : asCopy(c, id)), ownerId: by }, true);
         who.set(c.id, id);
         put('characters', c.id, id);
       }
@@ -292,6 +296,13 @@ export class GameFiles {
         notes.push(
           `No profile here is called ${[...lost].join(' or ')}, so their characters are yours for now. You can hand them over on each character’s details page.`,
         );
+      /** where each shop went, for the maps it stands on */
+      const shop = new Map<string, string>();
+      for (const s of shops) {
+        const at = await supplies.take(s, goes('supplies', s.id));
+        shop.set(s.id, at);
+        put('supplies', s.id, at);
+      }
       let missing = 0;
       for (const x of encounters) {
         let { e } = x;
@@ -307,6 +318,14 @@ export class GameFiles {
           }
           e = { ...e, map: { ...e.map, image } };
         }
+        if (e.map?.things?.some((t) => t.supply))
+          e = {
+            ...e,
+            map: {
+              ...e.map,
+              things: e.map.things.map((t) => (t.supply ? { ...t, supply: shop.get(t.supply) ?? t.supply } : t)),
+            },
+          };
         const combatants = e.combatants.flatMap((c) => {
           if (!c.character) return [c];
           const at = who.get(c.character) ?? c.character;

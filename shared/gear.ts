@@ -1,5 +1,6 @@
 /** Starting equipment: taken once, remembered, and handed back exactly. Also what can be worn together. */
-import { compute, resolveItem, signed } from './engine.ts';
+import { readied } from './craft.ts';
+import { compute, signed } from './engine.ts';
 import type { Character, Content, GearChoice, InventoryEntry, Item } from './types.ts';
 import { uid } from './util.ts';
 
@@ -125,35 +126,18 @@ export const groupOf = (i?: Item) =>
               ? 'Ammunition'
               : 'Gear';
 /** Is it something to put on, or hold ready? */
-export const wearable = (i: Item) =>
+export const wearable = (i: Item): boolean =>
   ['weapon', 'armor', 'shield'].includes(i.kind) || (i.kind === 'magic' && groupOf(i) !== 'Potions and scrolls');
 
-/** Gives a character one item, in use at once unless it would have to take the place of armor or a shield. */
-export function receive(c: Character, content: Content, item: string, id: string): Character {
+/** Gives a character something, in use at once if the place it belongs in is empty. */
+export function receive(c: Character, content: Content, item: string, id: string, qty = 1): Character {
   const it = content.items[item];
   if (!it || c.inventory.some((e) => e.id === id)) return c;
-  const sort = (i?: Item) => (i?.armor ? 'armor' : i?.kind === 'shield' ? 'shield' : '');
-  const taken = c.inventory.some((e) => e.equipped && sort(it) && sort(resolveItem(e, content)) === sort(it));
-  const on = wearable(it) && !taken;
-  return { ...c, inventory: [...c.inventory, { id, item, qty: 1, ...(on ? { equipped: true } : {}) }] };
-}
-
-/** Put on or take off: one suit of armor and one shield at a time. */
-export function equip(c: Character, id: string, sort: (e: InventoryEntry) => 'armor' | 'shield' | 'other'): Character {
-  const e = c.inventory.find((x) => x.id === id);
-  if (!e) return c;
-  const on = !e.equipped;
-  const k = sort(e);
-  return {
-    ...c,
-    inventory: c.inventory.map((o) =>
-      o.id === id
-        ? { ...o, equipped: on }
-        : on && k !== 'other' && o.equipped && sort(o) === k
-          ? { ...o, equipped: false }
-          : o,
-    ),
-  };
+  // more of something ordinary goes with the rest
+  const same = !wearable(it) && c.inventory.find((e) => e.item === item && !e.marks && !e.name && !e.notes);
+  if (same) return { ...c, inventory: c.inventory.map((e) => (e === same ? { ...e, qty: e.qty + qty } : e)) };
+  const out = { ...c, inventory: [...c.inventory, { id, item, qty }] };
+  return wearable(it) ? readied(out, content, id) : out;
 }
 
 /** What each weapon or armor would do for this character: "+5 to hit, 1d12 + 3" or "AC 16". */
@@ -161,7 +145,17 @@ export function tryOn(c: Character, content: Content, items: Item[]): Record<str
   const out: Record<string, string> = {};
   const hold = (l: Item[]) =>
     compute(
-      { ...c, inventory: l.map((i) => ({ id: i.id, item: i.id, qty: 1, equipped: true, attuned: !!i.attunement })) },
+      {
+        ...c,
+        inventory: l.map((i) => ({
+          id: i.id,
+          item: i.id,
+          qty: 1,
+          equipped: true,
+          attuned: !!i.attunement,
+          ...(i.weapon ? { at: 'belt' as const } : {}),
+        })),
+      },
       content,
     );
   const weapons = items.filter((i) => i.weapon);

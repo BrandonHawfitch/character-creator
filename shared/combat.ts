@@ -1,4 +1,5 @@
 /** What happens at the table: each function takes a character and returns the changed one. */
+import { rested } from './craft.ts';
 import { evalNumber } from './formula.ts';
 import type { PlayAction } from './actions.ts';
 import type { ActionTime, Attack, Buff, Character, Content, Edition, Play, Sheet, Spell } from './types.ts';
@@ -301,7 +302,8 @@ export function newEvent(c: Character, s: Sheet, o: { heal?: boolean; clear?: bo
   );
 }
 
-export function longRest(c: Character, s: Sheet): Character {
+export function longRest(before: Character, s: Sheet): Character {
+  const c = rested(before);
   const used = Object.fromEntries(
     Object.entries(c.play.resourcesUsed).filter(([id]) =>
       ['none', 'event'].includes(s.resources.find((r) => r.id === id)?.reset ?? ''),

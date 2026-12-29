@@ -99,6 +99,7 @@ Besides `effects`, `resources`, `buffs` and `actions`, items can have:
 | `bonus` | Magic bonus: attack and damage for a weapon, AC for armor and shields |
 | `base` | Ordinary items it can be made from, for "any sword". The player picks one, which sets its numbers and the training it needs |
 | `attunement`, `attuneText` | Effects wait until it's attuned; who can attune, in words |
+| `place` | Where it goes: `head`, `eyes`, `neck`, `back`, `armor`, `clothes`, `wrists`, `hands`, `finger`, `waist`, `feet`, `hand` (held) or `none`. Left out: worked out from its name |
 
 ### Monsters
 
@@ -181,7 +182,7 @@ An encounter with a battle map has `map`:
 - `areas`: each with `name`, `color` and its squares in `at`. `smoke` blocks sight, `hidden` hides it from players, and `gives` adds to a counter (`counter`, `alone`, `shared`) for whoever ends a turn there, or starts one there with `start`.
 - `rooms`: rooms that slide and turn. `size` is squares to a side, `doors` has one text for each room from the top left with its doorways (`n`, `e`, `s`, `w`, in that order), and `still` lists the rooms that never move. The walls between rooms are made from `doors`. The app adds `before` (the walls that stood on those lines until the rooms were made), `from` (where each room began) and `turns` (its quarter turns); leave them out of a file you write yourself.
 - `floor`: a falling floor of tiles `size` squares wide. `state` has one sign per tile: `.` standing, `!` warning, `o` fallen, `#` never falls. With `auto`, every round `random` tiles and every `ring` rounds the outer ring get a warning.
-- `things`: objects with `name`, `color`, `x`, `y`, and `by` for whoever carries it. Optional: `lamp`, `worth`, `hidden`, `fixed`, `grab` (rivals can snatch it from whoever carries it) and `heals` (dice regained by whoever uses it up).
+- `things`: objects with `name`, `color`, `x`, `y`, and `by` for whoever carries it. Optional: `lamp`, `worth`, `hidden`, `fixed`, `grab` (rivals can snatch it from whoever carries it) `heals` (dice regained by whoever uses it up), `items` (what lies in it: `item`, `name`, `qty`, or `cp` for coins in copper) and `supply` (the id of the shop that stands there).
 - `ceiling`: the greatest height in feet. A token's own is its `height`.
 - `diagonals` (`simple` or `alternate`), `memory` (explored squares stay visible) and `order` (when true, the turn order leaves out creatures a player can't see).
 - `open`: players may see it without a fight. `roam` is then `free` or `locked`; in a fight `moves` (`turns`, `free` or `locked`) counts instead, and `off` hides the map from players altogether.
@@ -205,6 +206,7 @@ A file with `"format": "loreforge.game"`, for **Workshop > Game files** or **Imp
 | `people` | Names for the `ownerId`s of the characters, to find the same players elsewhere |
 | `docs`, `pictures` | Handbook documents (`title`, `text`, and `file`, the name it came from), and the pictures they show, by file name |
 | `tourney` | A tournament's `name`, `rules` and `trials`, without votes or results |
+| `supplies` | Shops and free supplies: `kind`, `wares` with `item`, `name`, `qty`, `price` in copper and `each`, and their settings. They arrive closed |
 | `scenes`, `kept` | Scenes for the table, and what was kept for later with the table tools |
 | `settings` | `table`: the table settings. `tools`: which table tools are on |
 | `retired` | What earlier versions had and this one takes away: a list of `part`, `id` and `name`. Only needed for what was added before the app kept track itself |

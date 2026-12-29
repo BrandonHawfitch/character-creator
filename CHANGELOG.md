@@ -1,5 +1,14 @@
 # Changes
 
+## 1.1.0
+
+- **Gear has a place.** Each hand and each part of the body has its own, and only what is held or worn counts. A weapon that has to make room stays within reach.
+- **Artificers.** Infusions, homunculi, cannons, elixirs and stored spells are made, limited, handed to others and ended on the Items tab. Replicate Magic Item is learned once for each item.
+- **Shops and free supplies**, with prices, stock and limits, open to everyone, to some, or only from beside them on the map. Any purchase can be undone.
+- **Chests and piles on the map**, with items and coins to take.
+- Items can be given to another character.
+- Skills on the sheet explain the skill, not its ability.
+
 ## 1.0.0
 
 - **Campaigns.** One copy of Loreforge holds several, open side by side. Each has its own people, characters, encounters, maps, table and handbook; all share the library. A data folder from before is copied and moves over by itself.

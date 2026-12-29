@@ -12,6 +12,7 @@ import { Pictures } from './pictures.ts';
 import { Posts } from './posts.ts';
 import { Stage } from './stage.ts';
 import { Store } from './store.ts';
+import { Supplies } from './supplies.ts';
 import { Table } from './table.ts';
 import { Tourney } from './tourney.ts';
 
@@ -28,6 +29,7 @@ export interface App {
   tourney: Tourney;
   kits: Kits;
   handbook: Handbook;
+  supplies: Supplies;
   game: GameFiles;
   games: Games;
 }
@@ -87,7 +89,11 @@ export function openCampaign(hub: Hub, dir: string, info?: Campaign): App {
   });
   const kits = new Kits(store, dir);
   const handbook = new Handbook(store, dir, (who) => table.tell('handbook', {}, (l) => who(l.me)));
-  Object.assign(app, { pictures, table, stage, posts, tourney, kits, handbook });
+  const supplies = new Supplies(store, dir, {
+    beside: (c, s) => table.beside(c, s),
+    tell: () => table.tell('supplies'),
+  });
+  Object.assign(app, { pictures, table, stage, posts, tourney, kits, handbook, supplies });
   app.game = new GameFiles(app);
   app.games = new Games(app, dir);
   return app;

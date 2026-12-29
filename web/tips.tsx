@@ -1,6 +1,7 @@
 /** Explanations on hover, keyboard focus or a long press. How many appear, and how soon, is a setting on each device. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CONDITION, weaponTerm } from '../shared/terms.ts';
+import { CONDITION, SKILL, weaponTerm } from '../shared/terms.ts';
+import { SKILLS } from '../shared/types.ts';
 
 export type TipLevel = 'off' | 'essential' | 'all';
 export const tipPrefs = () => ({
@@ -44,25 +45,6 @@ const WORDS: Record<string, string> = {
   intelligence: 'Memory and reasoning. Wizards cast with it.',
   wisdom: 'Awareness and willpower. Clerics, druids and rangers cast with it.',
   charisma: 'Force of personality. Bards, paladins, sorcerers and warlocks cast with it.',
-  // skills
-  acrobatics: 'Keep your balance, tumble, slip out of a grapple.',
-  'animal handling': 'Calm or read an animal, keep a mount steady.',
-  arcana: 'Recall lore about spells, magic items and planes.',
-  athletics: 'Climb, jump, swim, grapple and shove.',
-  deception: 'Lie convincingly.',
-  history: 'Recall past events, people and places.',
-  insight: 'Tell what someone really intends.',
-  intimidation: 'Threaten someone into something.',
-  investigation: 'Work things out from clues.',
-  medicine: 'Stabilize the dying, recognize an illness.',
-  nature: 'Recall lore about terrain, plants and animals.',
-  perception: 'Notice something by seeing, hearing or smelling it.',
-  performance: 'Entertain an audience.',
-  persuasion: 'Win someone over honestly.',
-  religion: 'Recall lore about gods, rites and undead.',
-  'sleight of hand': 'Pick a pocket, palm an object.',
-  stealth: 'Go unseen and unheard.',
-  survival: 'Track, forage, read the weather, avoid getting lost.',
   // turns
   action: 'One on each of your turns.',
   'bonus action': 'One each turn, only if something gives you one to use.',
@@ -86,6 +68,7 @@ const WORDS: Record<string, string> = {
   'hit die': 'How tough a class is: rolled or averaged for hit points at each level.',
 };
 for (const [k, v] of Object.entries(CONDITION)) WORDS[k.toLowerCase()] = v;
+for (const [k, v] of Object.entries(SKILL)) WORDS[SKILLS[k].name.toLowerCase()] = v;
 let only: '2014' | '2024' | undefined;
 /** For someone who only uses one version of the rules, words are explained by that one alone. */
 export const setTipRules = (e?: '2014' | '2024') => {

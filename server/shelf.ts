@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { mergePacks } from '../shared/engine.ts';
+import { echoes } from '../shared/craft.ts';
 import { checkCharacter, checkPack } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Content, type Edition, type Pack } from '../shared/types.ts';
 import type { Assets } from './assets.ts';
@@ -150,8 +151,9 @@ export class Shelf extends Files {
     for (const f of this.characterChanged) f(c, was);
     return c;
   }
-  saveCharacter(c: Character, isNew = false): Promise<Character> {
-    return this.lock(`c/${c.id}`, async () => {
+  async saveCharacter(c: Character, isNew = false): Promise<Character> {
+    const was = isNew ? undefined : this.characters.get(c.id);
+    const now = await this.lock(`c/${c.id}`, async () => {
       const have = this.characters.get(c.id);
       if (!isNew) {
         if (!have) throw new HttpError(404, 'That character no longer exists.');
@@ -160,14 +162,21 @@ export class Shelf extends Files {
       }
       return this.put({ ...c, rev: isNew ? 1 : c.rev + 1, updated: new Date().toISOString() });
     });
+    if (was) await this.echo(was, now);
+    return now;
+  }
+  /** Magic somebody put into another character's things ends for both. */
+  private async echo(was: Character, now: Character) {
+    for (const e of echoes(was, now)) await this.changeCharacter(e.id, e.change, false, true);
   }
   /** A change made by the server itself, on top of whatever is there now. `still`: it doesn't count as being worked on. */
-  changeCharacter(
+  async changeCharacter(
     id: string,
     f: (c: Character) => Character,
     still = false,
+    quiet = false,
   ): Promise<{ before: Character; after: Character } | null> {
-    return this.lock(`c/${id}`, async () => {
+    const r = await this.lock(`c/${id}`, async () => {
       const before = this.characters.get(id);
       if (!before) return null;
       const changed = f(before);
@@ -175,6 +184,8 @@ export class Shelf extends Files {
       const updated = still ? before.updated : new Date().toISOString();
       return { before, after: await this.put(checkCharacter({ ...changed, rev: before.rev + 1, updated })) };
     });
+    if (r && !quiet) await this.echo(r.before, r.after);
+    return r;
   }
   deleteCharacter(id: string) {
     return this.lock(`c/${id}`, async () => {

@@ -660,7 +660,7 @@ export class Games {
     if (part === 'tourney' && this.app.tourney.running) await this.app.tourney.shut();
   }
   private async drop(part: Part, id: string) {
-    const { store, table, kits, handbook, tourney, stage, posts } = this.app;
+    const { store, table, kits, handbook, tourney, stage, posts, supplies } = this.app;
     switch (part) {
       case 'packs':
         return store.savePack(id, () => null);
@@ -668,6 +668,8 @@ export class Games {
         return store.deleteCharacter(id);
       case 'encounters':
         return table.drop(id);
+      case 'supplies':
+        return supplies.drop(id);
       case 'kits': {
         const x = kits.list().find((k) => k.kit.name === id);
         return void (x && (await kits.remove(x.id)));

@@ -4,6 +4,7 @@ import { compute } from '../../shared/engine.ts';
 import { checkRoster } from '../../shared/schema.ts';
 import { PACK_LISTS, type Character, type Pack, type PackRow, type RosterRow } from '../../shared/types.ts';
 import { usesOf } from '../../shared/connect.ts';
+import { asCopy } from '../../shared/craft.ts';
 import type { App } from '../campaign.ts';
 import type { Hub } from '../hub.ts';
 import { no } from '../http.ts';
@@ -229,11 +230,10 @@ export const roster: Route = async ({ m, me, ok, json, parts }, { hub, info }) =
         const at = new Date().toISOString();
         // a copy is one's own, and in a campaign its maker is in
         const to = hub.roleIn(c.campaign, me.id) ? c.campaign : info?.id;
-        const { campaign: _, archived: __, ...x } = c;
+        const { campaign: _, archived: __, ...x } = asCopy(c, newId());
         await shelf.saveCharacter(
           {
             ...x,
-            id: newId(),
             ownerId: hub.roleIn(to, c.ownerId) === undefined && to ? me.id : c.ownerId,
             name: `${c.name} (copy)`.slice(0, 200),
             created: at,

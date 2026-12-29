@@ -6,7 +6,7 @@ New here? The question mark at the top of every page has **Show me around**, whi
 
 - [Campaigns](#campaigns)
 - [For players](#for-players)
-- [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what)
+- [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what), [shops](#shops-and-supplies)
 - [Table tools](#table-tools): votes, messages, handouts, items to choose from and more
 - [Adding content](#adding-content): forms, books, [judging a source](#judging-what-you-have), importing, [moving or updating a whole game](#moving-a-whole-game)
 
@@ -65,12 +65,23 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
 
 **Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
 
+**What you carry.** The **Items** tab opens with **In use**: a card for each hand and a place for each part of the body.
+
+- Press a place to see what you have that fits there. A two-handed weapon takes both hands, armor and rings have their own places, and whatever has to make room goes **Within reach**, where **Draw** gets it back. With two of the same weapon, you can hold one in each hand.
+- Only what is held or worn counts. Each card says what the item does for you now, or why it doesn't: not attuned yet, or no training with it.
+- An unusual place is up to you. Under **Everything you have**, open an item and choose where it is.
+- **Give it to someone** hands an item, or some of several, to another character.
+- **Shops and supplies** lists the places the DM opened. What you buy or take goes straight onto your sheet, and coins are changed for you.
+
+**Making magic items.** An artificer's infusions, and other things a class can make, are under **What you make** on the same tab. Replicate Magic Item can be learned once for every item you want, from the list for your level or by typing a name. Pick one and choose what to put it into: the app keeps to your limit and says first what would end. Homunculi and cannons have their own hit points there and their attacks under **Play**. Something you gave away stays yours: it improves with you, and **End** works from afar.
+
 **At the table.** During a fight or while exploring:
 
 - **Table** is what the DM is showing everyone. Beside it are the turn order, where you roll initiative and end your turn, and the party.
 - **Map** shows what your character sees. Drag or pinch to look around; that never moves you. The arrow pad does: freely while exploring, and in a fight on your turn, with the feet you have left beside it. You can take steps back until one reveals something.
 - **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door.
 - **My actions**, on the map, opens your character sheet, where everything you can do has a button under **Play**. Attacks and spells roll there, and once you use something the DM sees it.
+- **Look at** a chest, a pile or a shop beside you to see what is in it, and take or buy from it.
 - Tap an object beside you to pick it up. If the DM allows it, **Snatch** takes one from whoever carries it, and **Use** opens something that heals.
 - The **book** opens the **Handbook**: rules and notes the DM shared, with a search over all of them.
 - The **envelope** holds everything the DM sent you, and is where you write to them.
@@ -84,6 +95,7 @@ Only DMs of the open campaign see the **DM screen**.
 - **Encounters:** prepare fights with monsters and characters, file them in folders, copy, export and reuse them. Exported encounters can be imported several at a time. In a fight, press `?` for the keyboard shortcuts.
 - **Party:** everyone's hit points, passive scores, conditions and spell slots, with damage, rests and rolls for several at once.
 - **Maps:** maps that stand on their own, for exploring without a fight.
+- **Shops:** things to buy, or to take for free. See [below](#shops-and-supplies).
 - **Table:** what everyone is shown, on a big screen and on their own devices. See [below](#the-table-and-who-sees-what).
 - **Table settings:** what players may see.
 - **Handbook** (the book at the top of every page): documents for players. See [below](#the-handbook).
@@ -163,7 +175,7 @@ On your own map an unseen creature is faint, with a dashed ring. Select it to op
   - **Doorways:** click a circle between two rooms to open or close the way.
   - **Put the rooms back** returns every room to where it began.
   - **Remove the rooms…** takes them off the map. Their walls go too, and walls that stood there before come back, unless you choose to keep them.
-- **Objects** can be picked up and put down by players beside them, on their turn. They can glow, and be worth something. Whoever is knocked out drops everything.
+- **Objects** can also be chests, piles and shops: see [Shops and supplies](#shops-and-supplies). Plain ones can be picked up and put down by players beside them, on their turn. They can glow, and be worth something. Whoever is knocked out drops everything.
   - **Rivals can snatch it from whoever has it:** a rival beside them uses their action, and the app rolls the better of Athletics and Sleight of Hand against the better of Athletics and Acrobatics. A tie keeps it where it is. One try a turn.
   - **Heals** makes it something to use up, as a bonus action.
 
@@ -197,6 +209,18 @@ A new document is only yours. **Share** it with everyone, or with some players, 
 - **Put the table on a big screen** has the link for a TV, monitor or tablet. Anyone on your network with the link can open it.
 
 The table's map shows only what every character may see. In a fight between creatures that players run, without any characters, it shows what those creatures see. A player's own **Map** shows what their character sees, and is where they move. Scenes are kept in `data/stage.json` and their pictures in `data/scenes/`.
+
+### Shops and supplies
+
+**DM screen > Shops** has two kinds. A **Shop** sells things for coins. A **Free supply** lets players help themselves: a base camp's stores, or the gear everyone may start with.
+
+- **Add items** searches the library by name, kind and rarity, and **Add all** puts in everything it found. What isn't in the library can be added by its name.
+- An empty price is the usual one, shown in gray. Magic items without a price in the rules get one from their rarity. **Stock** is how many are left and **Each** the most one character may take; empty means no limit.
+- Under **Name, prices and who may use it**, make everything dearer or cheaper, say what the shop pays for the players' things, limit how much each character may take in all, or choose who may use it.
+- Players see nothing until you press **Open it to players**. Then it is on their **Items** tab. Tick **Only from beside it on the map** to make them walk there.
+- **What happened here** lists every purchase. **Undo** takes one back with its money.
+
+On a map, go to **Areas > Objects**. **Chest or pile** puts down items and coins, as many of each as you like, and **Shop** puts down one of your shops or supplies. Players see that something is there, and what is in it only from beside it. An ordinary pile is gone once it is empty.
 
 ## Table tools
 

@@ -46,6 +46,7 @@ it('the guide only names buttons and pages that exist', () => {
     'Joining',
     'Making a character',
     'Playing',
+    'Making magic items',
     'At the table',
     'Exploring',
     'Fighting',

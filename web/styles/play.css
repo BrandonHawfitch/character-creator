@@ -190,35 +190,6 @@
 }
 
 /* inventory */
-.slots {
-  display: grid;
-  gap: 0.7rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  margin-top: 0.7rem;
-}
-.slot {
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  padding: 0.5rem 0.8rem;
-  background: var(--tint);
-}
-.slot.none {
-  border: 1px dashed var(--edge);
-  background: none;
-}
-.slot h4 {
-  font-size: 0.95rem;
-  color: var(--soft);
-  font-weight: 500;
-}
-.slotitem {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-.slotitem small {
-  display: block;
-}
 .attune {
   margin-top: 1rem;
 }

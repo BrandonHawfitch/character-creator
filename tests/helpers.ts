@@ -3,7 +3,8 @@ import { mergePacks } from '../shared/engine.ts';
 import { newCharacter, type Ability, type Character, type Edition, type Pack } from '../shared/types.ts';
 const read = (y: Edition): Pack =>
   JSON.parse(fs.readFileSync(new URL(`../content/srd-${y}.json`, import.meta.url), 'utf8'));
-export const c14 = mergePacks('2014', [read('2014')]);
+export const book14 = read('2014');
+export const c14 = mergePacks('2014', [book14]);
 export const c24 = mergePacks('2024', [read('2024')]);
 export function make(
   y: Edition,

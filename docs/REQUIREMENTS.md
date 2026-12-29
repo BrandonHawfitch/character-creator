@@ -92,6 +92,9 @@ Smaller choices that shape the rest:
 - **F5.2** Every calculated value can show its breakdown (for example: AC 18 = chain mail 16 + shield 2).
 - **F5.3** Calculations are one pure function of character + content, with no hidden state, and are unit tested.
 - **F5.4** Equipment counts: armor, shield and weapon proficiency (with the penalties for lacking it), attunement (three at most), magic bonuses and effects, charges, ammunition, consumables, carried weight.
+- **F5.5** Gear in use has a place: main hand, off hand, both hands, or a part of the body. Two things never share one. Only what is held or worn has an effect. What has to make room stays at hand, and characters from before need no changes.
+- **F5.6** What a class makes, such as an artificer's infusions, is followed from the making to its end: what it was put into, the limit, the oldest one ending, hit points, charges, and who has it now. Replicate Magic Item is learned once for each item.
+- **F5.7** Items go from one character to another without being lost or doubled.
 
 ### 3.6 Spellbook
 - **F6.1** Per casting class: learn, prepare, search and filter, honouring each class's own method (known, prepared, wizard spellbook) and limits.
@@ -211,6 +214,11 @@ Smaller choices that shape the rest:
 - **F14.4** The DM always sees who voted for what, and chooses for each vote what players see and when. Players are told before voting.
 - **F14.5** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
 - **F14.6** Items on offer: each chosen character takes one, and it goes onto their sheet at once. Each item can be there only once, even when two players press at the same moment. The DM sees who took what, can choose for someone, and can take it back. Others see it only if the DM puts it on the table.
+
+### 3.14b Shops and supplies
+- **F14b.1** The DM fills shops and free supplies from the library or with names of their own, and sets prices, stock, limits for each character, what a shop pays, and who may use it. Nothing shows until it is opened.
+- **F14b.2** Money and items are never made or lost, also when two players want the last one at the same moment. The DM can undo any purchase.
+- **F14b.3** Items, coins and shops can stand on a map. What is in them reaches a player's device only when their character is beside them.
 
 ### 3.14a Handbook
 - **F14a.1** The DM uploads Markdown or text documents with pictures, or writes them in the app, and decides for each who may read it. New ones are private.

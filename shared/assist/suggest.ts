@@ -223,6 +223,14 @@ export function ideas(content: Content): { name: string; classes: string[] }[] {
 
 // ---------------------------------------------------------------- one choice
 
+/** Magic items worth making again and again. */
+const REPLICAS: Record<string, [number, string]> = {
+  'winged-boots': [4.4, 'Lets someone fly'],
+  'cloak-of-protection': [4.2, '+1 to AC and every saving throw'],
+  'bag-of-holding': [3.2, 'Carries far more than anyone could lift'],
+  'goggles-of-night': [2.8, 'Lets someone see in the dark'],
+};
+
 const skillWorth = (id: string, sheet: Sheet) =>
   (SKILL_USE[id]?.[0] ?? 0.5) + (SKILLS[id] ? sheet.mods[SKILLS[id].ability] * 1.1 : 0);
 /** Something that simply works, with nothing to remember, is worth more to someone new. */
@@ -270,7 +278,10 @@ export function suggest(slot: Slot, c: Character, content: Content, sheet: Sheet
   if (choice.given) return { ids: has, why: {} };
   const order = abilityOrder(c, content);
   const picks = choice.kind === 'asi' ? [] : picksFor(slot, c, content, sheet);
-  const open = picks.filter((p) => !p.locked && !has.includes(p.id));
+  // one that is taken for an item stands for each of those items
+  const open = picks
+    .flatMap((p) => (p.each && !p.locked ? p.each.items.filter((i) => !i.id.includes(':~')) : [p]))
+    .filter((p) => !p.locked && !has.includes(p.id));
   const need = Math.max(0, slot.count - has.length);
   /** the best few, by worth; a reason only where there is one */
   const best = (rate: (p: Pick) => [number, string?], n = need): Suggested => {
@@ -340,6 +351,8 @@ export function suggest(slot: Slot, c: Character, content: Content, sheet: Sheet
     case 'option': {
       const list = choice.options ?? content.optionSets[String(choice.from)]?.options ?? [];
       return best((p) => {
+        const item = REPLICAS[p.id.split(':')[1] ?? ''];
+        if (p.id.includes(':')) return item ?? [1];
         const known = option(p.id, c, sheet);
         if (known) return known;
         const o = list.find((x) => x.id === p.id);

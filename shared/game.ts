@@ -5,6 +5,7 @@ import type { Kit } from './kits.ts';
 import { picturesIn } from './markdown.ts';
 import type { Post, Tools } from './posts.ts';
 import type { Scene } from './stage.ts';
+import type { Supply } from './supplies.ts';
 import type { Rules, Trial } from './tourney.ts';
 import { type Character, type Edition, type Pack, PACK_LISTS } from './types.ts';
 import { slug } from './util.ts';
@@ -13,6 +14,7 @@ import { slug } from './util.ts';
 export const PARTS = {
   packs: 'Library content',
   characters: 'Characters',
+  supplies: 'Shops and supplies',
   encounters: 'Maps and encounters',
   kits: 'Parts lists',
   docs: 'Handbook',
@@ -48,6 +50,7 @@ export interface GameFile {
   packs?: Pack[];
   characters?: Character[];
   encounters?: EncounterFile[];
+  /** closed, and nobody has taken anything yet */ supplies?: Supply[];
   kits?: Kit[];
   docs?: { title: string; text: string; file?: string }[];
   /** the pictures in those documents, by file name */ pictures?: Record<string, Inside>;
@@ -166,6 +169,13 @@ export function rowsOf(f: GameFile): Row[] {
         ),
       };
     }),
+    ...(f.supplies ?? []).map((s): Row => ({
+      part: 'supplies',
+      id: s.id,
+      name: s.name,
+      edition: s.edition,
+      note: `${s.kind === 'shop' ? 'Shop' : 'Free supply'}, ${count(s.wares.length, 'item')}`,
+    })),
     ...(f.encounters ?? []).map((e): Row => {
       return {
         part: 'encounters',
@@ -220,6 +230,7 @@ export function only(f: GameFile, pick: ReadonlySet<string>): GameFile {
     packs: some(f.packs, 'packs', (x) => x.id),
     characters: some(f.characters, 'characters', (x) => x.id),
     encounters: some(f.encounters, 'encounters', (x) => x.id),
+    supplies: some(f.supplies, 'supplies', (x) => x.id),
     kits: some(f.kits, 'kits', (x) => x.name),
     docs,
     pictures: pictures.length ? Object.fromEntries(pictures) : undefined,

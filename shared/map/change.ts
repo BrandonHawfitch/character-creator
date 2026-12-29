@@ -1,4 +1,5 @@
 /** Every change to a map is one of these actions. */
+import type { Loot } from '../supplies.ts';
 import type { Combatant, Encounter, Person } from '../fight/index.ts';
 import { SKILLS } from '../types.ts';
 import {
@@ -100,6 +101,12 @@ export type MapOp =
   | { m: 'give'; thing: string; to: string }
   | { m: 'take'; id: string; thing: string }
   | { m: 'leave'; id: string; thing: string }
+  | {
+      /** takes some of what is in it, onto their sheet */ m: 'loot';
+      id: string;
+      thing: string;
+      picks: { id: string; n: number }[];
+    }
   | { /** uses up something that heals: one they carry, or one within reach */ m: 'consume'; id: string; thing: string }
   | {
       /** tries to take something from whoever carries it, unless they say what their own d20 shows */ m: 'snatch';
@@ -120,6 +127,7 @@ export const PLAYER_OPS = [
   'door',
   'take',
   'leave',
+  'loot',
   'consume',
   'snatch',
 ] as const;
@@ -133,6 +141,7 @@ interface MapResult {
     spend?: 'action' | 'bonus';
     unspend?: 'action' | 'bonus';
   };
+  /** things for somebody's pack */ gain?: { character: string; loot: Loot[] };
   said?: string;
   /** for whoever did it, too */ told?: string;
   /** hit points someone regains, as dice */ heals?: { id: string; dice: string };
@@ -653,6 +662,7 @@ export function actMap(
       if (!it || it.hidden) throw new NoMove('That isn’t there any more.');
       if (it.by) throw new NoMove(it.by === op.id ? 'You already have it.' : 'Someone else has it.');
       if (it.fixed) throw new NoMove('That can’t be picked up.');
+      if (it.items?.length) throw new NoMove('Take what is in it first.');
       if (!inHand(m, { x: t.x, y: t.y, size, height: t.height }, it)) throw new NoMove('That’s out of reach.');
       return {
         map: { ...m, things: m.things!.map((x) => (x === it ? { ...x, by: op.id, x: t.x, y: t.y } : x)) },
@@ -673,6 +683,31 @@ export function actMap(
           }),
         },
         said: `${p?.name ?? c.name} put down ${it.name}.`,
+      };
+    }
+    case 'loot': {
+      const { t, size, p, c } = walker(op.id);
+      const it = m.things?.find((x) => x.id === op.thing);
+      if (!it?.items || it.hidden || (it.by && it.by !== op.id)) throw new NoMove('That isn’t there any more.');
+      if (!it.by && !inHand(m, { x: t.x, y: t.y, size, height: t.height }, it))
+        throw new NoMove('That’s out of reach.');
+      if (!c.character) throw new NoMove('Only characters can take things with them.');
+      const got: Loot[] = [];
+      const items = it.items.flatMap((l) => {
+        // somebody else may have been quicker
+        const n = Math.min(
+          l.qty,
+          op.picks.filter((x) => x.id === l.id).reduce((a, x) => a + x.n, 0),
+        );
+        if (n) got.push({ ...l, qty: n });
+        return n < l.qty ? [{ ...l, qty: l.qty - n }] : [];
+      });
+      if (!got.length) throw new NoMove('Somebody else took that already.');
+      const done = !items.length && !it.fixed && !it.supply && !it.worth && !it.heals && !it.lamp;
+      return {
+        map: { ...m, things: m.things!.flatMap((x) => (x !== it ? [x] : done ? [] : [{ ...x, items }])) },
+        gain: { character: c.character, loot: got },
+        said: `${p?.name ?? c.name} took ${got.map((l) => (l.qty > 1 ? `${l.qty} × ${l.name}` : l.name)).join(', ')} from ${it.name}.`,
       };
     }
     case 'consume': {

@@ -1,10 +1,12 @@
 /** Rows for attacks, features and spells, and casting one. */
+import { spotsFor } from '../../../shared/worn.ts';
+import { useWear } from '../items/worn.tsx';
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PlayAction } from '../../../shared/actions.ts';
 import { type Castable, readySpells } from '../../../shared/ready.ts';
 import * as K from '../../../shared/combat.ts';
-import { mod, signed } from '../../../shared/engine.ts';
+import { mod, resolveItem, signed } from '../../../shared/engine.ts';
 import { type Ability, ABILITY_NAMES, type Attack, type Stat } from '../../../shared/types.ts';
 import { levelName, SpellText } from '../../choices.tsx';
 import { weaponTerm } from '../../../shared/terms.ts';
@@ -34,7 +36,9 @@ export const useWord = (a: PlayAction) =>
 
 export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void; onHit: () => void }) {
   const { dice } = useApp();
-  const { content } = useChar();
+  const { c, content } = useChar();
+  const { put } = useWear();
+  const entry = c.inventory.find((e) => e.id === a.id);
   const always = (l?: string[]) => !!l?.some((x) => !x.includes(': '));
   const m = always(a.adv) === always(a.dis) ? '' : always(a.adv) ? 'ADV' : 'DIS';
   return (
@@ -60,6 +64,16 @@ export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void;
           {a.mastery && (
             <>
               . Mastery: <Term tip={weaponTerm(a.mastery, content.edition)}>{a.mastery}</Term>
+            </>
+          )}
+          {a.at === 'off' && ', off hand'}
+          {a.at === 'both' && !a.properties.some((p) => /two-handed/i.test(p)) && ', in both hands'}
+          {a.at === 'belt' && entry && (
+            <>
+              , not in hand{' '}
+              <button class="link" onClick={() => put(entry, spotsFor(resolveItem(entry, content))[0])}>
+                Draw it
+              </button>
             </>
           )}
           {!a.proficient && <b class="danger"> Not proficient</b>}

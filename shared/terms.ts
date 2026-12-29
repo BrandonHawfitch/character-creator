@@ -24,6 +24,27 @@ export const CONDITION: Record<string, string> = {
   Stunned: 'You can’t move or act, and you fail Strength and Dexterity saves.',
   Unconscious: 'You drop what you hold, fall prone, and can’t act. Close hits on you are critical.',
 };
+/** What each skill is for. */
+export const SKILL: Record<string, string> = {
+  acrobatics: 'Keep your balance, tumble, slip out of a grapple.',
+  'animal-handling': 'Calm or read an animal, keep a mount steady.',
+  arcana: 'Recall lore about spells, magic items and planes.',
+  athletics: 'Climb, jump, swim, grapple and shove.',
+  deception: 'Lie convincingly.',
+  history: 'Recall past events, people and places.',
+  insight: 'Tell what someone really intends.',
+  intimidation: 'Threaten someone into something.',
+  investigation: 'Work things out from clues.',
+  medicine: 'Stabilize the dying, recognize an illness.',
+  nature: 'Recall lore about terrain, plants and animals.',
+  perception: 'Notice something by seeing, hearing or smelling it.',
+  performance: 'Entertain an audience.',
+  persuasion: 'Win someone over honestly.',
+  religion: 'Recall lore about gods, rites and undead.',
+  'sleight-of-hand': 'Pick a pocket, palm an object.',
+  stealth: 'Go unseen and unheard.',
+  survival: 'Track, forage, read the weather, avoid getting lost.',
+};
 const PROPERTIES: Record<string, string | Record<Edition, string>> = {
   ammunition:
     'Each shot uses up one arrow, bolt, needle or bullet. After a fight, a minute of searching finds half of them again. You need a free hand to load it.',

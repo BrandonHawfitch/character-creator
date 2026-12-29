@@ -36,7 +36,7 @@ import { CheckPicks } from '../check.tsx';
 import { useHelp } from '../help.tsx';
 import { FillIn, Idea, Rearrange } from '../suggest.tsx';
 import { AboutItem, ItemBrowser, ItemFacts } from '../gear.tsx';
-import { Inventory } from './items.tsx';
+import { Inventory } from './items/index.tsx';
 
 export const STEPS: Step[] = ['species', 'abilities', 'background', 'class', 'spells', 'equipment', 'review'];
 

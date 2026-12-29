@@ -1,9 +1,10 @@
 /** Checks on everything that arrives from outside: characters, packs and requests. */
+import type { Supply } from './supplies.ts';
 import { z } from 'zod';
 import { checkFormula } from './formula.ts';
 import type { Encounter, Op } from './fight/index.ts';
 import { fits, MAX_SIDE, onEdge, PARTS, tilesOf } from './map/index.ts';
-import { ABILITIES, PACK_LISTS, type Character, type Pack } from './types.ts';
+import { ABILITIES, FITS, PACK_LISTS, PLACES, SPOTS, type Character, type Fit, type Pack } from './types.ts';
 
 const id = z
   .string()
@@ -125,6 +126,33 @@ const mechanics = {
   resources: z.array(resource).max(50).optional(),
   buffs: z.array(buff).max(50).optional(),
 };
+const fit = z.enum(Object.keys(FITS) as [Fit, ...Fit[]]);
+const making = z.object({
+  id,
+  name,
+  text: text.optional(),
+  infusion: z.literal(true).optional(),
+  parts: z.object({ level: count, of: z.array(fit).max(20) }).optional(),
+  on: z.array(fit).max(20).optional(),
+  items: z.array(z.string().max(300)).max(1000).optional(),
+  body: z.object({ ac: formula, hp: formula, speed: name.optional(), text: text.optional() }).optional(),
+  kinds: z
+    .array(z.object({ id, name, text: text.optional(), actions: z.array(action).max(20).optional() }))
+    .max(50)
+    .optional(),
+  random: z.literal(true).optional(),
+  carried: z.literal(true).optional(),
+  pick: z.object({ label: name, from: z.array(name).max(100) }).optional(),
+  spell: z.object({ classes: z.array(id).max(20), max: z.number().int().min(1).max(9) }).optional(),
+  bonus: formula.optional(),
+  attunement: z.literal(true).optional(),
+  endless: z.literal(true).optional(),
+  count: formula.optional(),
+  until: z.literal('long').optional(),
+  uses: id.optional(),
+  ...mechanics,
+});
+const makes = z.array(making).max(50).optional();
 const choice: z.ZodType = z.lazy(() =>
   z.object({
     id,
@@ -169,6 +197,14 @@ const option: z.ZodType = z.lazy(() =>
     prereq: formula.optional(),
     prereqText: name.optional(),
     choices: z.array(choice).max(50).optional(),
+    makes,
+    each: z
+      .object({
+        label: name,
+        groups: z.array(z.object({ level: count, items: z.array(z.string().max(300)).max(1000) })).max(20),
+        rarity: name.optional(),
+      })
+      .optional(),
     ...mechanics,
   }),
 );
@@ -179,6 +215,7 @@ const feature = z.object({
   text,
   note: name.optional(),
   choices: z.array(choice).max(50).optional(),
+  makes,
   ...mechanics,
 });
 const features = z.array(feature).max(300);
@@ -352,6 +389,7 @@ const LISTS = {
     bonus: z.number().int().min(-10).max(10).optional(),
     attuneIf: formula.optional(),
     attuneText: name.optional(),
+    place: z.enum([...PLACES, 'hand', 'none']).optional(),
     weapon: z
       .object({
         dice: name,
@@ -407,6 +445,22 @@ const packSchema = z.object({
 });
 
 const strs = z.array(z.string().max(300)).max(500);
+/** what was put into an item. Its number is written into formulas, so it has to be one */
+const mark = z.object({
+  from: z.string().max(700),
+  by: z.string().max(80),
+  byName: name.optional(),
+  lv: z.number().int().min(0).max(20),
+  int: z.number().int().min(-10).max(20).optional(),
+  dc: z.number().int().min(0).max(100).optional(),
+  pick: z
+    .string()
+    .max(200)
+    .regex(/^[^"\\{}]*$/, 'not a pick')
+    .optional(),
+  part: fit.optional(),
+  ends: z.literal('long').optional(),
+});
 const characterSchema = z.object({
   format: z.literal('loreforge.character'),
   version: z.literal(1),
@@ -456,10 +510,31 @@ const characterSchema = z.object({
         bonus: z.number().int().min(-10).max(10).optional(),
         base: id.optional(),
         notes: text.optional(),
+        at: z.enum(SPOTS).optional(),
+        marks: z.array(mark).max(20).optional(),
       }),
     )
     .max(1000),
   coins: z.object({ cp: count, sp: count, ep: count, gp: count, pp: count }),
+  made: z
+    .array(
+      z.object({
+        id,
+        from: z.string().max(700),
+        name: z.string().max(500),
+        at: z.string().max(40),
+        entry: id.optional(),
+        holder: z.object({ id, name }).optional(),
+        kind: id.optional(),
+        pick: name.optional(),
+        part: fit.optional(),
+        hp: count.optional(),
+        ends: z.literal('long').optional(),
+        whole: z.literal(true).optional(),
+      }),
+    )
+    .max(200)
+    .optional(),
   spells: z.record(id, z.object({ known: strs, prepared: strs })),
   allowed: strs.optional(),
   campaign: z.string().max(80).optional(),
@@ -661,6 +736,14 @@ const healDice = z
   .string()
   .max(40)
   .regex(/^\s*\d{1,3}(d\d{1,3})?(\s*[+-]\s*\d{1,3}(d\d{1,3})?)*\s*$/, 'not dice or a number');
+const cp = z.number().int().min(0).max(100_000_000);
+const loot = z.object({
+  id: cid,
+  item: z.string().max(300).optional(),
+  name: z.string().trim().min(1).max(200),
+  qty: z.number().int().min(1).max(9999),
+  cp: cp.optional(),
+});
 const thing = z.object({
   id: cid,
   name: label,
@@ -674,6 +757,8 @@ const thing = z.object({
   fixed: z.boolean().optional(),
   grab: z.boolean().optional(),
   heals: healDice.optional(),
+  items: z.array(loot).max(60).optional(),
+  supply: cid.optional(),
 });
 const layers = {
   areas: z.array(area).max(100).optional(),
@@ -867,6 +952,15 @@ const mapOp = z.discriminatedUnion('m', [
   z.object({ m: z.literal('give'), thing: cid, to: z.string().max(80) }),
   z.object({ m: z.literal('take'), id: cid, thing: cid }),
   z.object({ m: z.literal('leave'), id: cid, thing: cid }),
+  z.object({
+    m: z.literal('loot'),
+    id: cid,
+    thing: cid,
+    picks: z
+      .array(z.object({ id: cid, n: z.number().int().min(1).max(9999) }))
+      .min(1)
+      .max(60),
+  }),
   z.object({ m: z.literal('consume'), id: cid, thing: cid }),
   z.object({ m: z.literal('snatch'), id: cid, thing: cid, die: z.number().int().min(1).max(20).optional() }),
 ]);
@@ -1087,5 +1181,88 @@ const rosterSchema = z
 export function checkRoster(data: unknown) {
   const r = rosterSchema.safeParse(data);
   if (!r.success) throw new Invalid(`That can’t be done. ${explain(r.error, data)}`);
+  return r.data;
+}
+
+// ---------------------------------------------------------------- shops and supplies
+
+const ware = z.object({
+  id: cid,
+  item: z.string().max(300).optional(),
+  name: z.string().trim().min(1).max(200),
+  qty: count.optional(),
+  price: cp.optional(),
+  each: z.number().int().min(1).max(999).optional(),
+  like: z
+    .object({
+      base: id.optional(),
+      bonus: z.number().int().min(-10).max(10).optional(),
+      notes: text.optional(),
+    })
+    .optional(),
+});
+const supplySet = {
+  name: z.string().trim().min(1).max(100),
+  about: z.string().max(4000),
+  open: z.boolean(),
+  who: z.array(cid).max(200),
+  here: z.boolean(),
+  rate: z.number().int().min(0).max(1000),
+  buys: z.number().int().min(0).max(1000),
+  most: z.number().int().min(0).max(999),
+};
+export const supplySchema = z.object({
+  id: cid,
+  kind: z.enum(['shop', 'supply']),
+  edition: z.enum(['2014', '2024']),
+  ...supplySet,
+  wares: z.array(ware).max(400),
+  taken: z.record(z.string(), z.record(z.string(), count)).default({}),
+  log: z
+    .array(
+      z.object({
+        id: cid,
+        at: z.number(),
+        who: z.string().max(200),
+        name: z.string().max(200),
+        what: z.string().max(200),
+        ware: cid,
+        entry: z.string().max(200),
+        n: count,
+        paid: z.number().int(),
+        kind: z.enum(['took', 'gave']),
+        back: z.boolean().optional(),
+      }),
+    )
+    .max(200)
+    .default([]),
+});
+const many = z.number().int().min(1).max(999);
+const supplyOp = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('take'), id: cid, char: cid, ware: cid, n: many }),
+  z.object({ do: z.literal('give'), id: cid, char: cid, entry: z.string().max(200), n: many }),
+  z.object({
+    do: z.literal('new'),
+    kind: z.enum(['shop', 'supply']),
+    edition: z.enum(['2014', '2024']),
+    name: supplySet.name,
+  }),
+  z.object({ do: z.literal('set'), id: cid, put: z.object(supplySet).partial() }),
+  z.object({ do: z.literal('wares'), id: cid, put: z.array(ware).max(400) }),
+  z.object({ do: z.literal('wares-off'), id: cid, ids: z.array(cid).max(400) }),
+  z.object({ do: z.literal('copy'), id: cid }),
+  z.object({ do: z.literal('delete'), id: cid }),
+  z.object({ do: z.literal('fresh'), id: cid }),
+  z.object({ do: z.literal('back'), id: cid, deal: cid }),
+]);
+export type SupplyOp = z.infer<typeof supplyOp>;
+export function checkSupplyOp(data: unknown): SupplyOp {
+  const r = supplyOp.safeParse(data);
+  if (!r.success) throw new Invalid(`That can’t be done. ${explain(r.error, data)}`);
+  return r.data;
+}
+export function checkSupply(data: unknown): Supply {
+  const r = supplySchema.safeParse(data);
+  if (!r.success) throw new Invalid(`That shop or supply isn’t valid. ${explain(r.error, data)}`);
   return r.data;
 }

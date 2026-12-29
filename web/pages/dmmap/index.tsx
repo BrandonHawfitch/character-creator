@@ -47,7 +47,7 @@ import {
   Tiles,
 } from '../../board.tsx';
 import { useFresh, usePings } from '../../live.ts';
-import { AREA_TIP, AreaPanel, colorOf, KIT, type Kit } from './areas.tsx';
+import { AREA_TIP, AreaPanel, colorOf, KIT, type Kit, unready } from './areas.tsx';
 import { floorHint, floorMarks, paintTo, wholeTiles } from './floor.tsx';
 import { roomAt, roomMarks, type SlideRooms, wayAt } from './rooms.tsx';
 import { boxOf, corner, dab, nearest, run } from './drawing.ts';
@@ -444,7 +444,8 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
       else if (it) {
         const { by, ...rest } = it;
         void op({ m: 'thing', put: { ...rest, x, y } });
-      } else void op({ m: 'thing', put: { ...kit.mold, id: uid(), x, y } });
+      } else if (unready(kit.mold)) say(unready(kit.mold), true);
+      else void op({ m: 'thing', put: { ...kit.mold, id: uid(), x, y } });
       return;
     }
     if (tab === 'move' || tab === 'groups' || tab === 'setup') {

@@ -181,6 +181,16 @@ export function useDoing(): Doing {
                   <Icon n="d20" />
                   Roll critical damage
                 </button>
+                {attack.second && (
+                  <button
+                    onClick={() => {
+                      dice(attack.second!, `${attack.name}, off hand`);
+                      setAtk(null);
+                    }}
+                  >
+                    Roll off-hand damage ({attack.second})
+                  </button>
+                )}
                 {attack.versatile && (
                   <button
                     onClick={() => {

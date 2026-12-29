@@ -41,7 +41,7 @@ describe('2014', () => {
     expect(s.scores.str.value).toBe(20);
     expect(s.ac.value).toBe(19);
     expect(s.hp.value).toBe(10 + 4 * 6 + 5 * 2); // con 15
-    expect(s.attacks[0]).toMatchObject({ damage: '1d8 + 5', versatile: '1d10 + 5' });
+    expect(s.attacks[0]).toMatchObject({ damage: '1d8 + 5', versatile: undefined, at: 'main' });
     expect(s.attacks[0].toHit.value).toBe(8);
     expect(s.attacksPerAction).toBe(2);
     expect(s.saves.con.value).toBe(5);

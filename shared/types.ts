@@ -14,6 +14,28 @@ export const ABILITY_NAMES: Record<Ability, string> = {
   cha: 'Charisma',
 };
 
+/** Parts of the body, from top to toe. */
+export const PLACES = [
+  'head',
+  'eyes',
+  'neck',
+  'back',
+  'armor',
+  'clothes',
+  'wrists',
+  'hands',
+  'finger',
+  'waist',
+  'feet',
+] as const;
+export type Place = (typeof PLACES)[number];
+/**
+ * main, off, both: in hand. belt: within reach, but not in hand. finger2: the other ring.
+ * extra: on you, but not in a place of its own.
+ */
+export const SPOTS = ['main', 'off', 'both', 'belt', ...PLACES, 'finger2', 'extra'] as const;
+export type Spot = (typeof SPOTS)[number];
+
 export const SKILLS: Record<string, { name: string; ability: Ability }> = {
   acrobatics: { name: 'Acrobatics', ability: 'dex' },
   'animal-handling': { name: 'Animal Handling', ability: 'wis' },
@@ -131,6 +153,93 @@ export interface NamedValue {
   value: Formula;
 }
 
+/** What a making can be put into, or made from. */
+export const FITS = {
+  armor: 'a suit of armor',
+  shield: 'a shield',
+  weapon: 'a simple or martial weapon',
+  ammunition: 'a weapon that uses ammunition',
+  thrown: 'a weapon that can be thrown',
+  focus: 'a rod, staff or wand',
+  boots: 'a pair of boots',
+  helmet: 'a helmet',
+  robe: 'a robe',
+  ring: 'a ring',
+} as const;
+export type Fit = keyof typeof FITS;
+/** Something a feature lets a character make and keep: magic put into an item, an item, a companion or a device. */
+export interface Making extends Mechanics {
+  id: string;
+  name: string;
+  text?: string;
+  /** counts towards the number of items that can be infused at once */
+  infusion?: true;
+  /** from this class level on, each part of it can take an infusion of its own */
+  parts?: { level: number; of: Fit[] };
+  /** put into something of this kind that isn't magic yet */
+  on?: Fit[];
+  /** makes one of these items (their ids) */
+  items?: string[];
+  /** a thing with hit points of its own */
+  body?: { ac: Formula; hp: Formula; speed?: string; text?: string };
+  /** which sort it is */
+  kinds?: { id: string; name: string; text?: string; actions?: Action[] }[];
+  /** the sort is rolled, though it can also be chosen */
+  random?: true;
+  /** an item of its own, carried and used up from the inventory */
+  carried?: true;
+  /** something to decide while making it, such as a damage type: {pick} stands for the answer */
+  pick?: { label: string; from: string[] };
+  /** keeps a spell from one of these classes' lists, up to this level: {pick} is its id */
+  spell?: { classes: string[]; max: number };
+  /** magic bonus of a weapon, armor or shield */
+  bonus?: Formula;
+  attunement?: true;
+  /** the weapon makes its own ammunition and needs no loading */
+  endless?: true;
+  /** how many at once; left out: as many as you like. Making another ends the oldest */
+  count?: Formula;
+  /** gone after a long rest */
+  until?: 'long';
+  /** resource spent on making one */
+  uses?: string;
+}
+/** What was put into an item, by whom, and what they were worth at that time. */
+export interface Mark {
+  /** the making: see making.ts */
+  from: string;
+  /** the character who made it */
+  by: string;
+  byName?: string;
+  lv: number;
+  int?: number;
+  dc?: number;
+  pick?: string;
+  /** armor made of parts: the one this is in */
+  part?: Fit;
+  /** gone after a long rest */
+  ends?: 'long';
+}
+/** One thing a character has made, as its maker keeps track of it. */
+export interface Made {
+  id: string;
+  from: string;
+  name: string;
+  at: string;
+  /** the inventory line it is, or is in */
+  entry?: string;
+  /** who has it, when it isn't the maker */
+  holder?: { id: string; name: string };
+  kind?: string;
+  pick?: string;
+  part?: Fit;
+  /** left of its hit points; left out: all */
+  hp?: number;
+  ends?: 'long';
+  /** an item made from nothing: it goes when this ends */
+  whole?: true;
+}
+
 /** The parts of a feature, option or item that do something. */
 export interface Mechanics {
   effects?: Effect[];
@@ -182,6 +291,7 @@ export interface Choice {
 }
 
 export interface Feature extends Mechanics {
+  makes?: Making[];
   id: string;
   name: string;
   level: number;
@@ -192,6 +302,9 @@ export interface Feature extends Mechanics {
 }
 
 export interface Option extends Mechanics {
+  makes?: Making[];
+  /** has to name an item, and can be taken once for each. A group opens up at a class level; rarity adds every such item */
+  each?: { label: string; groups: { level: number; items: string[] }[]; rarity?: string };
   id: string;
   name: string;
   text: string;
@@ -367,6 +480,8 @@ export interface Item extends Entry, Mechanics {
   /** who can attune to it */
   attuneIf?: Formula;
   attuneText?: string;
+  /** where it is worn or held. Left out: worked out from its name and kind */
+  place?: Place | 'hand' | 'none';
 }
 
 /** A trait or action as printed. What it rolls is read from the words (see monsters.ts), so text and numbers can't disagree. */
@@ -479,12 +594,16 @@ export interface InventoryEntry {
   name?: string;
   qty: number;
   equipped?: boolean;
+  /** where it is worn or held, once somebody chose. See worn.ts */
+  at?: Spot;
   attuned?: boolean;
   /** magic bonus: to attack and damage (weapon) or AC (armour, shield, other) */
   bonus?: number;
   /** magic item: which ordinary weapon or armor it is */
   base?: string;
   notes?: string;
+  /** what was put into it, or what made it */
+  marks?: Mark[];
 }
 
 export interface Character {
@@ -522,6 +641,8 @@ export interface Character {
   };
   inventory: InventoryEntry[];
   coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  /** what they have made and keep track of, oldest first */
+  made?: Made[];
   /** by class */
   spells: Record<string, { known: string[]; prepared: string[] }>;
   /** spells the DM lets them have although the rules don't: "rogue/fireball", or a choice's key and the spell */
@@ -731,6 +852,10 @@ export interface Attack {
   mastery?: string;
   proficient: boolean;
   crit: number;
+  /** where the weapon is; nothing for unarmed strikes */
+  at?: Spot;
+  /** light, in the off hand: what it deals as a bonus action */
+  second?: string;
   adv?: string[];
   dis?: string[];
   /** what it shoots, and how many are left */ ammo?: { entry: string; name: string; qty: number } | null;
@@ -765,6 +890,17 @@ export interface SkillStat extends Stat {
   dis?: string[];
 }
 
+export interface SheetMaking {
+  /** what a mark or a made thing refers to it by */
+  from: string;
+  making: Making;
+  source: string;
+  classLevel: number;
+  count?: number;
+  ac?: number;
+  hp?: number;
+  dc?: number;
+}
 export interface Sheet {
   level: number;
   classes: { id: string; name: string; level: number; subclass?: string; hitDie: number }[];
@@ -804,6 +940,14 @@ export interface Sheet {
   values: { name: string; value: number | string; source: string }[];
   /** why no spell can be cast right now */
   noCasting?: string;
+  /** where everything in use is, by inventory entry */
+  spots: Map<string, Spot>;
+  /** what the character can make and keep, with the numbers worked out */
+  makes: SheetMaking[];
+  /** how many items can be infused at once */
+  infusions: number;
+  /** magic bonus of the weapon that worn armor is as well */
+  armorWeapon: number;
   attuned: number;
   /** how many magic items can be attuned at once */
   attunement: number;

@@ -4,7 +4,11 @@
  */
 import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
 import { heldTo, learnable, renamed, spellFinder, withPicks, withSpells } from './spells.ts';
-import { weaponTerm } from './terms.ts';
+import { resolveItem } from './items.ts';
+import { infusions, withMakes } from './known.ts';
+import { eachName, makingAt, optionAt } from './making.ts';
+import { SKILL, weaponTerm } from './terms.ts';
+import { BODY, HAND_SPOTS, isLight, needsHand, placeOf, spots as spotsOf } from './worn.ts';
 import {
   type Subclass,
   ABILITIES,
@@ -27,11 +31,13 @@ import {
   type Sheet,
   type SkillStat,
   type Slot,
+  type Spot,
   type Stat,
   type Spell,
   type Spellcasting,
 } from './types.ts';
 
+export { resolveItem };
 export const mod = (score: number) => Math.floor((score - 10) / 2);
 const profBonus = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
 export const hpForLevel = (hp: 'max' | 'avg' | number, die: number) =>
@@ -114,6 +120,8 @@ interface Live {
   feature: Feature | Option;
   ctx: Ctx;
   level: number;
+  /** what things made with it refer to it by: see making.ts */
+  at: string;
 }
 
 interface Collected {
@@ -144,7 +152,7 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     if (choice.kind === 'feat') return !!content.feats[id];
     if (choice.kind === 'asi') return !id.startsWith('feat:') || !!content.feats[id.slice(5)];
     if (choice.kind !== 'option') return true;
-    return !!(choice.options ?? content.optionSets[String(choice.from)]?.options)?.some((o) => o.id === id);
+    return !!optionAt(choice.options ?? content.optionSets[String(choice.from)]?.options ?? [], id, content);
   };
   const asks = (x: Choice) => JSON.stringify([x.kind, x.from, x.options?.map((o) => o.id)]);
   const addSlot = (choice: Choice, ctx: Ctx, at: number, feature = ''): Slot | null => {
@@ -175,9 +183,9 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     return slot;
   };
 
-  const visit = (f: Feature | Option, ctx: Ctx, level: number, at: number) => {
+  const visit = (f: Feature | Option, ctx: Ctx, level: number, at: number, set = '') => {
     found.add(f.id);
-    live.push({ feature: f, ctx, level });
+    live.push({ feature: f, ctx, level, at: set ? `${set}/${f.id}` : f.id });
     for (const choice of f.choices ?? []) {
       const slot = addSlot(choice, ctx, at, f.id);
       if (!slot) continue;
@@ -189,8 +197,8 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
       if (choice.kind === 'option') {
         const list = choice.options ?? content.optionSets[String(choice.from)]?.options ?? [];
         for (const id of slot.chosen) {
-          const o = list.find((x) => x.id === id);
-          if (o) visit(o, sub(id), level, at);
+          const o = optionAt(list, id, content);
+          if (o) visit(o, sub(id), level, at, choice.options ? '' : String(choice.from));
         }
       } else if (choice.kind === 'feat') slot.chosen.forEach(feat);
       else if (choice.kind === 'asi' && slot.chosen[0]?.startsWith('feat:')) feat(slot.chosen[0].slice(5));
@@ -278,20 +286,6 @@ export const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 const dicePlus = (dice: string, bonus: number) =>
   bonus === 0 ? dice : `${dice} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)}`;
 
-/** The item behind an inventory line. A magic weapon or armor takes its damage or AC from the ordinary one it's made from. */
-export function resolveItem(entry: InventoryEntry, content: Content): Item | undefined {
-  const item = entry.item ? content.items[entry.item] : undefined;
-  if (!item?.base?.length) return item;
-  const base = content.items[entry.base ?? (item.base.length === 1 ? item.base[0] : '')];
-  if (!base) return item;
-  return {
-    ...item,
-    kind: base.kind === 'shield' ? 'shield' : item.kind,
-    weapon: item.weapon ?? base.weapon,
-    armor: item.armor ?? base.armor,
-    weight: item.weight ?? base.weight,
-  };
-}
 const knowsWeapon = (w: NonNullable<Item['weapon']>, id: string | undefined, known: Set<string>) =>
   known.has(w.martial ? 'martial' : 'simple') ||
   (!!id && known.has(id)) ||
@@ -348,9 +342,13 @@ export function compute(c: Character, content: Content): Sheet {
   const warnings: string[] = [];
 
   // equipment in use
-  const worn = c.inventory.filter((e) => e.equipped).map((e) => ({ entry: e, item: resolveItem(e, content) }));
-  const armorWorn = worn.find((w) => w.item?.armor);
-  const shieldWorn = worn.find((w) => w.item?.kind === 'shield');
+  const spots = spotsOf(c, content);
+  const worn = c.inventory
+    .filter((e) => e.equipped)
+    .map((e) => ({ entry: e, item: resolveItem(e, content), at: spots.get(e.id)! }));
+  const held = (w: { at: Spot }) => HAND_SPOTS.includes(w.at);
+  const armorWorn = worn.find((w) => w.item?.armor && w.at === 'armor');
+  const shieldWorn = worn.find((w) => w.item?.kind === 'shield' && held(w));
 
   const fns: Env['fns'] = {
     level: (id) => byClass[String(id)] ?? 0,
@@ -367,8 +365,15 @@ export function compute(c: Character, content: Content): Sheet {
       armor: armorWorn?.item?.armor?.kind ?? 'none',
       shield: !!shieldWorn,
       // melee weapons in hand, and magic items attuned to
-      weapons: worn.filter((w) => w.item?.weapon && !w.item.weapon.ranged).length,
+      weapons: worn.filter((w) => held(w) && w.item?.weapon && !w.item.weapon.ranged).length,
       attuned: c.inventory.filter((e) => e.attuned).length,
+      // armor that is a weapon too, and was enhanced as one
+      armorWeapon: (armorWorn?.entry.marks ?? [])
+        .filter((m) => m.part === 'weapon')
+        .reduce((n, m) => {
+          const plus = makingAt(content, m.from)?.making.bonus;
+          return n + (plus ? evalNumber(plus, { vars: { classLevel: m.lv } }) : 0);
+        }, 0),
       speed: 30,
       spellAttack: prof + Math.max(...(['int', 'wis', 'cha'] as const).map((a) => mod(scores[a]))),
       class: '',
@@ -416,8 +421,11 @@ export function compute(c: Character, content: Content): Sheet {
   for (const l of got.live)
     for (const e of l.feature.effects ?? [])
       if (e.type === 'ability') raise(e.ability, e.value, l.feature.name, e.max ?? 20);
-  for (const { entry, item } of worn)
-    if (!item?.attunement || entry.attuned)
+  /** its magic does something: attuned to, if it needs that, and in hand, if it has to be held */
+  const works = (w: { entry: InventoryEntry; item?: Item; at: Spot }) =>
+    (!w.item?.attunement || !!w.entry.attuned) && (held(w) || !needsHand(w.item));
+  for (const { entry, item, at } of worn)
+    if (works({ entry, item, at }))
       for (const e of item?.effects ?? []) if (e.type === 'ability') raise(e.ability, e.value, item!.name, e.max ?? 20);
 
   // ---- everything that has an effect right now
@@ -439,10 +447,10 @@ export function compute(c: Character, content: Content): Sheet {
   for (const l of got.live)
     for (const b of l.feature.buffs ?? [])
       if (!buffs.some((x) => x.id === b.id)) buffs.push({ ...b, source: l.feature.name });
-  const works = (w: (typeof worn)[number]) => !w.item?.attunement || !!w.entry.attuned;
+  const tuned = (w: { entry: InventoryEntry; item?: Item }) => !w.item?.attunement || !!w.entry.attuned;
   const buffFrom = new Map<string, string>();
   for (const w of worn)
-    if (works(w))
+    if (tuned(w))
       for (const b of w.item?.buffs ?? [])
         if (!buffs.some((x) => x.id === b.id)) {
           buffs.push({ ...b, source: w.item!.name, ...(b.uses ? { uses: `${w.entry.id}/${b.uses}` } : {}) });
@@ -470,9 +478,13 @@ export function compute(c: Character, content: Content): Sheet {
     for (const l of got.live)
       for (const e of l.feature.effects ?? [])
         out.push({ e, label: l.feature.name, env: localEnv(l.ctx.classLevel), classId: l.ctx.classId });
-    for (const { entry, item } of worn) {
-      if (item?.attunement && !entry.attuned) continue;
-      for (const e of item?.effects ?? []) out.push({ e: mine(e, entry.id), label: item!.name, env: localEnv() });
+    for (const { entry, item, at } of worn) {
+      if (!tuned({ entry, item })) continue;
+      const on = works({ entry, item, at });
+      // a sheathed weapon still does what it does once it is drawn
+      for (const e of item?.effects ?? [])
+        if (on || (e.type === 'bonus' && e.target.endsWith('.this')))
+          out.push({ e: mine(e, entry.id), label: item!.name, env: localEnv() });
       if (entry.bonus && !item?.weapon && !item?.armor && item?.kind !== 'shield')
         out.push({
           e: { type: 'bonus', target: 'ac', value: String(entry.bonus) },
@@ -684,7 +696,7 @@ export function compute(c: Character, content: Content): Sheet {
         ? [{ label: 'Magic armor', value: magicBonus(armorWorn.entry, armorWorn.item) }]
         : []),
     ]);
-    if (a.strength && scores.str.value < a.strength)
+    if (a.strength && scores.str.value < a.strength && !bonuses('ignore-strength').length)
       warnings.push(`${armorWorn.item!.name} needs Strength ${a.strength}: speed is reduced by 10 feet.`);
   }
   for (const { e, label, env: v } of active) {
@@ -729,7 +741,12 @@ export function compute(c: Character, content: Content): Sheet {
     }
   }
   speedParts.push(...bonuses('speed'));
-  if (armorWorn?.item?.armor?.strength && scores.str.value < armorWorn.item.armor.strength && !got.has.has('dwarf'))
+  if (
+    armorWorn?.item?.armor?.strength &&
+    scores.str.value < armorWorn.item.armor.strength &&
+    !got.has.has('dwarf') &&
+    !bonuses('ignore-strength').length
+  )
     speedParts.push({ label: 'Heavy armor', value: -10 });
   const ex = c.play.exhaustion;
   if (ex && c.edition === '2024') speedParts.push({ label: 'Exhaustion', value: -5 * ex });
@@ -782,6 +799,7 @@ export function compute(c: Character, content: Content): Sheet {
     magic: number,
     isUnarmed = false,
     entry?: InventoryEntry,
+    at?: Spot,
   ): Attack => {
     const props = w.properties.map((p) => p.toLowerCase());
     const has = (p: string) => props.some((x) => x.startsWith(p));
@@ -803,11 +821,20 @@ export function compute(c: Character, content: Content): Sheet {
     const tags = [
       w.ranged ? 'ranged' : 'melee',
       ability,
-      ...(isUnarmed ? ['unarmed'] : [has('two-handed') ? 'twohanded' : 'onehanded', 'weapon']),
+      ...(isUnarmed
+        ? ['unarmed']
+        : [has('two-handed') || (at === 'both' && w.versatile) ? 'twohanded' : 'onehanded', 'weapon']),
       ...(itemId ? [itemId] : []),
       ...(entry ? [`entry:${entry.id}`] : []),
     ];
-    if (w.ranged) tags.splice(tags.indexOf(has('two-handed') ? 'twohanded' : 'onehanded'), 1);
+    if (w.ranged)
+      tags.splice(
+        tags.findIndex((t) => t === 'twohanded' || t === 'onehanded'),
+        1,
+      );
+    // held in both hands it hits harder; with something in the other hand it can't be
+    const both = at === 'both' && !!w.versatile;
+    const full = (at === 'main' && !!inSpot('off')) || (at === 'off' && !!inSpot('main'));
     const p = isUnarmed || knowsWeapon(w, itemId, profs.weapon);
     const toHit = finish(`attack.${id}`, [
       { label: ABILITY_NAMES[ability], value: mods[ability] },
@@ -825,9 +852,11 @@ export function compute(c: Character, content: Content): Sheet {
       .map((x) => ` + ${x.value}`)
       .join('');
     const size = (d: string) => (/^(\d+)d(\d+)$/.exec(d) ? Number(RegExp.$1) * Number(RegExp.$2) : Number(d) || 0);
-    const dice = isMonk && monkDie!.die > size(w.dice) ? `1d${monkDie!.die}` : w.dice;
+    const own = both ? w.versatile! : w.dice;
+    const dice = isMonk && monkDie!.die > size(own) ? `1d${monkDie!.die}` : own;
     const flat = sumParts(damageParts);
-    const fmt = (d: string) => (/d/.test(d) ? dicePlus(d, flat) : String(Math.max(0, Number(d) + flat))) + extra;
+    const fmt = (d: string, n = flat) => (/d/.test(d) ? dicePlus(d, n) : String(Math.max(0, Number(d) + n))) + extra;
+    const beside = at === 'off' && !!inSpot('main')?.item?.weapon;
     const flags = advOn('attack', ...tags.map((t) => `attack.${t}`));
     if (has('heavy') && (c.edition === '2014' ? small : scores[w.ranged ? 'dex' : 'str'].value < 13))
       (flags.dis ??= []).push(
@@ -859,7 +888,9 @@ export function compute(c: Character, content: Content): Sheet {
       damage: fmt(dice),
       damageParts,
       damageType: w.type,
-      versatile: w.versatile ? fmt(w.versatile) : undefined,
+      versatile: w.versatile && !both && !full ? fmt(w.versatile) : undefined,
+      ...(at ? { at } : {}),
+      ...(beside ? { second: fmt(dice, twoWeapons ? flat : flat - Math.max(0, mods[ability])) } : {}),
       range: w.range,
       properties: w.properties,
       mastery: itemId && masteries.has(itemId) ? w.mastery : undefined,
@@ -867,9 +898,11 @@ export function compute(c: Character, content: Content): Sheet {
       crit,
     };
   };
+  const inSpot = (s: Spot) => worn.find((w) => w.at === s);
+  const twoWeapons = [...got.has].some((x) => /two-weapon-fighting$/.test(x));
   const attacks: Attack[] = worn
     .filter((w) => w.item?.weapon)
-    .map(({ entry, item }) =>
+    .map(({ entry, item, at }) =>
       makeAttack(
         entry.id,
         entry.name || item!.name,
@@ -878,6 +911,7 @@ export function compute(c: Character, content: Content): Sheet {
         magicBonus(entry, item) * (item?.attunement && !entry.attuned ? 0 : 1),
         false,
         entry,
+        at,
       ),
     );
   attacks.push(
@@ -892,8 +926,24 @@ export function compute(c: Character, content: Content): Sheet {
   );
   for (const a of attacks)
     if (!a.proficient) warnings.push(`Not proficient with ${a.name}: no proficiency bonus on attacks.`);
-  if (shieldWorn && attacks.some((a) => a.id !== 'unarmed' && a.properties.some((p) => /^two-handed/i.test(p))))
-    warnings.push('A two-handed weapon can’t be used while holding a shield. Put one of them away.');
+  const main = inSpot('main')?.item;
+  const off = inSpot('off')?.item;
+  if (
+    main?.weapon &&
+    off?.weapon &&
+    !(isLight(main) && isLight(off)) &&
+    ![...got.has].some((x) => /dual-wielder$/.test(x))
+  )
+    warnings.push('To attack with your off hand as a bonus action, both weapons have to be light.');
+  for (const w of worn) {
+    const place = placeOf(w.item);
+    if (w.at !== 'extra' || !place || place === 'hand') continue;
+    warnings.push(
+      place === 'armor'
+        ? `${w.item!.name} doesn’t count: you can wear one suit of armor.`
+        : `${w.item!.name}: that place (${BODY[place].name.toLowerCase()}) is taken, so usually only one of them works.`,
+    );
+  }
   const attuned = c.inventory.filter((e) => e.attuned);
   const attunement = 3 + sumParts(bonuses('attunement'));
   if (attuned.length > attunement)
@@ -1036,7 +1086,7 @@ export function compute(c: Character, content: Content): Sheet {
     const item = resolveItem(e, content);
     if (!item || (!item.actions?.length && !item.buffs?.length && !item.resources?.length)) continue;
     const single = !!item.actions?.length && item.actions.every((a) => a.consume);
-    if (single ? e.qty < 1 : !e.equipped || !works({ entry: e, item })) continue;
+    if (single ? e.qty < 1 : !e.equipped || !tuned({ entry: e, item })) continue;
     inUse.push({ entry: e.id, item, charges: !!item.resources?.length });
     if (!single)
       for (const r of item.resources ?? [])
@@ -1048,6 +1098,36 @@ export function compute(c: Character, content: Content): Sheet {
           die: undefined,
           shortRegain: undefined,
           source: item.name,
+        });
+  }
+  // ---- what they can make, and what the things they made can do
+  const makes: Sheet['makes'] = [];
+  for (const l of got.live)
+    for (const making of l.feature.makes ?? []) {
+      const v = localEnv(l.ctx.classLevel);
+      const num = (f?: string) => (f ? Math.floor(evalNumber(f, v)) : undefined);
+      makes.push({
+        from: `${l.at}/${making.id}`,
+        making,
+        source: l.ctx.source,
+        classLevel: l.ctx.classLevel ?? level,
+        count: num(making.count),
+        ac: num(making.body?.ac),
+        hp: num(making.body?.hp),
+        dc: (casters.find((k) => k.classId === l.ctx.classId) ?? casters[0])?.dc.value,
+      });
+    }
+  for (const m of c.made ?? []) {
+    const x = makes.find((k) => k.from === m.from);
+    if (x?.making.body)
+      for (const r of x.making.resources ?? [])
+        resources.push({
+          ...r,
+          id: `${m.id}/${r.id}`,
+          max: Math.floor(evalNumber(r.max, localEnv(x.classLevel))),
+          die: undefined,
+          shortRegain: undefined,
+          source: m.name,
         });
   }
   const values: Sheet['values'] = [];
@@ -1101,6 +1181,10 @@ export function compute(c: Character, content: Content): Sheet {
   return {
     items: inUse,
     values,
+    spots,
+    makes,
+    infusions: sumParts(bonuses('infusions')),
+    armorWeapon: Number(env.vars.armorWeapon) || 0,
     attuned: attuned.length,
     attunement,
     weight,
@@ -1162,6 +1246,9 @@ export function compute(c: Character, content: Content): Sheet {
 // ---------------------------------------------------------------- choices
 
 export interface Pick {
+  /** has to name one of these, and can be picked once for each */
+  each?: { label: string; items: Pick[] };
+  note?: string;
   id: string;
   name: string;
   text?: string;
@@ -1231,7 +1318,12 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
               : p >= 1 && choice.grant !== 'expertise'
                 ? 'Already proficient'
                 : undefined;
-          return { id, name: SKILLS[id].name, text: ABILITY_NAMES[SKILLS[id].ability], locked: lockedBy };
+          return {
+            id,
+            name: SKILLS[id].name,
+            text: `${SKILL[id]} Uses ${ABILITY_NAMES[SKILLS[id].ability]}.`,
+            locked: lockedBy,
+          };
         });
     }
     case 'ability':
@@ -1257,18 +1349,47 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
     case 'option': {
       const list = choice.options ?? content.optionSets[String(choice.from)]?.options ?? [];
       const set = typeof choice.from === 'string' ? choice.from : null;
-      return list.map((o) => ({
-        id: o.id,
-        name: o.name,
-        text: o.text,
-        locked:
-          locked(o) ??
-          (set &&
-          !mine.has(o.id) &&
-          sheet.allSlots.some((s) => s.key !== slot.key && s.choice.from === set && s.chosen.includes(o.id))
-            ? 'Already taken'
-            : undefined),
-      }));
+      const taken = (id: string) =>
+        set &&
+        !mine.has(id) &&
+        sheet.allSlots.some((s) => s.key !== slot.key && s.choice.from === set && s.chosen.includes(id))
+          ? 'Already taken'
+          : undefined;
+      return list.flatMap((o): Pick[] => {
+        const one: Pick = { id: o.id, name: o.name, text: o.text, locked: locked(o) ?? taken(o.id) };
+        if (!o.each) return [one];
+        // taken once for every item: those chosen are picks of their own
+        const lv = slot.classLevel ?? sheet.level;
+        const listed = o.each.groups.flatMap((g) => g.items.map((i) => ({ i, level: g.level })));
+        const more = o.each.rarity
+          ? Object.values(content.items).filter(
+              (i) =>
+                i.kind === 'magic' &&
+                i.rarity?.toLowerCase() === o.each!.rarity &&
+                !/potion|scroll/i.test(`${i.category} ${i.name}`) &&
+                !listed.some((x) => x.i === i.id),
+            )
+          : [];
+        const items: Pick[] = [...listed, ...more.map((i) => ({ i: i.id, level: 0 }))].map(({ i, level }) => {
+          const id = `${o.id}:${i}`;
+          const item = content.items[i];
+          return {
+            id,
+            name: eachName(i, content),
+            text: item?.text ?? 'Not in the library, so look up what it does.',
+            ...(item?.attunement ? { note: 'Attunement' } : {}),
+            locked: level > lv ? `Requires level ${level}` : taken(id),
+          };
+        });
+        const chosen = slot.chosen
+          .filter((id) => id.startsWith(`${o.id}:`))
+          .map((id): Pick => ({
+            id,
+            name: `${o.name}: ${eachName(id.slice(o.id.length + 1), content)}`,
+            text: optionAt(list, id, content)?.text,
+          }));
+        return [...chosen, { ...one, locked: locked(o), each: { label: o.each.label, items } }];
+      });
     }
     case 'mastery':
       return Object.values(content.items)
@@ -1532,7 +1653,15 @@ export function mergePacks(edition: Content['edition'], packs: import('./types.t
       .flatMap((p) => (p.optionSets ?? []).map((s) => s.id)),
   );
   for (const [id, s] of Object.entries(out.optionSets))
-    if (!mine.has(id)) out.optionSets[id] = { ...s, options: s.options.map((o) => withPicks(o, find)) };
+    out.optionSets[id] = infusions(
+      mine.has(id) ? s : { ...s, options: s.options.map((o) => withPicks(o, find)) },
+      Object.values(out.items),
+    );
+  // what well-known features make is in no imported text
+  for (const l of ['classes', 'subclasses'] as const)
+    for (const [id, e] of Object.entries(out[l]))
+      if (e.features.some((f: Feature) => withMakes(f) !== f))
+        (out[l] as Record<string, unknown>)[id] = { ...e, features: e.features.map(withMakes) };
   for (const l of ['optionSets', 'items'] as const)
     for (const [id, e] of Object.entries(out[l]))
       (out[l] as Record<string, unknown>)[id] = renamed(e, out.spells, find);

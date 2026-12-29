@@ -1,8 +1,9 @@
 /** Weapons, armor, magic items and monsters. */
 import { useState } from 'preact/hooks';
 import { signed } from '../../shared/engine.ts';
+import { BODY, placeOf } from '../../shared/worn.ts';
 import { crText, readPower } from '../../shared/monsters.ts';
-import { ABILITY_NAMES, type Content, type Power, SKILLS } from '../../shared/types.ts';
+import { ABILITY_NAMES, type Content, type Item, PLACES, type Power, SKILLS } from '../../shared/types.ts';
 
 import {
   abil,
@@ -28,6 +29,11 @@ const dieText = (d?: Any) =>
   Object.entries(d ?? {})
     .map(([k, v]) => `${k}: ${v}`)
     .join(', ');
+
+const where = (i: Item) => {
+  const p = placeOf(i);
+  return !p ? 'nowhere special' : p === 'hand' ? 'in hand' : BODY[p].name.toLowerCase();
+};
 
 export function Dice({ v, set }: { v?: Any; set: (d: Any | undefined) => void }) {
   const [t, setT] = useState<string | null>(null);
@@ -335,6 +341,18 @@ export function ItemFields({ e, set, content }: { e: Any; set: Set_; content: Co
           />
         </details>
       )}
+      <Sel
+        label="Worn or held"
+        v={e.place}
+        set={(v) => set({ place: orNone(v) as Item['place'] })}
+        empty={`Work it out (${where({ ...e, place: undefined } as Item)})`}
+        options={[
+          ...PLACES.map((p): [string, string] => [p, BODY[p].name]),
+          ['hand', 'In hand'],
+          ['none', 'Nowhere special'],
+        ]}
+        hint="One item fits in each place, two rings, and as much as you like in no place."
+      />
       <Tick
         label="Requires attunement"
         v={e.attunement}
