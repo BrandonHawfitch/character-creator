@@ -241,7 +241,11 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
         ? l.content.optionSets[from]
         : l.packs.flatMap((p) => ((p[list] ?? []) as Any[]).filter((x) => x.id === from)).at(-1);
     if (!raw) return null;
+    // with what the app reads from its text, so that saving a change to something else doesn't lose it
+    const read = l.content[list][from] as Any | undefined;
     const x = structuredClone(raw) as Any;
+    for (const k of ['features', 'spellcasting', 'choices', 'effects'])
+      if (read?.[k] !== undefined) x[k] = structuredClone(read[k]);
     if (id.startsWith('copy:')) {
       x.name = `${x.name} (copy)`;
       x.id = slug(x.name);

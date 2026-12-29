@@ -5,7 +5,8 @@
  */
 import { compute } from './engine.ts';
 import type { Combatant } from './fight/index.ts';
-import { spellFinder } from './spells.ts';
+import { misfits } from './picked.ts';
+import { spellFinder, spellTitle } from './spells.ts';
 import {
   type Character,
   type Choice,
@@ -294,6 +295,14 @@ export function relink(c: Character, before: Content, after: Content, mv = moves
         : {}),
     },
     inventory: c.inventory.map((x) => ({ ...x, item: maybe('items', x.item), base: maybe('items', x.base) })),
+    ...(c.allowed
+      ? {
+          allowed: c.allowed.map((x) => {
+            const at = x.lastIndexOf('/');
+            return `${x.slice(0, at)}/${goes(mv, 'spells', x.slice(at + 1))}`;
+          }),
+        }
+      : {}),
     spells: byClass(
       Object.fromEntries(
         Object.entries(c.spells).map(([k, v]) => [k, { known: spells(v.known), prepared: spells(v.prepared) }]),
@@ -453,6 +462,11 @@ export function touches(
     if (i >= 0) had.splice(i, 1);
     return i < 0;
   });
+  // spells they picked that don't fit what the library says now
+  const off = (x: Character, s: Sheet, k: Content) =>
+    misfits(x, s, k).flatMap((m) => m.spells.map((id) => `${k.spells[id]?.name ?? spellTitle(id)} again (${m.name})`));
+  const already = new Set(off(c, a, before).map(nameKey));
+  open.push(...off(now, b, after).filter((x) => !already.has(nameKey(x))));
   const numbers = (
     [
       ['Maximum HP', a.hp.value, b.hp.value],

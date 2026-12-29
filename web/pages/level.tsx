@@ -3,8 +3,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { fillChoices, fillSpells } from '../../shared/assist/suggest.ts';
 import { compute, hpForLevel, levelDown, levelUp, prune, signed } from '../../shared/engine.ts';
 import { evalBool } from '../../shared/formula.ts';
+import { tally } from '../../shared/picked.ts';
 import { ABILITIES, ABILITY_NAMES, type Character, type Sheet } from '../../shared/types.ts';
-import { ChoiceBox, spellCounts, SpellPicker, type Editing } from '../choices.tsx';
+import { ChoiceBox, SpellPicker, type Editing } from '../choices.tsx';
 import { useHelp } from '../help.tsx';
 import {
   Confirm,
@@ -122,7 +123,7 @@ export function LevelPage() {
     ] as [string, string | number, string | number][]
   ).filter(([, a, b]) => a !== b);
   const left = slots.filter((s) => !s.complete);
-  const n = caster ? spellCounts(next, caster, content) : null;
+  const n = caster ? tally(next, caster, after, content) : null;
   const spellsLeft = caster && n ? Math.max(0, caster.cantrips - n.cantrips) + Math.max(0, caster.count - n.spells) : 0;
   const apply = () => {
     update((x) => ({ ...x, build: next.build, spells: next.spells }));

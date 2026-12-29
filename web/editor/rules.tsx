@@ -778,6 +778,31 @@ function ChoiceForm({
           options={SCHOOLS.map((s): [string, string] => [s, s])}
         />
       )}
+      {c.kind === 'spell' && (
+        <Pickers
+          label="Only these (none ticked: any)"
+          v={c.only}
+          set={(l) => put({ only: l.length ? (l as Choice['only']) : undefined })}
+          options={[
+            ['ritual', 'Rituals'],
+            ['attack', 'With an attack roll'],
+            ['action', 'That take an action'],
+          ]}
+        />
+      )}
+      {c.kind === 'spell' && (
+        <div class="row">
+          <Tick label="A cantrip will do as well" v={!!c.orCantrip} set={(b) => put({ orCantrip: b || undefined })} />
+          <Tick
+            label="Must be in the spellbook"
+            v={!!c.book}
+            set={(b) => put({ book: b ? (c.book ?? 'ready') : undefined })}
+          />
+          {c.book && (
+            <Tick label="Always prepared" v={c.book === 'ready'} set={(b) => put({ book: b ? 'ready' : 'marked' })} />
+          )}
+        </div>
+      )}
       {(c.kind === 'tool' || c.kind === 'language') && (
         <Words label="Allowed, separated by commas (empty: any)" v={only} set={(from) => put({ from })} />
       )}

@@ -281,3 +281,24 @@
 .offer > p {
   flex: 1 1 18rem;
 }
+.again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+.again > span {
+  flex: 1 1 11rem;
+}
+@media (max-width: 40rem) {
+  .again > span {
+    flex-basis: 100%;
+  }
+}
+.recheck {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

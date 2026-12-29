@@ -3849,7 +3849,33 @@
      "id": "wizard-spell-mastery",
      "name": "Spell Mastery",
      "level": 18,
-     "text": "You have achieved such mastery over certain spells that you can cast them at will. Choose a level 1 and a level 2 spell in your spellbook that have a casting time of an action. You always have those spells prepared, and you can cast them at their lowest level without expending a spell slot. To cast either spell at a higher level, you must expend a spell slot.\nWhenever you finish a Long Rest, you can study your spellbook and replace one of those spells with an eligible spell of the same level from the book."
+     "text": "You have achieved such mastery over certain spells that you can cast them at will. Choose a level 1 and a level 2 spell in your spellbook that have a casting time of an action. You always have those spells prepared, and you can cast them at their lowest level without expending a spell slot. To cast either spell at a higher level, you must expend a spell slot.\nWhenever you finish a Long Rest, you can study your spellbook and replace one of those spells with an eligible spell of the same level from the book.",
+     "choices": [
+      {
+       "id": "mastery-1",
+       "label": "Spell Mastery (level 1)",
+       "kind": "spell",
+       "count": "1",
+       "spellLevel": 1,
+       "book": "ready",
+       "text": "From your spellbook.",
+       "only": [
+        "action"
+       ]
+      },
+      {
+       "id": "mastery-2",
+       "label": "Spell Mastery (level 2)",
+       "kind": "spell",
+       "count": "1",
+       "spellLevel": 2,
+       "book": "ready",
+       "text": "From your spellbook.",
+       "only": [
+        "action"
+       ]
+      }
+     ]
     },
     {
      "id": "epic-boon",
@@ -3870,7 +3896,26 @@
      "id": "wizard-signature-spells",
      "name": "Signature Spells",
      "level": 20,
-     "text": "Choose two level 3 spells in your spellbook as your signature spells. You always have these spells prepared, and you can cast each of them once at level 3 without expending a spell slot. When you do so, you can’t cast them in this way again until you finish a Short or Long Rest. To cast either spell at a higher level, you must expend a spell slot."
+     "text": "Choose two level 3 spells in your spellbook as your signature spells. You always have these spells prepared, and you can cast each of them once at level 3 without expending a spell slot. When you do so, you can’t cast them in this way again until you finish a Short or Long Rest. To cast either spell at a higher level, you must expend a spell slot.",
+     "choices": [
+      {
+       "id": "signature",
+       "label": "Signature Spells",
+       "kind": "spell",
+       "count": "2",
+       "spellLevel": 3,
+       "book": "ready",
+       "text": "From your spellbook."
+      }
+     ],
+     "resources": [
+      {
+       "id": "signature-spells",
+       "name": "Signature Spells",
+       "max": "2",
+       "reset": "short"
+      }
+     ]
     }
    ],
    "equipment": [
@@ -3989,7 +4034,8 @@
         "druid",
         "wizard"
        ],
-       "maxSpellLevel": "min(9, ceil(classLevel / 2))"
+       "maxSpellLevel": "min(9, ceil(classLevel / 2))",
+       "orCantrip": true
       }
      ]
     },

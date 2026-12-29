@@ -22,6 +22,7 @@ import { explain, Term } from '../tips.tsx';
 import { Inventory } from './items.tsx';
 import { Play } from './play/index.tsx';
 import { MorePage, QuickView } from './quick.tsx';
+import { CheckPicks } from '../check.tsx';
 import { useHelp } from '../help.tsx';
 
 export const TABS = ['quick', 'play', 'abilities', 'spells', 'items', 'features', 'about', 'more'] as const;
@@ -119,6 +120,7 @@ export function SheetPage({ tab }: { tab?: Tab }) {
           )}
         </p>
       )}
+      <CheckPicks c={c} sheet={sheet} content={content} />
       {sheet.warnings.map((w) => (
         <Note bad key={w}>
           {w}

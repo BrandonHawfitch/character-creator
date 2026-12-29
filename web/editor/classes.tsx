@@ -3,7 +3,8 @@ import { useState } from 'preact/hooks';
 import { parseGear } from '../../shared/import/gear.ts';
 import { RULE_KEYS } from '../../shared/import/reread.ts';
 import type { Content, Feature, GearChoice, Spellcasting } from '../../shared/types.ts';
-import { abil, type Any, Area, byName, Calc, idFor, Num, Rows, Sel, Tick, Txt } from './fields.tsx';
+import { SCHOOLS } from '../../shared/util.ts';
+import { abil, type Any, Area, byName, Calc, idFor, Num, Pickers, Rows, Sel, Tick, Txt } from './fields.tsx';
 import { clean } from './index.tsx';
 import { named, Rules } from './rules.tsx';
 import { Icon } from '../ui.tsx';
@@ -156,6 +157,19 @@ export function Casting({
               ...byName(content.classes).filter(([id]) => id !== self && content.classes[id].spellcasting),
             ]}
           />
+          <Pickers
+            label="Only from these schools (none ticked: any)"
+            v={v.limit?.schools}
+            set={(schools) => put({ limit: { free: '0', ...v.limit, schools } })}
+            options={SCHOOLS.map((s): [string, string] => [s, s])}
+          />
+          {!!v.limit?.schools.length && (
+            <Calc
+              label="How many may be from any school"
+              v={v.limit.free}
+              set={(free) => put({ limit: { ...v.limit!, free } })}
+            />
+          )}
         </div>
       )}
     </div>

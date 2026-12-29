@@ -4,6 +4,7 @@
  */
 import { compute, lacks, mod, picksFor, prune, signed, type Pick } from '../engine.ts';
 import { gearComplete, gearGroups, gearTaken, takeGear, type Taken } from '../gear.ts';
+import { barred, inSchool, isFree, tally } from '../picked.ts';
 import { learnable } from '../spells.ts';
 import {
   ABILITIES,
@@ -377,11 +378,7 @@ export function suggest(slot: Slot, c: Character, content: Content, sheet: Sheet
         // cantrips the class still picks for itself are left to it
         const later =
           !s.level &&
-          sheet.casters.some(
-            (k) =>
-              learnable(s, k) !== undefined &&
-              (c.spells[k.id]?.known ?? []).filter((x) => !content.spells[x]?.level).length < k.cantrips,
-          );
+          sheet.casters.some((k) => learnable(s, k) !== undefined && tally(c, k, sheet, content).cantrips < k.cantrips);
         const ritual = /ritual/i.test(`${choice.id} ${choice.label}`) && s.ritual ? 15 : 0;
         return [n + s.level * 0.5 + ritual - (mine.has(p.id) ? 20 : 0) - (later ? 4 : 0), why];
       });
@@ -442,13 +439,13 @@ export function spellsFor(
   const mine = c.spells[k.id] ?? { known: [], prepared: [] };
   const given = new Set(sheet.granted.map((g) => g.spell));
   const lv = (id: string) => content.spells[id]?.level ?? 1;
-  const all = Object.values(content.spells).filter(
-    (s) => learnable(s, k) !== undefined && s.level <= k.maxSpellLevel && !given.has(s.id),
-  );
+  const all = Object.values(content.spells).filter((s) => !barred(s, k) && !given.has(s.id));
   const armored = k.classLevel && sheet.proficiencies.armor.some((a) => a !== 'shield');
   const take = (from: Spell[], have: string[], n: number): string[] => {
     const got: Spell[] = have.map((id) => content.spells[id]).filter(Boolean);
     const out: string[] = [];
+    // a few may be from any school, the rest have to be from the class's own
+    let any = k.limit ? k.limit.free - got.filter((s) => !inSchool(s, k)).length : 0;
     while (out.length < n) {
       const rate = (s: Spell) => {
         const same = got.filter((x) => x.level === s.level).length;
@@ -467,15 +464,17 @@ export function spellsFor(
         );
       };
       const next = from
-        .filter((s) => !got.includes(s))
+        .filter((s) => !got.includes(s) && (any > 0 || inSchool(s, k)))
         .sort((a, b) => rate(b) - rate(a) || a.name.localeCompare(b.name))[0];
       if (!next) break;
+      if (!inSchool(next, k)) any--;
       got.push(next);
       out.push(next.id);
     }
     return out;
   };
-  const zero = mine.known.filter((x) => lv(x) === 0);
+  const free = (x: string) => isFree(x, k, sheet, content);
+  const zero = mine.known.filter((x) => lv(x) === 0 && !free(x));
   const cantrips = take(
     all.filter((s) => !s.level),
     zero,
@@ -486,7 +485,7 @@ export function spellsFor(
   let prepared = [...mine.prepared];
   let added: string[] = [];
   if (k.mode === 'known') {
-    const have = mine.known.filter((x) => lv(x) > 0);
+    const have = mine.known.filter((x) => lv(x) > 0 && !free(x));
     added = take(level, have, Math.max(0, k.count - have.length));
     known = [...known, ...added];
   } else {
@@ -496,7 +495,7 @@ export function spellsFor(
       known = [...known, ...book];
       added = book;
     }
-    const ready = mine.prepared.filter((x) => lv(x) > 0);
+    const ready = mine.prepared.filter((x) => lv(x) > 0 && !free(x));
     const from = k.mode === 'spellbook' ? level.filter((s) => known.includes(s.id)) : level;
     const now = take(from, ready, Math.max(0, k.count - ready.length));
     prepared = [...prepared, ...now];
@@ -681,6 +680,9 @@ export function fill(c: Character, content: Content, part: Part): Character {
       }
       return fillChoices(out, content, (s) => s.group === 'class');
     case 'spells':
+      // and then what is chosen out of the spellbook, as a wizard does from 18th level
+      out = fillChoices(fillSpells(out, content), content, (s) => !!s.choice.book);
+      // some of those are always ready, which leaves room to prepare others
       return fillSpells(out, content);
     case 'equipment': {
       if (gearTaken(out)) return out;

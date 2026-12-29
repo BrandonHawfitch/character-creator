@@ -3,7 +3,7 @@
  * Nothing here is stored, so a rules fix corrects every existing character.
  */
 import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
-import { learnable, renamed, spellFinder, withSpells } from './spells.ts';
+import { heldTo, learnable, renamed, spellFinder, withPicks, withSpells } from './spells.ts';
 import { weaponTerm } from './terms.ts';
 import {
   type Subclass,
@@ -28,6 +28,7 @@ import {
   type SkillStat,
   type Slot,
   type Stat,
+  type Spell,
   type Spellcasting,
 } from './types.ts';
 
@@ -917,6 +918,7 @@ export function compute(c: Character, content: Content): Sheet {
   const progressions: { p: Spellcasting['progression']; level: number }[] = [];
   let pact: Sheet['pact'] = null;
   let pactLevel = 0;
+  const fixed: { spell: string; source: string; classId: string }[] = [];
   for (const [id, lv] of Object.entries(byClass)) {
     const cls = content.classes[id];
     const sub = content.subclasses[c.build.choices[`${id}/subclass`]?.[0] ?? ''];
@@ -930,8 +932,11 @@ export function compute(c: Character, content: Content): Sheet {
       pactLevel += sc.progression === 'pact' ? lv : Math.ceil(lv / 3);
       pact = pactSlots(pactLevel);
     } else progressions.push({ p: sc.progression, level: lv });
-    const cantrips = Math.floor(evalNumber(sc.cantrips, v));
+    const always = (sc.always ?? []).filter((x) => content.spells[x]);
+    const cantrips = Math.max(0, Math.floor(evalNumber(sc.cantrips, v)) - always.length);
     if (!isPact && !own && !cantrips) continue;
+    for (const spell of always)
+      fixed.push({ spell, source: sc === sub?.spellcasting ? sub.name : cls!.name, classId: id });
     const ability = sc.or && evalBool(sc.or.when, v) ? sc.or.ability : sc.ability;
     const parts = (b: Part[]): Part[] => [
       { label: ABILITY_NAMES[ability], value: mods[ability] },
@@ -955,6 +960,9 @@ export function compute(c: Character, content: Content): Sheet {
       extra: {},
       lists: [],
       missing: [],
+      ...(sc.limit?.schools.length
+        ? { limit: { schools: sc.limit.schools, free: Math.floor(evalNumber(sc.limit.free, v)) } }
+        : {}),
     });
   }
   // spells that patrons, dragonmarks and the like add to the list to pick from
@@ -986,11 +994,14 @@ export function compute(c: Character, content: Content): Sheet {
         spell,
         source,
         ability: ability ?? casters.find((x) => x.classId === classId)?.ability ?? mental,
+        ...(classId ? { classId } : {}),
         note,
       });
   };
+  for (const x of fixed) grant(x.spell, x.source, x.classId);
   for (const { e, label, classId } of active) if (e.type === 'spell') grant(e.spell, label, classId, e.ability, e.note);
-  for (const s of got.slots) if (s.choice.kind === 'spell') s.chosen.forEach((x) => grant(x, s.source, s.classId));
+  for (const s of got.slots)
+    if (s.choice.kind === 'spell' && s.choice.book !== 'marked') s.chosen.forEach((x) => grant(x, s.source, s.classId));
 
   // ---- resources
   const resources: Sheet['resources'] = [];
@@ -1073,17 +1084,6 @@ export function compute(c: Character, content: Content): Sheet {
         warnings.push(`${SKILLS[x].name} comes from both ${from} and ${s.source}. Change one to gain another skill.`);
       else gained.set(x, s.source);
     }
-  }
-  for (const k of casters) {
-    const s = c.spells[k.id];
-    if (!s) continue;
-    const lv = (ids: string[], cantrip: boolean) =>
-      ids.filter((x) => content.spells[x] && (content.spells[x].level === 0) === cantrip).length;
-    if (lv(s.known, true) > k.cantrips)
-      warnings.push(`${k.name}: ${lv(s.known, true)} cantrips chosen, ${k.cantrips} allowed.`);
-    const n = lv(k.mode === 'known' ? s.known : s.prepared, false);
-    if (n > k.count)
-      warnings.push(`${k.name}: ${n} spells ${k.mode === 'known' ? 'known' : 'prepared'}, ${k.count} allowed.`);
   }
 
   /** formulas in braces inside text */
@@ -1306,18 +1306,33 @@ export function picksFor(slot: Slot, c: Character, content: Content, sheet: Shee
       const max = choice.maxSpellLevel ? evalNumber(choice.maxSpellLevel, env) : 9;
       // "from the warlock spell list" includes what the patron added to it
       const own = sheet.casters.filter((k) => lists?.includes(k.list));
+      const book = choice.book && new Set(c.spells[slot.classId ?? '']?.known);
+      // learned with a class already: picking it again would be a waste
+      const learned = new Set(choice.book ? [] : Object.values(c.spells).flatMap((s) => [...s.known, ...s.prepared]));
+      const is = {
+        ritual: (s: Spell) => !!s.ritual,
+        attack: (s: Spell) => !!s.attack,
+        action: (s: Spell) => /^(?:1 )?(?:magic )?action/i.test(s.time),
+      };
       return Object.values(content.spells)
         .filter(
           (s) =>
             (!lists || lists.some((l) => s.classes.includes(l)) || own.some((k) => learnable(s, k))) &&
             (!choice.schools?.length || choice.schools.some((x) => x.toLowerCase() === s.school.toLowerCase())) &&
-            (choice.spellLevel === undefined ? s.level > 0 && s.level <= max : s.level === choice.spellLevel),
+            (!book || book.has(s.id)) &&
+            (choice.only ?? []).every((x) => is[x](s)) &&
+            (choice.spellLevel === undefined
+              ? (s.level > 0 || !!choice.orCantrip) && s.level <= max
+              : s.level === choice.spellLevel),
         )
         .map((s) => ({
           id: s.id,
           name: s.name,
           text: `${s.level ? `Level ${s.level}` : 'Cantrip'} ${s.school.toLowerCase()}. ${s.text}`,
-          locked: !mine.has(s.id) && sheet.granted.some((g) => g.spell === s.id) ? 'Already known' : undefined,
+          locked:
+            !mine.has(s.id) && !choice.book && (learned.has(s.id) || sheet.granted.some((g) => g.spell === s.id))
+              ? 'Already known'
+              : undefined,
         }))
         .sort(byName);
     }
@@ -1505,10 +1520,19 @@ export function mergePacks(edition: Content['edition'], packs: import('./types.t
     for (const [id, e] of Object.entries(out[l])) {
       // what the DM changed by hand is left as they made it
       const read = edited.has(`${l}/${id}`)
-        ? e
-        : withSpells(e, l, find, l === 'subclasses' && !!out.classes[(e as Subclass).classId]?.spellcasting);
+        ? l === 'subclasses'
+          ? heldTo(e as Subclass, edition)
+          : e
+        : withSpells(e, l, find, l === 'subclasses' && !!out.classes[(e as Subclass).classId]?.spellcasting, edition);
       (out[l] as Record<string, unknown>)[id] = renamed(read, out.spells, find);
     }
+  const mine = new Set(
+    packs
+      .filter((p) => p.id.startsWith('homebrew-') && p.id !== 'homebrew-now')
+      .flatMap((p) => (p.optionSets ?? []).map((s) => s.id)),
+  );
+  for (const [id, s] of Object.entries(out.optionSets))
+    if (!mine.has(id)) out.optionSets[id] = { ...s, options: s.options.map((o) => withPicks(o, find)) };
   for (const l of ['optionSets', 'items'] as const)
     for (const [id, e] of Object.entries(out[l]))
       (out[l] as Record<string, unknown>)[id] = renamed(e, out.spells, find);

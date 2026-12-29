@@ -73,7 +73,7 @@ A **choice** has a `count` and a `kind`:
 | `skill`, `expertise`, `tool`, `language` | A proficiency. `from` can limit it, and `grant` can make it `expertise` |
 | `ability`, `asi` | Abilities to raise by `amount`; or the usual increase or feat |
 | `feat`, `subclass`, `mastery` | What it says |
-| `spell` | Spells from the lists in `from`, of `spellLevel` or up to `maxSpellLevel`, and only of `schools` if given |
+| `spell` | Spells from the lists in `from`, of `spellLevel` or up to `maxSpellLevel`, and only of `schools` if given. `only` narrows it to `ritual`, `attack` or `action` (cast as an action); `orCantrip` allows a cantrip too; `book` takes it from the spellbook, `ready` if it is then always prepared, `marked` if it is only noted |
 
 `given` lists picks already decided by whatever grants the choice, and `repeat` lets one ability be raised twice. Options can have a `prereq` (a formula) with `prereqText` for the player, and choices of their own.
 
@@ -136,7 +136,7 @@ Attacks, damage, save DCs and limits are read from the words: `+5 to hit`, `Hit:
 | `crit` | `{ "type": "crit", "range": 19 }` |
 | `unarmed` | `{ "type": "unarmed", "die": "6", "dex": true }` |
 
-A class or subclass casts spells through `spellcasting`. Its `progression` is `full`, `half`, `half-up` (half, rounded up), `third`, `pact` or `third-pact` (pact magic at a third of the level); `or` gives another ability under a condition: `{ "when": "…", "ability": "wis" }`.
+A class or subclass casts spells through `spellcasting`. Its `progression` is `full`, `half`, `half-up` (half, rounded up), `third`, `pact` or `third-pact` (pact magic at a third of the level); `or` gives another ability under a condition: `{ "when": "…", "ability": "wis" }`. `limit` holds the class to certain schools, apart from some picks: `{ "schools": ["Enchantment", "Illusion"], "free": "step(classLevel, 3,1, 8,2, 14,3, 20,4)" }`. `always` lists cantrips it always knows, which are part of the number in `cantrips`.
 
 Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `attunement`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
 

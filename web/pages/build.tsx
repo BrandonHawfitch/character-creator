@@ -32,6 +32,7 @@ import {
   useChar,
   useTitle,
 } from '../ui.tsx';
+import { CheckPicks } from '../check.tsx';
 import { useHelp } from '../help.tsx';
 import { FillIn, Idea, Rearrange } from '../suggest.tsx';
 import { AboutItem, ItemBrowser, ItemFacts } from '../gear.tsx';
@@ -95,6 +96,7 @@ export function Builder({ step }: { step: Step }) {
           );
         })}
       </nav>
+      <CheckPicks c={c} sheet={sheet} content={content} here={now} />
       {now !== 'review' &&
         sheet.warnings.map((w) => (
           <Note bad key={w}>

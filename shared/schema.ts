@@ -150,6 +150,12 @@ const choice: z.ZodType = z.lazy(() =>
     spellLevel: z.number().int().min(0).max(9).optional(),
     maxSpellLevel: formula.optional(),
     schools: z.array(name).max(20).optional(),
+    only: z
+      .array(z.enum(['ritual', 'attack', 'action']))
+      .max(3)
+      .optional(),
+    orCantrip: z.boolean().optional(),
+    book: z.enum(['ready', 'marked']).optional(),
     repeat: z.boolean().optional(),
     given: z.array(id).max(50).optional(),
     text: text.optional(),
@@ -184,6 +190,8 @@ const caster = z.object({
   cantrips: formula,
   count: formula,
   list: id,
+  limit: z.object({ schools: z.array(name).max(20), free: formula }).optional(),
+  always: z.array(id).max(20).optional(),
 });
 const gear = z
   .array(
@@ -453,6 +461,7 @@ const characterSchema = z.object({
     .max(1000),
   coins: z.object({ cp: count, sp: count, ep: count, gp: count, pp: count }),
   spells: z.record(id, z.object({ known: strs, prepared: strs })),
+  allowed: strs.optional(),
   overrides: z.record(z.string().max(300), z.number().min(-1000).max(10_000)),
   play: z.object({
     hp: z.number().int().min(0).max(10_000).nullable(),

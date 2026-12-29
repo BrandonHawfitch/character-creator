@@ -37,6 +37,7 @@ const FORMULAS = new Set([
   'dc',
   'shortRegain',
   'maxSpellLevel',
+  'free',
   'attuneIf',
 ]);
 /** The first formula that can't be worked out. */

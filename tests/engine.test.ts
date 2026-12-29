@@ -251,6 +251,7 @@ describe('content', () => {
           for (const slot of s.allSlots)
             if (
               slot.choice.kind !== 'expertise' &&
+              !slot.choice.book && // needs a spellbook with something in it
               picksFor(slot, c, content, s).filter((p) => !p.locked).length < Math.min(1, slot.count)
             )
               bad.push(`${slot.key}: nothing to pick`);

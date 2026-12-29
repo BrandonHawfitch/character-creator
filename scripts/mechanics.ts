@@ -83,7 +83,25 @@ const secrets = (count: number, id: string): Choice => ({
   kind: 'spell',
   count: String(count),
   maxSpellLevel: 'min(9, ceil(classLevel / 2))',
+  orCantrip: true,
   text: 'From any class.',
+});
+/** a wizard's own spells, chosen from the book */
+const fromBook = (
+  id: string,
+  label: string,
+  spellLevel: number,
+  book: Choice['book'],
+  extra: Partial<Choice> = {},
+): Choice => ({
+  id,
+  label,
+  kind: 'spell',
+  count: '1',
+  spellLevel,
+  book,
+  text: 'From your spellbook.',
+  ...extra,
 });
 
 export const HIDE =
@@ -341,6 +359,16 @@ export const MECHANICS_2014: Record<string, M> = {
     note: '{ceil(classLevel / 2)} levels of slots',
     resources: [res('arcane-recovery', 'Arcane Recovery', 1, 'long')],
   },
+  'spell-mastery': {
+    choices: [
+      fromBook('mastery-1', 'Spell Mastery (level 1)', 1, 'marked'),
+      fromBook('mastery-2', 'Spell Mastery (level 2)', 2, 'marked'),
+    ],
+  },
+  'signature-spell': {
+    choices: [fromBook('signature', 'Signature Spells', 3, 'ready', { count: '2' })],
+    resources: [res('signature-spells', 'Signature Spells', 2, 'short')],
+  },
   // Species traits
   darkvision: { effects: [{ type: 'sense', name: 'Darkvision', range: 60 }] },
   'dwarven-resilience': { effects: [adv('save', 'against poison'), ...resist('poison')] },
@@ -460,6 +488,7 @@ export const MECHANICS_2024: Record<string, M> = {
         count: '2',
         from: ['cleric', 'druid', 'wizard'],
         maxSpellLevel: 'min(9, ceil(classLevel / 2))',
+        orCantrip: true,
       },
     ],
   },
@@ -797,6 +826,16 @@ export const MECHANICS_2024: Record<string, M> = {
   'wizard-arcane-recovery': {
     note: '{ceil(classLevel / 2)} levels of slots',
     resources: [res('arcane-recovery', 'Arcane Recovery', 1, 'long')],
+  },
+  'wizard-spell-mastery': {
+    choices: [
+      fromBook('mastery-1', 'Spell Mastery (level 1)', 1, 'ready', { only: ['action'] }),
+      fromBook('mastery-2', 'Spell Mastery (level 2)', 2, 'ready', { only: ['action'] }),
+    ],
+  },
+  'wizard-signature-spells': {
+    choices: [fromBook('signature', 'Signature Spells', 3, 'ready', { count: '2' })],
+    resources: [res('signature-spells', 'Signature Spells', 2, 'short')],
   },
   'wizard-scholar': {
     choices: [

@@ -9,6 +9,7 @@ import {
   STANDARD,
   suggest as suggestFor,
 } from '../shared/assist/suggest.ts';
+import { allow, barred, inSchool, isAllowed, isFree, misfits, schoolsOf, tally } from '../shared/picked.ts';
 import { learnable, spellTitle } from '../shared/spells.ts';
 import {
   ABILITIES,
@@ -37,10 +38,43 @@ export const setBuild = (c: Character, b: Partial<Character['build']>): Characte
 export const tidy = (content: Content, f: (c: Character) => Character) => (c: Character) => prune(f(c), content);
 
 const isCompact = (s: Slot) => ['skill', 'expertise', 'language', 'tool'].includes(s.choice.kind);
+/** A pick that doesn't fit: take it out, or keep it because the DM says so. */
+function Again({ name, why, drop, keep }: { name: string; why: string; drop: () => void; keep: () => void }) {
+  return (
+    <div class="again">
+      <span>
+        <b>{name}</b> <small class="danger">{why}</small>
+      </span>
+      <button class="chip" aria-label={`Remove ${name}`} onClick={drop}>
+        Remove
+      </button>
+      <button
+        class="chip"
+        aria-label={`DM allows it: ${name}`}
+        data-tip="Keeps this spell as a house rule. It’s marked, so your DM can see it."
+        onClick={keep}
+      >
+        DM allows it
+      </button>
+    </div>
+  );
+}
 export function ChoiceBox({ slot, e, heading = 'h3' }: { slot: Slot; e: Editing; heading?: 'h3' | 'h4' }) {
   const H = heading;
   const { choice, count, chosen } = slot;
-  const picks = useMemo(() => picksFor(slot, e.c, e.content, e.sheet), [e.c, e.content]);
+  const nameOf = (id: string) => e.content.spells[id]?.name ?? spellTitle(id);
+  const { picks, stray } = useMemo(() => {
+    const list = picksFor(slot, e.c, e.content, e.sheet);
+    if (choice.kind !== 'spell') return { picks: list, stray: [] };
+    // one that doesn't fit (any more) stays in sight, so it can be swapped
+    const out = chosen.filter((id) => !list.some((p) => p.id === id));
+    const shown = out.map((id): Pick => ({
+      id,
+      name: nameOf(id),
+      source: isAllowed(e.c, slot.key, id) ? 'House rule: your DM allows it' : 'Doesn’t fit here. Choose another.',
+    }));
+    return { picks: [...shown, ...list], stray: out.filter((id) => !isAllowed(e.c, slot.key, id)) };
+  }, [e.c, e.content]);
   const set = (ids: string[]) =>
     e.set((c) => {
       const choices = { ...c.build.choices };
@@ -77,8 +111,29 @@ export function ChoiceBox({ slot, e, heading = 'h3' }: { slot: Slot; e: Editing;
       ) : isCompact(slot) ? (
         <Chips picks={picks} chosen={chosen} count={count} onChange={set} label={choice.label} why={why} />
       ) : (
-        <PickList picks={picks} chosen={chosen} count={count} onChange={set} label={choice.label} why={why} />
+        <PickList
+          picks={picks}
+          chosen={chosen}
+          count={count}
+          onChange={set}
+          label={choice.label}
+          why={why}
+          empty={
+            choice.book
+              ? `Your spellbook has no spell for this yet. Add ${choice.spellLevel ? `level ${choice.spellLevel} ` : ''}spells to it under Spells first.`
+              : undefined
+          }
+        />
       )}
+      {stray.map((id) => (
+        <Again
+          key={id}
+          name={nameOf(id)}
+          why="can’t be picked here"
+          drop={() => set(chosen.filter((x) => x !== id))}
+          keep={() => e.set((x) => allow(x, slot.key, id))}
+        />
+      ))}
     </section>
   );
 }
@@ -544,27 +599,21 @@ export function SpellText({ s }: { s: Spell }) {
     </div>
   );
 }
-export interface Counts {
-  cantrips: number;
-  spells: number;
-  book: number;
-}
-export function spellCounts(c: Character, k: Caster, content: Content): Counts {
-  const s = c.spells[k.id] ?? { known: [], prepared: [] };
-  const lv = (id: string) => content.spells[id]?.level ?? 1;
-  return {
-    cantrips: s.known.filter((x) => lv(x) === 0).length,
-    spells: (k.mode === 'known' ? s.known : s.prepared).filter((x) => lv(x) > 0).length,
-    book: s.known.filter((x) => lv(x) > 0).length,
-  };
-}
 const bookSize = (k: Caster) => 4 + 2 * k.classLevel;
 
 /** Learn and prepare spells for one class, by that class's own method. */
 export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
   const { content, c, sheet } = e;
   const mine = c.spells[k.id] ?? { known: [], prepared: [] };
-  const n = spellCounts(c, k, content);
+  const n = tally(c, k, sheet, content);
+  const free = k.limit?.free ?? 0;
+  // once the picks from any school are used, only the class's own schools are left to choose from
+  const spent = !!k.limit && n.others.length >= free;
+  const wrong = new Set(
+    misfits(c, sheet, content)
+      .filter((m) => m.where === k.id)
+      .flatMap((m) => m.spells),
+  );
   const dm = useApp().me.role === 'dm';
   const [q, setQ] = useState('');
   const [level, setLevel] = useState('');
@@ -576,14 +625,14 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
       Object.values(content.spells)
         .filter(
           (s) =>
-            ((only === 'any' || learnable(s, k) !== undefined) &&
-              s.level <= k.maxSpellLevel &&
-              (s.level > 0 || k.cantrips > 0)) ||
+            (only === 'any'
+              ? s.level <= k.maxSpellLevel && (s.level > 0 || k.cantrips > 0)
+              : !barred(s, k) && (!spent || inSchool(s, k))) ||
             mine.known.includes(s.id) ||
             mine.prepared.includes(s.id),
         )
         .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)),
-    [content, sheet, k.maxSpellLevel, k.cantrips, only],
+    [content, sheet, k.maxSpellLevel, k.cantrips, only, spent],
   );
   const help = useHelp('picks');
   const sug = useMemo(() => (help ? spellsFor(k, c, content, sheet) : null), [help, c, content, sheet, k]);
@@ -598,21 +647,41 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
           ? has(s) || granted.has(s.id)
           : only === 'added'
             ? !!learnable(s, k)
-            : only === 'ritual'
-              ? s.ritual
-              : only === 'conc'
-                ? s.concentration
-                : !s.concentration)),
+            : only === 'school'
+              ? s.level > 0 && inSchool(s, k)
+              : only === 'ritual'
+                ? s.ritual
+                : only === 'conc'
+                  ? s.concentration
+                  : !s.concentration)),
   );
   const put = (f: (s: { known: string[]; prepared: string[] }) => { known: string[]; prepared: string[] }) =>
     e.set((x) => ({ ...x, spells: { ...x.spells, [k.id]: f(x.spells[k.id] ?? { known: [], prepared: [] }) } }));
   const flip = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
+  /** outside the rules, so it needs the DM's word */
+  const beyond = (id: string) => {
+    const s = content.spells[id];
+    return !!s && (!!barred(s, k) || (spent && !inSchool(s, k)));
+  };
+  /** Changes a pick. One the DM allows is noted as such, and forgotten together with the spell. */
+  const change = (id: string, f: (s: { known: string[]; prepared: string[] }) => typeof s) =>
+    e.set((x) => {
+      const was = x.spells[k.id] ?? { known: [], prepared: [] };
+      const now = f(was);
+      const had = was.known.includes(id) || was.prepared.includes(id);
+      const holds = now.known.includes(id) || now.prepared.includes(id);
+      const next = { ...x, spells: { ...x.spells, [k.id]: now } };
+      if (had && !holds) return x.allowed ? allow(next, k.id, id, false) : next;
+      return !had && holds && beyond(id) ? allow(next, k.id, id) : next;
+    });
   const known = (id: string) =>
-    put((s) => {
+    change(id, (s) => {
       const on = s.known.includes(id);
       return { known: flip(s.known, id), prepared: on ? s.prepared.filter((x) => x !== id) : s.prepared };
     });
-  const prepare = (id: string) => put((s) => ({ ...s, prepared: flip(s.prepared, id) }));
+  const prepare = (id: string) => change(id, (s) => ({ ...s, prepared: flip(s.prepared, id) }));
+  const drop = (id: string) =>
+    change(id, (s) => ({ known: s.known.filter((x) => x !== id), prepared: s.prepared.filter((x) => x !== id) }));
   const count = (label: string, now: number, max: number) => (
     <span class={now > max ? 'danger' : ''}>
       <b>{now}</b> of {max} {label}
@@ -624,7 +693,13 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
     const auto = granted.has(s.id) && !has(s);
     const on = mine.known.includes(s.id);
     const ready = mine.prepared.includes(s.id);
-    const full = s.level === 0 ? n.cantrips >= k.cantrips : n.spells >= k.count;
+    const full = isFree(s.id, k, sheet, content)
+      ? false
+      : s.level === 0
+        ? n.cantrips >= k.cantrips
+        : n.spells >= k.count;
+    const ruled = isAllowed(c, k.id, s.id);
+    const outside = !!k.limit && s.level > 0 && !inSchool(s, k);
     const why = learnable(s, k);
     return (
       <div class="spell">
@@ -633,7 +708,7 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
           <small>
             {spellLine(s)}
             {why === undefined
-              ? ' · from another list'
+              ? ' · not on your list'
               : why && (
                   <>
                     {' '}
@@ -642,6 +717,11 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
                 )}
           </small>
           {because && <small class="sug">{because}</small>}
+          {outside && !ruled && !wrong.has(s.id) && (
+            <small class="added">{has(s) ? 'Your pick from any school' : 'Uses a pick from any school'}</small>
+          )}
+          {ruled && <small class="added">House rule: your DM allows it</small>}
+          {wrong.has(s.id) && <small class="danger">{barred(s, k) ? 'Doesn’t fit' : 'From another school'}</small>}
         </button>
         <div class="row tight">
           {auto ? (
@@ -709,7 +789,42 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
           </span>
         )}
         {count(k.mode === 'known' ? 'spells known' : 'prepared', n.spells, k.count)}
+        {k.limit && count('from any school', n.others.length, free)}
       </div>
+      {k.limit && (
+        <p class="soft">
+          Your spells must be {schoolsOf(k)}
+          {free > 0 && `, except ${free} from any school`}.{' '}
+          {spent && only !== 'any' && 'The list now shows only those schools. '}
+          Cantrips can be any on your list.
+        </p>
+      )}
+      {wrong.size > 0 && (
+        <section class="stack tight" aria-label="Spells to look at again">
+          <h3>Look at these again</h3>
+          {k.limit && n.others.length > free && (
+            <p class="soft">
+              {free > 0 ? `You can keep ${free} of the ones from other schools.` : 'None may be from another school.'}
+            </p>
+          )}
+          <ul>
+            {[...wrong].map((id) => (
+              <li key={id}>
+                <Again
+                  name={content.spells[id]?.name ?? spellTitle(id)}
+                  why={
+                    content.spells[id]
+                      ? barred(content.spells[id], k) || `${content.spells[id].school.toLowerCase()} spell`
+                      : 'no longer in the library'
+                  }
+                  drop={() => drop(id)}
+                  keep={() => e.set((x) => allow(x, k.id, id))}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {sug && sug.ids.length > 0 && (
         <section class="sugs stack tight" aria-label="Suggested spells">
           <div class="row between">
@@ -759,13 +874,19 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
         <select aria-label="Show" value={only} onChange={(ev) => setOnly(ev.currentTarget.value)}>
           <option value="all">All spells</option>
           {(Object.keys(k.extra).length > 0 || k.lists.length > 0) && <option value="added">Added by features</option>}
+          {k.limit && <option value="school">Only {schoolsOf(k)}</option>}
           <option value="mine">Mine</option>
           <option value="ritual">Rituals</option>
           <option value="conc">Concentration</option>
           <option value="free">No concentration</option>
-          <option value="any">Every class’s spells</option>
+          <option value="any">Beyond the rules</option>
         </select>
       </div>
+      {only === 'any' && (
+        <Note>
+          This also shows spells the rules don’t give you. Pick one only if your DM agrees: it’s marked as a house rule.
+        </Note>
+      )}
       {k.missing.length > 0 && (
         <Note>
           <b>{k.missing.map((m) => spellTitle(m.id)).join(', ')}</b> {k.missing.length === 1 ? 'is' : 'are'} also on
@@ -779,8 +900,8 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
       )}
       {!list.length && (
         <Note>
-          The library has no spells marked for this class. Choose “Every class’s spells” above to pick by hand, or
-          import some.
+          The library has no spells marked for this class. Choose “Beyond the rules” above to pick by hand, or import
+          some.
         </Note>
       )}
       <ul>
@@ -830,7 +951,7 @@ export function todo(c: Character, sheet: Sheet, content: Content): { step: Step
     for (const s of sheet.slotsToFill)
       if (s.group === g) out.push({ step: g, text: `${s.choice.label} (${s.source})` });
   for (const k of sheet.casters) {
-    const n = spellCounts(c, k, content);
+    const n = tally(c, k, sheet, content);
     const some = (l: (s: Spell) => boolean) =>
       Object.values(content.spells).some((s) => learnable(s, k) !== undefined && l(s));
     const need = (now: number, max: number, what: string) => {

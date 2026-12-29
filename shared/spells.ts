@@ -1,5 +1,16 @@
 /** Which spells may be picked: finding a spell by any of its names, and reading what a feature adds to a class's list. */
-import type { Caster, Choice, Content, Effect, Feature, Mechanics, Option, Spell, Spellcasting } from './types.ts';
+import type {
+  Caster,
+  Choice,
+  Content,
+  Effect,
+  Feature,
+  Mechanics,
+  Option,
+  Spell,
+  Spellcasting,
+  Subclass,
+} from './types.ts';
 import { slug, stepFormula, title } from './util.ts';
 
 // ---------------------------------------------------------------- names
@@ -78,8 +89,11 @@ function namesIn(s: string, find: Finder): string[] {
 // ---------------------------------------------------------------- what a feature's text adds
 
 const CASTERS = ['artificer', 'bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
+const SCHOOLS = 'abjuration|conjuration|divination|enchantment|evocation|illusion|necromancy|transmutation';
+/** "you can choose it from the cleric spell list as well": another class's whole list */
+const ALSO = /choose (?:it|the new spell) from the ([^.\n]*?)spell list/i;
 const CUE =
-  /added to (?:the|your)[^.\n]*spell lists?|expanded [\w ]*spell|as (?:\w+) spells: |\bspell level \||you can (?:also )?learn \w+ spells|new (?:prepared )?spells? from the/i;
+  /choose (?:it|the new spell) from the [^.\n]*?spell list|added to (?:the|your)[^.\n]*spell lists?|expanded [\w ]*spell|as (?:\w+) spells: |\bspell level \||you can (?:also )?learn \w+ spells|new (?:prepared )?spells? from the/i;
 interface Row {
   level: number;
   cells: string[];
@@ -135,6 +149,8 @@ export function widening(name: string, text: string, find: Finder): Widening | u
     /you can (?:also )?learn (\w+) spells|new (?:prepared )?spells? from the ([^.\n]+) spell lists?/gi,
   ))
     for (const c of CASTERS) if (new RegExp(`\\b${c}\\b`, 'i').test(m[1] ?? m[2])) lists.add(c);
+  const also = ALSO.exec(plain)?.[0] && /choose (?:it|the new spell) from the [^.\n]*/i.exec(plain)![0];
+  if (also) for (const c of CASTERS) if (new RegExp(`\\b${c}\\b`, 'i').test(also)) lists.add(c);
   let choice: Choice | undefined;
   if (/added to|expanded|spell level \|/i.test(`${name}\n${plain}`))
     for (const t of levelTables(plain)) {
@@ -200,9 +216,144 @@ export function grantedByTable(name: string, text: string, find: Finder): Extrac
   }
   return [...out.values()];
 }
+const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+/** Spells a feature lets you pick, in words: "You learn one druid cantrip of your choice". */
+export function spellPicks(name: string, text: string, find: Finder): Choice[] {
+  const plain = text.replace(/\*\*/g, '');
+  // the class's own cantrips are counted by its table
+  if (/^(?:spellcasting|pact magic)\b/i.test(name) || /cantrips? known column|known column of/i.test(plain)) return [];
+  const out: Choice[] = [];
+  const any = /from any (?:class|spell list)/i;
+  const m = new RegExp(
+    `\\b(?:learn|know|gain) (one|two|three|four|an?) (?:additional |extra )?(?:(${SCHOOLS}) )?(?:(${CASTERS.join('|')}) )?cantrips?((?: of your choice)?[^.\\n]*)`,
+    'i',
+  ).exec(plain);
+  if (m) {
+    const list = (
+      m[3] ?? new RegExp(`(?:from|on) the (${CASTERS.join('|')})(?:['’]s)? (?:spell )?list`, 'i').exec(m[4])?.[1]
+    )?.toLowerCase();
+    if (list || any.test(m[4]))
+      out.push({
+        id: `cantrip-${list ?? 'any'}`,
+        label: `${m[2] || list ? `${cap(m[2] ?? list!)} c` : 'C'}antrip${COUNT[m[1].toLowerCase()] > 1 ? 's' : ''}`,
+        kind: 'spell',
+        count: String(COUNT[m[1].toLowerCase()]),
+        ...(list ? { from: [list] } : {}),
+        ...(m[2] ? { schools: [cap(m[2])] } : {}),
+        spellLevel: 0,
+      });
+  }
+  const either = /either (?:the )?([\w '’]+?) or (?:the )?([\w '’]+?) cantrip/i.exec(plain);
+  const two = either?.slice(1).map((x) => find(x));
+  if (either && two!.every(Boolean))
+    out.push({
+      id: 'which-cantrip',
+      label: 'Cantrip',
+      kind: 'option',
+      count: '1',
+      options: two!.map((id, i): Option => ({
+        id: id!,
+        name: title(either[i + 1]),
+        text: `You learn ${either[i + 1].toLowerCase()}.`,
+        effects: [{ type: 'spell', spell: id! }],
+      })),
+    });
+  const each = new RegExp(
+    `spells from the (${CASTERS.join('|')}) spell list, one (?:each of|from each of[^:.]*:) ([^.\\n]+)`,
+    'i',
+  ).exec(plain);
+  if (each)
+    for (const [, n] of each[2].matchAll(/(\d)(?:st|nd|rd|th)/g))
+      out.push({
+        id: `level-${n}-spell`,
+        label: `Level ${n} ${each[1].toLowerCase()} spell`,
+        kind: 'spell',
+        count: '1',
+        from: [each[1].toLowerCase()],
+        spellLevel: Number(n),
+      });
+  const ritual = /choose (one|two|three) 1st-level spells? that ha(?:ve|s) the ritual tag from any class/i.exec(plain);
+  if (ritual)
+    out.push({
+      id: 'rituals',
+      label: 'Rituals',
+      kind: 'spell',
+      count: String(COUNT[ritual[1].toLowerCase()]),
+      spellLevel: 1,
+      only: ['ritual'],
+    });
+  return out;
+}
+/** "must be from the enchantment and illusion schools, except one at each of 3rd, 8th, 14th and 20th level" */
+export function schoolLimit(text: string): Spellcasting['limit'] {
+  const plain = text.replace(/\*\*/g, '');
+  const m =
+    new RegExp(
+      `must (?:be|choose|come)\\b[^.\\n]{0,40}?\\b(${SCHOOLS})(?: (?:and|or) (${SCHOOLS}))?\\b[^.\\n]*?\\b(?:schools?|spells?)\\b`,
+      'i',
+    ).exec(plain) ?? undefined;
+  if (!m) return undefined;
+  const at =
+    /except (?:for )?one (?:spell )?at each of ([^.\n]*?)[- ]levels?|spells? you learn at ([^.\n]*?)[- ]levels?[^.\n]*? any school/i.exec(
+      plain,
+    );
+  const levels = new Set([...(at?.[1] ?? at?.[2] ?? '').matchAll(/\d+/g)].map(Number));
+  // "three spells, two of which must be": the third is free from the start
+  if (/three 1st-level [\w ]*?spells of your choice, two of which/i.test(plain)) levels.add(3);
+  return {
+    schools: [m[1], m[2]].filter(Boolean).map(cap),
+    free: stepFormula(Array.from({ length: 20 }, (_, i) => [...levels].filter((l) => l <= i + 1).length)),
+  };
+}
+/** What short sources leave out about these two. Only in the 2014 rules: the 2024 ones dropped the schools. */
+const FREE = 'step(classLevel, 3,1, 8,2, 14,3, 20,4)';
+const HELD: Record<string, Pick<Spellcasting, 'limit' | 'always'>> = {
+  'eldritch-knight': { limit: { schools: ['Abjuration', 'Evocation'], free: FREE } },
+  'arcane-trickster': { limit: { schools: ['Enchantment', 'Illusion'], free: FREE }, always: ['mage-hand'] },
+};
+/** The rules a subclass's own spellcasting comes with, from its text or, for the two everyone knows, from here. */
+function held(entry: { id: string; features?: Feature[] }, sc: Spellcasting, edition?: string): Spellcasting {
+  const text = (entry.features ?? []).map((f) => f.text).join('\n');
+  const known = edition === '2014' ? HELD[entry.id] : undefined;
+  const limit = sc.limit ?? schoolLimit(text) ?? known?.limit;
+  const always = sc.always ?? known?.always;
+  return limit === sc.limit && always === sc.always
+    ? sc
+    : { ...sc, ...(limit ? { limit } : {}), ...(always ? { always } : {}) };
+}
+
+/** The subclass with those rules in place. A limit with no schools in it says the DM wants none. */
+export function heldTo(s: Subclass, edition?: string): Subclass {
+  const spellcasting = s.spellcasting && held(s, s.spellcasting, edition);
+  return spellcasting === s.spellcasting ? s : { ...s, spellcasting };
+}
+
+/** Pact magic at a third of the pace, for pages that mention the table but lost it: [level, cantrips, spells, slot level] */
+const THIRD_PACT: Table = {
+  title: '',
+  head: ['Level', 'Cantrips Known', 'Spells Known', 'Slot Level'],
+  rows: [
+    [3, 2, 2, 1],
+    [5, 2, 3, 1],
+    [7, 2, 4, 2],
+    [9, 2, 5, 2],
+    [10, 3, 5, 2],
+    [11, 3, 6, 2],
+    [13, 3, 7, 3],
+    [15, 3, 8, 3],
+    [17, 3, 9, 3],
+    [19, 3, 10, 4],
+    [20, 3, 11, 4],
+  ].map(([level, ...cells]) => ({ level, cells: cells.map(String) })),
+};
 /** A subclass that brings spellcasting of its own has a table of the spells known at each level. */
 export function castingFrom(text: string): Spellcasting | undefined {
-  const t = levelTables(text).find((x) => x.head.some((h) => /spells known/i.test(h)));
+  const t =
+    levelTables(text).find((x) => x.head.some((h) => /spells known/i.test(h))) ??
+    (/spells known column/i.test(text) && /slots are the same level/i.test(text) && /at 3rd level/i.test(text)
+      ? THIRD_PACT
+      : undefined);
   if (!t) return undefined;
   const column = (re: RegExp) => {
     const i = t.head.findIndex((h) => re.test(h)) - 1;
@@ -268,13 +419,30 @@ export function withWidening<T extends Mechanics & { name: string; text: string;
     ...(w.choice ? { choices: [...(f.choices ?? []), w.choice] } : {}),
   };
 }
+const asksSpell = (x: unknown) => /"kind":"(?:spell|feat)"/.test(JSON.stringify(x ?? null));
+/** Asks for the spells a feature's text lets you pick, where nothing asks yet. */
+export function withPicks<T extends Mechanics & { name: string; text: string; choices?: Choice[] }>(
+  f: T,
+  find: Finder,
+): T {
+  if (!f.text || asksSpell(f.choices)) return f;
+  const picks = spellPicks(f.name, f.text, find).filter((p) => !f.choices?.some((c) => c.id === p.id));
+  return picks.length ? { ...f, choices: [...(f.choices ?? []), ...picks] } : f;
+}
 /** The same for a whole entry, and spellcasting for a subclass that has a table of its own. */
-export function withSpells<T extends Any>(entry: T, list: string, find: Finder, classCasts = false): T {
+export function withSpells<T extends Any>(
+  entry: T,
+  list: string,
+  find: Finder,
+  classCasts = false,
+  edition?: string,
+): T {
   let out: Any = entry;
-  if (list === 'feats') return withWidening(entry as unknown as Feature, find) as unknown as T;
+  const read = (f: Feature) => withPicks(withWidening(f, find), find);
+  if (list === 'feats') return read(entry as unknown as Feature) as unknown as T;
   const features = entry.features as Feature[] | undefined;
   if (features) {
-    const next = features.map((f) => withWidening(f, find));
+    const next = features.map(read);
     if (next.some((f, i) => f !== features[i])) out = { ...out, features: next };
   }
   if (
@@ -284,9 +452,19 @@ export function withSpells<T extends Any>(entry: T, list: string, find: Finder, 
     features?.some((f) => /spells known/i.test(f.text))
   ) {
     const spellcasting = castingFrom(features.map((f) => f.text).join('\n\n'));
-    if (spellcasting) out = { ...out, spellcasting };
+    // its cantrips are counted there, so they aren't asked for a second time
+    if (spellcasting)
+      out = {
+        ...out,
+        spellcasting,
+        features: (out.features as Feature[]).map((f) =>
+          /^(?:spellcasting|pact magic)\b/i.test(f.name) && asksSpell(f.choices)
+            ? { ...f, choices: f.choices!.filter((c) => c.kind !== 'spell') }
+            : f,
+        ),
+      };
   }
-  return out as T;
+  return (list === 'subclasses' ? heldTo(out as Subclass, edition) : out) as T;
 }
 /** Replaces spell ids the library knows under another name. Copies only what changes. */
 export function renamed<T>(x: T, spells: Record<string, unknown>, find: Finder): T {

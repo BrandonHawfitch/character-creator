@@ -168,6 +168,12 @@ export interface Choice {
   maxSpellLevel?: Formula;
   /** spell: only from these schools */
   schools?: string[];
+  /** spell: only rituals, spells with an attack roll, or spells that take an action */
+  only?: ('ritual' | 'attack' | 'action')[];
+  /** spell: a cantrip will do as well */
+  orCantrip?: boolean;
+  /** spell: one that is in the spellbook; `marked` ones still have to be prepared */
+  book?: 'ready' | 'marked';
   /** ability: whether one ability may be picked more than once */
   repeat?: boolean;
   /** already decided by whatever grants it, so never asked */
@@ -216,6 +222,10 @@ export interface Spellcasting {
   count: Formula;
   /** whose spell list */
   list: string;
+  /** spells of level 1 and up must be from these schools, apart from `free` of them */
+  limit?: { schools: string[]; free: Formula };
+  /** cantrips that come with it, and take up part of the number: an arcane trickster's mage hand */
+  always?: string[];
 }
 
 export interface GearChoice {
@@ -514,6 +524,8 @@ export interface Character {
   coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
   /** by class */
   spells: Record<string, { known: string[]; prepared: string[] }>;
+  /** spells the DM lets them have although the rules don't: "rogue/fireball", or a choice's key and the spell */
+  allowed?: string[];
   /** calculated values replaced by hand */
   overrides: Record<string, number>;
   /** what changes at the table */
@@ -662,6 +674,8 @@ export interface Caster {
   extra: Record<string, string>;
   lists: { id: string; source: string }[];
   missing: { id: string; source: string }[];
+  /** the only schools to learn from, and how many spells may be from others */
+  limit?: { schools: string[]; free: number };
 }
 
 export interface SkillStat extends Stat {
@@ -692,7 +706,7 @@ export interface Sheet {
   slots: number[];
   pact: { count: number; level: number } | null;
   /** spells that are always ready, with where from */
-  granted: { spell: string; source: string; ability: Ability; note?: string }[];
+  granted: { spell: string; source: string; ability: Ability; classId?: string; note?: string }[];
   resources: (Omit<Resource, 'max' | 'die' | 'shortRegain'> & {
     max: number;
     die?: number;

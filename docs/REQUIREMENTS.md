@@ -85,6 +85,8 @@ Status: **P** = in this prototype, **L** = later.
 
 ### 3.6 Spellbook
 - **F6.1 (P)** Per casting class: learn, prepare, search and filter, honouring each class's own method (known, prepared, wizard spellbook) and limits.
+- **F6.1a (P)** Some classes learn from certain schools only, apart from a few picks at set levels (2014 Arcane Trickster and Eldritch Knight). The picker counts those picks and, once they are used, offers only the class's own schools.
+- **F6.1b (P)** Picks that don't fit the rules (any more) are never removed. The sheet says which ones and why, with a link to choose again. The DM's exceptions can be kept, and are marked as house rules.
 - **F6.2 (P)** Always-prepared spells from subclasses and feats don't count towards limits.
 - **F6.3 (P)** Subclasses, species and features can add spells, or a whole class's list, to what a character may choose from. The picker names the source, and says which added spells are missing from the library.
 
