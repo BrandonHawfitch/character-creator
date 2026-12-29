@@ -209,6 +209,11 @@ textarea {
   border-radius: 8px;
   background: var(--bg);
 }
+/* beside text, a list is only as wide as it needs to be, so it never lies over the text */
+:has(> .grow) > select {
+  width: auto;
+  max-width: min(100%, 16rem);
+}
 textarea {
   min-height: 7rem;
   resize: vertical;

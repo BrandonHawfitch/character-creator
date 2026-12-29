@@ -28,12 +28,14 @@ import {
   useTitle,
 } from '../ui.tsx';
 import { Invite } from './dmmap/invite.tsx';
+import { Sample } from './campaigns.tsx';
 import { ToolsPanel } from './dmtools.tsx';
 import { PlayersSee } from './preview.tsx';
 import { ScreenControl } from './screenctl.tsx';
 import { DmTourney } from './dmtourney/index.tsx';
 import { FightPage } from './fight/index.tsx';
-import { HpBar, More } from './fight/parts.tsx';
+import { HpBar } from './fight/parts.tsx';
+import { More } from '../menu.tsx';
 
 interface Row {
   id: string;
@@ -238,7 +240,7 @@ function Encounters({ maps }: { maps: boolean }) {
           if (files.length)
             void run(
               async () => {
-                const wrong = 'isn’t a Loreforge encounter. Monsters are imported in the DM workshop.';
+                const wrong = 'isn’t a Loreforge encounter. Monsters are imported in the Workshop.';
                 const encounters = (await readFiles(files, 'loreforge.encounter', wrong)) as unknown as EncounterFile[];
                 for (const e of encounters)
                   await addGame({ format: 'loreforge.game', version: 1, name: '', made: '', encounters: [e] }, {});
@@ -266,9 +268,16 @@ function Encounters({ maps }: { maps: boolean }) {
             Prepare a fight with monsters from the library and your party, then run it from here: initiative, hit
             points, conditions and turns. Damage to a character changes their own sheet.
           </p>
-          <button class="primary" onClick={() => setMaking(true)}>
-            Make the first one
-          </button>
+          <div class="row">
+            <button class="primary" onClick={() => setMaking(true)}>
+              Make the first one
+            </button>
+            <Sample />
+          </div>
+          <p class="soft">
+            Players join from <a href="#/dm/settings">Table settings</a>, with a QR code. The question mark at the top
+            shows you around.
+          </p>
         </div>
       )}
       {running.length > 0 && (

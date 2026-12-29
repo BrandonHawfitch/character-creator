@@ -1,7 +1,9 @@
 **/node_modules
 dist
 .git
-docs
+docs/*
+# the app shows the guide
+!docs/GUIDE.md
 sources
 tests
 scripts
@@ -12,3 +14,5 @@ hub.json
 npm-debug.log*
 # Live data lives in a Docker volume, never in the image.
 data
+release
+private

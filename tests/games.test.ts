@@ -1,7 +1,7 @@
 /** Replacing a whole game with a newer file of it: only what changed is touched, what is gone goes, and it can be undone. */
-import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Store } from '../server/store.ts';
+import { assets } from '../server/assets.ts';
+import { Shelf } from '../server/shelf.ts';
 import { newCharacter } from '../shared/types.ts';
 import { type GameFile, keyOf, type Plan, readGame } from '../shared/game.ts';
 import { testApp } from './app.ts';
@@ -289,12 +289,12 @@ describe('a whole game', () => {
     const one = (id: string, text: string) => ({ ...pack(id, [feat('shared-feat', text)]) });
     // through the review page, where the DM picks the entries
     const saved = (x: object) => ask('POST', 'packs', x);
-    const now = (s: Store) => s.content('2014').content.feats['shared-feat'].text;
+    const now = (s: Shelf) => s.content('2014').content.feats['shared-feat'].text;
     // by name, the newer one would come first
     await saved(one('zz-old', 'Old.'));
     await new Promise((r) => setTimeout(r, 30));
     await saved(one('aa-new', 'New.'));
-    const fresh = () => new Store(pi.dir, path.join(import.meta.dirname, '../content'));
+    const fresh = () => new Shelf(pi.dir, assets);
     expect(now(fresh())).toBe('New.');
     await new Promise((r) => setTimeout(r, 30));
     await saved(one('zz-old', 'Old, but corrected.'));

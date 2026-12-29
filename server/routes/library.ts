@@ -1,10 +1,11 @@
 /** The library: what the browser gets, packs, and whole books. */
 import { HttpError, sendKept } from '../http.ts';
-import { withoutMonsters } from '../store.ts';
+import { withoutMonsters } from '../shelf.ts';
 import { type Pack, PACK_LISTS } from '../../shared/types.ts';
 import { edition, type Route } from './call.ts';
 
-export const library: Route = async ({ req, res, m, me, ok, json, dmOnly, parts }, { store, books, games }) => {
+export const library: Route = async ({ req, res, m, me, ok, json, dmOnly, parts }, { store, hub, games }) => {
+  const { books } = hub;
   const [a, id, sub, subId] = parts;
   if (a === 'content' && m === 'GET') {
     const c = store.content(edition(id));

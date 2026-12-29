@@ -276,9 +276,6 @@ body:has(.mapview) .toasts {
   font-size: 1.12rem;
 }
 @media (max-width: 640px), (orientation: landscape) and (max-height: 560px) {
-  body:has(.mapview) .top .themebtn {
-    display: none;
-  }
   body:has(.mapview) .top .brand {
     font-size: 0;
     gap: 0;
@@ -287,15 +284,11 @@ body:has(.mapview) .toasts {
     order: 0;
     flex: 1 1 0;
   }
-  body:has(.mapview) .top > button:last-child {
+  /* the map needs the room: these are on every other page */
+  body:has(.mapview) .top .userbtn,
+  body:has(.mapview) .top .cswitch {
     display: none;
   }
-  body:has(.mapview) .top .btn {
-    font-size: 0;
-    gap: 0;
-    padding: 0 0.4rem;
-  }
-  body:has(.mapview) .top .btn .icon,
   body:has(.mapview) .brand .icon {
     font-size: 1.0625rem;
   }

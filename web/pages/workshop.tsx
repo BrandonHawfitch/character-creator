@@ -3,9 +3,18 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { KIND_LIST, type Kind } from '../../shared/import/index.ts';
 import { mergePacks } from '../../shared/engine.ts';
 import { slug } from '../../shared/util.ts';
-import { EDITIONS, PACK_LISTS, type Content, type Edition, type Pack, type PackList } from '../../shared/types.ts';
+import {
+  EDITIONS,
+  PACK_LISTS,
+  type Content,
+  type Edition,
+  type Pack,
+  type PackList,
+  type PackRow,
+} from '../../shared/types.ts';
 import { api, contentChanged, loadContent } from '../api.ts';
-import { useNews } from '../live.ts';
+import { useFresh, useNews } from '../live.ts';
+import { dots, More } from '../menu.tsx';
 import { unfinished } from '../../shared/unfinished.ts';
 import { blank, EntryForm, ONE } from '../editor/index.tsx';
 import { ReportView, TestDrive, useReport } from '../report.tsx';
@@ -13,7 +22,7 @@ import { Confirm, Edition_, errorText, go, Icon, Note, Segmented, useApp, useTab
 import { EditionPick, startWith } from '../rules.tsx';
 import { Books } from './books.tsx';
 import { ToolSwitches } from './dmtools.tsx';
-import { GameFilePage } from './gamefile.tsx';
+import { GameFilePage, saveFile } from './gamefile.tsx';
 import { ImportPage } from './import.tsx';
 import { LISTS } from './library/index.tsx';
 
@@ -38,12 +47,12 @@ const ABOUT: Record<PackList, string> = {
 export function Workshop({ path }: { path: string[] }) {
   const { me } = useApp();
   const [tab, a, b, c] = path;
-  useTitle('DM workshop');
+  useTitle('Workshop');
   useTabInView(tab);
   if (me.role !== 'dm')
     return (
       <div class="stack">
-        <h1>DM workshop</h1>
+        <h1>Workshop</h1>
         <Note>
           Only a DM can create, import or change content. A DM can change your role under their name, at the top right.
         </Note>
@@ -63,7 +72,7 @@ export function Workshop({ path }: { path: string[] }) {
   return (
     <div class="stack">
       <div class="pagehead" style={{ marginBottom: 0 }}>
-        <h1>DM workshop</h1>
+        <h1>Workshop</h1>
       </div>
       <nav class="tabs plain" aria-label="Workshop">
         {(
@@ -341,7 +350,7 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
       <div class="pagehead" style={{ marginBottom: 0 }}>
         <div>
           <p>
-            <a href={isNew ? '#/workshop' : back}>{isNew ? 'DM workshop' : 'Back to the library'}</a>
+            <a href={isNew ? '#/workshop' : back}>{isNew ? 'Workshop' : 'Back to the library'}</a>
           </p>
           <h1>{e.name || `New ${ONE[list].toLowerCase()}`}</h1>
           <p>
@@ -453,72 +462,123 @@ function EditPage({ edition, list, id }: { edition: Edition; list: PackList; id:
 }
 
 function Packs() {
-  const { me, say, profiles } = useApp();
+  const { me, say, campaigns, campaign } = useApp();
   const [edition, setEdition] = useState<Edition>(startWith(me));
-  const { packs, load } = usePacks(edition);
-  const [gone, setGone] = useState<Pack | null>(null);
-  const save = (p: Pack) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
-    a.download = `${p.id}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const f = useFresh<PackRow[]>(
+    () => api('GET', `campaigns/${campaign}/packs`),
+    (w) => w === 'content' || w === 'character',
+  );
+  const [gone, setGone] = useState<PackRow | null>(null);
+  const [off, setOff] = useState<PackRow | null>(null);
+  const here = campaigns.find((c) => c.id === campaign)?.name ?? 'this campaign';
+  const run = async (g: () => Promise<unknown>, done: string) => {
+    try {
+      await g();
+      contentChanged();
+      f.again();
+      say(done);
+    } catch (e) {
+      say(errorText(e), true);
+    }
   };
+  const use = (p: PackRow, on: boolean) =>
+    void run(
+      () => api('PUT', `campaigns/${campaign}/packs/${encodeURIComponent(p.id)}`, { on }),
+      on ? `${p.name} is used here now.` : `${p.name} isn’t used here any more.`,
+    );
+  const rows = f.v?.filter((p) => p.edition === edition);
   return (
     <div class="stack">
       <EditionPick v={edition} set={setEdition} />
       <p class="soft">
-        A pack is one JSON file of content. Where two packs have the same entry, the lower one is used. To update a
-        pack, choose its newer file under <a href="#/workshop/import">Import</a>.
+        A pack is one JSON file of content, shared by all campaigns. The switch says whether {here} uses it. Where two
+        packs have the same entry, the lower one is used. To update a pack, choose its newer file under{' '}
+        <a href="#/workshop/import">Import</a>.
       </p>
+      {f.error ? <Note bad>{errorText(f.error)}</Note> : null}
       <section class="panel">
-        {packs?.map((p) => (
-          <div class="line" key={p.id}>
+        <div class="line">
+          <span class="grow">
+            <b>The {edition} free rules (SRD)</b>
+            <br />
+            <small>Built in, and always on.</small>
+          </span>
+        </div>
+        {rows?.map((p) => (
+          <div class={`line packrow${p.on ? '' : ' off'}`} key={p.id}>
+            <label class="switch" data-tip={p.on ? `${here} uses it` : `${here} doesn’t use it`}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={`Use ${p.name} in ${here}`}
+                checked={p.on}
+                onChange={(e) => {
+                  if (p.on && p.by.length) {
+                    e.currentTarget.checked = true;
+                    setOff(p);
+                  } else use(p, !p.on);
+                }}
+              />
+            </label>
             <span class="grow">
               <b>{p.name}</b>
-              {p.id.startsWith('srd') && <small> built in</small>}
               {p.synced && <small> synced from Open5e</small>}
               <br />
               <small>
-                {PACK_LISTS.filter((l) => p[l]?.length)
-                  .map(
-                    (l) =>
-                      `${p[l]!.length} ${(p[l]!.length === 1 ? ONE[l].replace(/ or .*/, '') : LISTS[l]).toLowerCase()}`,
-                  )
+                {p.has
+                  .map(([l, n]) => `${n} ${(n === 1 ? ONE[l].replace(/ or .*/, '') : LISTS[l]).toLowerCase()}`)
                   .join(', ')}
-                {p.addedBy && `. Added by ${profiles.find((x) => x.id === p.addedBy)?.name ?? 'someone'}`}
+                {p.addedBy && `. Added by ${p.addedBy}`}
+                {p.by.length > 0 && `. Used by ${listed(p.by)}`}
               </small>
             </span>
-            <button onClick={() => save(p)} aria-label={`Export ${p.name}`}>
-              Export
-            </button>
-            {!p.id.startsWith('srd') && (
-              <button class="danger" onClick={() => setGone(p)} aria-label={`Delete ${p.name}`}>
-                Delete
-              </button>
-            )}
+            <More
+              label={dots}
+              name={`More for ${p.name}`}
+              items={[
+                [
+                  'Export',
+                  () =>
+                    void api<Pack>('GET', `packs/${encodeURIComponent(p.id)}`).then(
+                      (x) => saveFile(p.id, JSON.stringify(x, null, 2)),
+                      (e) => say(errorText(e), true),
+                    ),
+                ],
+                ['Delete…', () => setGone(p)],
+              ]}
+            />
           </div>
-        )) ?? <p>Loading…</p>}
+        ))}
+        {!rows && !f.error && <p>Loading…</p>}
       </section>
+      {off && (
+        <Confirm
+          title={`Stop using ${off.name} here?`}
+          yes="Switch it off"
+          onClose={() => setOff(null)}
+          onYes={() => use(off, false)}
+        >
+          <p>
+            {listed(off.by)} {off.by.length === 1 ? 'has' : 'have'} something from it, which won’t count until you
+            switch it on again. Nothing on their {off.by.length === 1 ? 'sheet' : 'sheets'} is deleted.
+          </p>
+        </Confirm>
+      )}
       {gone && (
         <Confirm
           title={`Delete ${gone.name}?`}
           yes="Delete"
           onClose={() => setGone(null)}
-          onYes={async () => {
-            try {
-              await api('DELETE', `packs/${gone.id}`);
-              contentChanged();
-              await load();
-              say('Deleted.');
-            } catch (e) {
-              say(errorText(e), true);
-            }
-          }}
+          onYes={() => void run(() => api('DELETE', `packs/${encodeURIComponent(gone.id)}`), 'Deleted.')}
         >
-          <p>Characters that use it lose what it gave them. The file moves to the server’s trash folder.</p>
+          <p>
+            Characters that use it lose what it gave them. The file moves to the server’s trash folder.
+            {gone.others > 0 &&
+              ` ${gone.others === 1 ? 'Another campaign uses' : `${gone.others} other campaigns use`} it as well. To only stop using it here, turn its switch off instead.`}
+          </p>
         </Confirm>
       )}
     </div>
   );
 }
+const listed = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));

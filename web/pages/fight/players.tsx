@@ -3,7 +3,8 @@ import { type Combatant, nameOf } from '../../../shared/fight/index.ts';
 import type { MapOp } from '../../../shared/map/index.ts';
 import { api } from '../../api.ts';
 
-import { type Do, type Full, Pop } from './parts.tsx';
+import { type Do, type Full } from './parts.tsx';
+import { Pop } from '../../menu.tsx';
 import { errorText, Icon, Segmented, useApp } from '../../ui.tsx';
 
 /** Everything about what players see of this map and may do on it, behind one button that says how it is now. */

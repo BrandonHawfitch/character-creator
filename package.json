@@ -1,8 +1,10 @@
 {
   "name": "loreforge",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "A Dungeons & Dragons 5e character creator and play tracker for a home server.",
+  "description": "Characters, fights and maps for Dungeons & Dragons, on everyone's own device.",
+  "author": "Brandon Hawfitch",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -12,8 +14,8 @@
     "dev": "vite",
     "dev:server": "node --watch-path=server --watch-path=shared server/index.ts",
     "build": "vite build",
-    "deploy": "node scripts/deploy-pi.ts",
-    "deploy:data": "node scripts/deploy-pi.ts --data",
+    "package": "node scripts/package/index.ts",
+    "package:check": "node scripts/package/check.ts",
     "content": "node scripts/build-content.ts",
     "check-import": "node scripts/check-import.ts",
     "export-content": "node scripts/export-content.ts",
@@ -31,6 +33,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "preact": "^10.29.8",
+    "resedit": "^3.1.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

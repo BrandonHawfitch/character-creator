@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'preact/hooks';
 import { compute } from '../shared/engine.ts';
 import type { Content } from '../shared/types.ts';
-import { type Live, loadContent, openCharacter } from './api.ts';
+import { ApiError, type Live, loadContent, openCharacter } from './api.ts';
 import { useNews } from './live.ts';
 import { errorText } from './ui.tsx';
 
@@ -10,11 +10,13 @@ export function useCharacter(id: string | undefined) {
   const [live, setLive] = useState<Live | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState('');
+  const [elsewhere, setElsewhere] = useState('');
   const [, bump] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     let un = () => {};
     setLive(null);
     setError('');
+    setElsewhere('');
     if (!id) return;
     let gone = false;
     (async () => {
@@ -27,6 +29,7 @@ export function useCharacter(id: string | undefined) {
         setContent(k.content);
       } catch (e) {
         setError(errorText(e));
+        if (e instanceof ApiError && e.status === 404) setElsewhere(e.data?.campaign ?? '');
       }
     })();
     return () => {
@@ -45,5 +48,5 @@ export function useCharacter(id: string | undefined) {
   });
   const sheet = useMemo(() => (c && content ? compute(c, content) : null), [c, content]);
   if (live && sheet) live.max = sheet.hp.value;
-  return { live, c, content, sheet, error };
+  return { live, c, content, sheet, error, /** the campaign they are in, when it isn't this one */ elsewhere };
 }

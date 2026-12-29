@@ -110,7 +110,7 @@ export function Library({ path }: { path: string[] }) {
           {dm && (
             <a class="btn onlywide" href="#/workshop">
               <Icon n="edit" />
-              DM workshop
+              Workshop
             </a>
           )}
         </div>

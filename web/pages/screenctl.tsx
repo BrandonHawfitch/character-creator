@@ -14,7 +14,7 @@ import { api } from '../api.ts';
 import { useStage, type StageAnswer } from '../stage.tsx';
 import { Confirm, Dialog, errorText, Field, Icon, Note, useApp } from '../ui.tsx';
 import { upload } from './dmtools.tsx';
-import { More } from './fight/parts.tsx';
+import { More } from '../menu.tsx';
 import { TablePreview } from './preview.tsx';
 
 const VIEWS: [Exclude<Mode, 'scene'>, string, string][] = [

@@ -4,7 +4,7 @@ import { byTeams, gameOf, isOpen, pool, type Side, type Tourney, type Trial } fr
 
 import type { Ask } from './index.tsx';
 import { ResultForm } from './result.tsx';
-import { More } from '../fight/parts.tsx';
+import { More } from '../../menu.tsx';
 import { Pool, type Send } from '../tourney.tsx';
 import { Left } from '../../posts.tsx';
 import { Field, Icon, Note } from '../../ui.tsx';

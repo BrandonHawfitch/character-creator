@@ -1,4 +1,5 @@
 /** Laying a picture under the grid. */
+import { asThem } from '../../as.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Encounter } from '../../../shared/fight/index.ts';
 import { MAX_SIDE, type Picture } from '../../../shared/map/index.ts';
@@ -14,7 +15,7 @@ const toBlob = (c: HTMLCanvasElement, type: string) =>
   );
 
 const upload = async (url: string, body: Blob) => {
-  const r = await fetch(`/api/${url}`, {
+  const r = await fetch(asThem(`/api/${url}`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body,
@@ -43,7 +44,7 @@ export function Lay({ e, act, onClose, inline }: { e: Encounter; act: Do; onClos
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   useEffect(() => {
     if (had)
-      fetch(`/api/maps/${had.source}/source`)
+      fetch(asThem(`/api/maps/${had.source}/source`))
         .then(async (r) => {
           if (r.ok) setImg(await createImageBitmap(await r.blob()));
         })

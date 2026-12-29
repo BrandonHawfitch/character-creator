@@ -19,7 +19,8 @@ import {
 import type { Profile } from '../shared/types.ts';
 import { no } from './http.ts';
 import { Album } from './pictures.ts';
-import { newId, writeJson, type Store } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 import { id, words } from './fields.ts';
 
 const value = z.number().int().min(-1_000_000).max(1_000_000);

@@ -12,10 +12,10 @@ import './styles/posts.css';
 import './styles/stage.css';
 import './styles/contest.css';
 import './styles/handbook.css';
-import { Component, render, type ComponentChildren } from 'preact';
+import { Component, render, type ComponentChildren, type ComponentType } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api, contentChanged, flushAll, forget, heard, type AppState } from './api.ts';
-import { AS } from './as.ts';
+import { AS, campaign, setCampaign } from './as.ts';
 import { connect, useFresh, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage } from './pages/screen.tsx';
@@ -38,11 +38,14 @@ import {
   Note,
   rollD20,
   rollDice,
+  useApp,
   type AppCtx,
   type Roll,
 } from './ui.tsx';
 import { Builder } from './pages/build.tsx';
-import { Gate, Home, Settings } from './pages/home.tsx';
+import { CampaignsPage, CampaignSwitch } from './pages/campaigns.tsx';
+import { Gate } from './pages/gate.tsx';
+import { Home } from './pages/home.tsx';
 import { LevelPage } from './pages/level.tsx';
 import { Library } from './pages/library/index.tsx';
 import { Workshop } from './pages/workshop.tsx';
@@ -50,6 +53,10 @@ import { CreaturePage } from './pages/creature.tsx';
 import { useCharacter } from './character.ts';
 import { useReminder } from './remind.tsx';
 import { setTipRules, TipLayer } from './tips.tsx';
+import { Settings } from './pages/settings.tsx';
+import { noteSlip } from './about.tsx';
+import { Pop } from './menu.tsx';
+import { Tour, type TourName, tourOf } from './tour.tsx';
 import { SheetPage, TABS, type Tab } from './pages/sheet.tsx';
 
 const theme = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
@@ -93,22 +100,131 @@ function HandbookLink({ on, dm }: { on: boolean; dm: boolean }) {
     </a>
   );
 }
+/** A page that is only fetched when someone opens it. */
+function Later({
+  load,
+  path,
+}: {
+  load: () => Promise<{ default: ComponentType<{ path: string[] }> }>;
+  path: string[];
+}) {
+  const [Page, setPage] = useState<ComponentType<{ path: string[] }>>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    load().then(
+      (m) => setPage(() => m.default),
+      () => setError('This page couldn’t be loaded. Refresh to try again.'),
+    );
+  }, []);
+  return error ? <Note bad>{error}</Note> : Page ? <Page path={path} /> : <p>Loading…</p>;
+}
+function HelpMenu({ tour, start }: { tour?: TourName; start: (t: TourName) => void }) {
+  return (
+    <div class="helpbtn">
+      <Pop label={<Icon n="ask" />} name="Help" tip="Help with this page" class="cmenu">
+        {(close) => (
+          <>
+            {tour && (
+              <button
+                class="quiet"
+                onClick={() => {
+                  close();
+                  start(tour);
+                }}
+              >
+                Show me around
+              </button>
+            )}
+            <a class="btn quiet" href="#/guide" onClick={close}>
+              Guide
+            </a>
+            <a class="btn quiet" href="#/profile/about" onClick={close}>
+              About and version
+            </a>
+          </>
+        )}
+      </Pop>
+    </div>
+  );
+}
+function UserMenu({ dark, flip, here }: { dark: boolean; flip: () => void; here: boolean }) {
+  const { me, reload } = useApp();
+  return (
+    <div class="userbtn">
+      <Pop
+        name={`${me.name}: settings and profile`}
+        label={
+          <>
+            <span class="sigil tiny" style={{ '--c': me.color } as any} aria-hidden="true">
+              {me.name[0].toUpperCase()}
+            </span>
+            <span class="cname">{me.name}</span>
+          </>
+        }
+        class="cmenu"
+      >
+        {(close) => (
+          <>
+            <a class="btn quiet" href="#/profile" aria-current={here ? 'page' : undefined} onClick={close}>
+              <Icon n="gear" />
+              Settings
+            </a>
+            <a class="btn quiet" href="#/campaigns" onClick={close}>
+              <Icon n="book" />
+              Campaigns
+            </a>
+            <button
+              class="quiet"
+              onClick={() => {
+                close();
+                flip();
+              }}
+            >
+              <Icon n="theme" />
+              {dark ? 'Light theme' : 'Dark theme'}
+            </button>
+            <button
+              class="quiet"
+              onClick={async () => {
+                await flushAll();
+                await api('POST', 'logout', {});
+                forget();
+                location.hash = '#/';
+                await reload();
+              }}
+            >
+              <Icon n="abilities" />
+              Switch profile
+            </button>
+          </>
+        )}
+      </Pop>
+    </div>
+  );
+}
 function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState('');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [mode, setMode] = useState<AppCtx['mode']>('normal');
   const [dark, setDark] = useState(theme === 'dark');
+  const [tour, setTour] = useState<TourName | null>(null);
   const n = useRef(0);
   const route = useRoute();
   // a new page starts at the top; switching tabs beside the fixed column on a wide screen doesn't jump
-  const place = `${route[0] ?? ''}/${route[1] ?? ''}/${route[0] === 'handbook' ? '' : TABS.includes((route[2] ?? 'play') as Tab) && matchMedia('(min-width: 960px)').matches ? '' : (route[2] ?? '')}`;
+  const place = `${route[0] ?? ''}/${route[1] ?? ''}/${route[0] === 'handbook' || route[0] === 'guide' ? '' : TABS.includes((route[2] ?? 'play') as Tab) && matchMedia('(min-width: 960px)').matches ? '' : (route[2] ?? '')}`;
   useEffect(() => {
     scrollTo(0, 0);
   }, [place]);
   const reload = useCallback(async () => {
     try {
       const next = await api<AppState>('GET', 'state');
+      // the server says which campaign it is, when the one asked for is gone or none was named
+      const at = next.campaign ?? 'none';
+      if (next.me && at !== campaign()) {
+        setCampaign(at);
+        forget();
+      }
       setState((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
       setError('');
     } catch (e) {
@@ -140,7 +256,7 @@ function App() {
     if (screen || !meId) return;
     contentChanged();
     return connect('/api/live');
-  }, [meId, state?.me?.role, screen]);
+  }, [meId, state?.me?.role, state?.campaign, screen]);
   useNews((what, d) => {
     // someone joined, left or was renamed; hello also comes after a gap
     if (what === 'people' || what === 'hello') void reload();
@@ -164,11 +280,24 @@ function App() {
       </main>
     );
   setTipRules(state.me?.rules);
-  if (!state.me) return <Gate state={state} reload={reload} joining={route[0] === 'join'} />;
+  if (!state.me)
+    return (
+      <Gate state={state} reload={reload} code={route[0] === 'join' ? (route[1] ?? '').toUpperCase() : undefined} />
+    );
   const ctx: AppCtx = {
     me: state.me,
     profiles: state.profiles,
     reload,
+    campaigns: state.campaigns,
+    campaign: state.campaign,
+    mayRun: state.mayRun,
+    enter: async (id, home) => {
+      await flushAll();
+      setCampaign(id);
+      forget();
+      await reload();
+      if (home) location.hash = '#/';
+    },
     mode,
     setMode,
     say: (text, bad) => toast({ text, bad }, bad ? 7000 : 4000),
@@ -208,10 +337,14 @@ function App() {
       <InboxPage />
     ) : a === 'join' && id ? (
       <JoinPage code={id.toUpperCase()} />
+    ) : a === 'campaigns' ? (
+      <CampaignsPage path={route.slice(1)} />
+    ) : a === 'guide' ? (
+      <Later load={() => import('./pages/guide.tsx')} path={route.slice(1)} />
     ) : a === 'profile' ? (
-      <Settings dark={dark} flip={flip} />
+      <Settings dark={dark} flip={flip} about={id === 'about'} />
     ) : (
-      <Home />
+      <Home tour={() => setTour('start')} />
     );
   const nav = (h: string, t: string, on: boolean) => (
     <a href={h} aria-current={on ? 'page' : undefined}>
@@ -220,12 +353,13 @@ function App() {
   );
   return (
     <AppContext.Provider value={ctx}>
-      <PostsProvider key={`${state.me.id} ${state.me.role}`}>
+      <PostsProvider key={`${state.me.id} ${state.me.role} ${state.campaign}`}>
         <header class="top">
           <a class="brand" href="#/">
             <Icon n="d20" />
             Loreforge
           </a>
+          {!AS && <CampaignSwitch />}
           <nav aria-label="Main">
             {nav('#/', 'Characters', !a || a === 'c')}
             {nav('#/library', 'Library', a === 'library')}
@@ -235,47 +369,24 @@ function App() {
                 {nav('#/workshop', 'Workshop', a === 'workshop' || a === 'import')}
               </>
             ) : (
-              <>
-                {nav('#/table', 'Table', a === 'table')}
-                {nav('#/map', 'Map', a === 'map' || a === 'join')}
-              </>
+              state.campaign && (
+                <>
+                  {nav('#/table', 'Table', a === 'table')}
+                  {nav('#/map', 'Map', a === 'map' || a === 'join')}
+                </>
+              )
             )}
-            <HandbookLink on={a === 'handbook'} dm={state.me.role === 'dm'} />
+            {state.campaign && <HandbookLink on={a === 'handbook'} dm={state.me.role === 'dm'} />}
           </nav>
-          {!AS && (
-            <button
-              class="themebtn iconbtn"
-              onClick={flip}
-              aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
-            >
-              <Icon n="theme" />
-            </button>
-          )}
           <InboxButton />
-          <a class="btn quiet" href="#/profile" data-tip="Your profile, tooltips and appearance">
-            <Icon n="gear" />
-            {state.me.name}
-          </a>
-          {!AS && (
-            <button
-              class="quiet"
-              onClick={async () => {
-                await flushAll();
-                await api('POST', 'logout', {});
-                forget();
-                location.hash = '#/';
-                await reload();
-              }}
-            >
-              Switch
-            </button>
-          )}
+          <HelpMenu tour={tourOf(route, state.me.role === 'dm')} start={setTour} />
+          {AS ? <b>{state.me.name}</b> : <UserMenu dark={dark} flip={flip} here={a === 'profile'} />}
         </header>
         <Calls page={a} view={id} sub={sub} />
         <ShowingBar page={a} />
         <main>
           <Catch
-            key={a === 'library' || a === 'handbook' ? a : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}
+            key={`${state.campaign} ${a === 'library' || a === 'handbook' || a === 'guide' ? a : a === 'dm' ? route.slice(0, 3).join('/') : route.join('/')}`}
           >
             {state.problems.map((p) => (
               <Note bad key={p}>
@@ -285,6 +396,7 @@ function App() {
             {page}
           </Catch>
         </main>
+        {tour && <Tour key={tour} name={tour} onClose={() => setTour(null)} />}
         <Toasts list={toasts} />
         <TipLayer />
       </PostsProvider>
@@ -331,6 +443,7 @@ class Catch extends Component<{ children: ComponentChildren }, { e?: Error }> {
   state: { e?: Error } = {};
   componentDidCatch(e: Error) {
     console.error(e);
+    noteSlip(e);
     this.setState({ e });
   }
   render() {
@@ -347,8 +460,13 @@ class Catch extends Component<{ children: ComponentChildren }, { e?: Error }> {
 }
 
 function CharacterPage({ id, view, step }: { id: string; view?: string; step?: string }) {
-  const { live, c, content, sheet, error } = useCharacter(id);
-  if (error)
+  const { enter } = useApp();
+  const { live, c, content, sheet, error, elsewhere } = useCharacter(id);
+  // a link to someone in another campaign opens that one
+  useEffect(() => {
+    if (elsewhere) void enter(elsewhere);
+  }, [elsewhere]);
+  if (error && !elsewhere)
     return (
       <div class="stack">
         <Note bad>{error}</Note>

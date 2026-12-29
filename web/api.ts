@@ -3,7 +3,7 @@ import { asThem } from './as.ts';
 import { mergePacks } from '../shared/engine.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import type { ImportResult } from '../shared/import/index.ts';
-import type { Character, Content, Edition, Pack, Profile } from '../shared/types.ts';
+import type { CampaignCard, Character, Content, Edition, Pack, Profile } from '../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -24,15 +24,18 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
       ...init,
     });
   } catch {
-    throw new ApiError(0, 'Can’t reach the server. Check that the Pi is on and you’re on the same network.', null);
+    throw new ApiError(0, 'Can’t reach Loreforge. Check that it’s running and that you’re on the same network.', null);
   }
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new ApiError(r.status, data?.error ?? `The server answered with an error (${r.status}).`, data);
   return data;
 }
 export interface AppState {
-  profiles: Profile[];
-  me: Profile | null;
+  /** in the open campaign; everyone, before someone has chosen who they are */ profiles: Profile[];
+  /** with the role they have in the open campaign */ me: Profile | null;
+  campaigns: CampaignCard[];
+  /** the open one */ campaign: string | null;
+  mayRun: boolean;
   problems: string[];
 }
 

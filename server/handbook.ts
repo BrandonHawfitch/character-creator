@@ -7,7 +7,8 @@ import type { Profile } from '../shared/types.ts';
 import { id, words } from './fields.ts';
 import { no } from './http.ts';
 import { Album } from './pictures.ts';
-import { newId, type Store, writeJson } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 
 const doc = z.object({
   id,

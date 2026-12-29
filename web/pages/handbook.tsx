@@ -251,11 +251,13 @@ const Who = ({ to }: { to: string[] }) => {
   return <>{l.length ? `Only ${l.join(', ')} can read this` : 'Only you can read this'}</>;
 };
 
-const Contents = ({
+export const Contents = ({
   doc,
+  base = `#/handbook/${doc.id}`,
   onGo,
 }: {
   doc: { id: string; title: string; parts: ReturnType<typeof parts> };
+  /** the address its parts are under */ base?: string;
   onGo?: () => void;
 }) => {
   const l = doc.parts.filter((p) => p.id);
@@ -270,7 +272,7 @@ const Contents = ({
         .map((p) => (
           <li key={p.id} class={p.level > low ? 'sub' : ''}>
             <a
-              href={`#/handbook/${doc.id}/${p.id}`}
+              href={`${base}/${p.id}`}
               onClick={() => {
                 onGo?.();
                 // the same address again would do nothing
@@ -286,20 +288,23 @@ const Contents = ({
 };
 
 /** Only links that go somewhere harmless: other pages on the web, and places in the handbook. */
+const NONE: Book = { docs: [], pictures: {} };
 const web = (to: string) => /^https?:\/\//i.test(to);
 
-function Markdown({
+export function Markdown({
   blocks,
   doc,
   title,
-  book,
+  book = NONE,
   dm,
+  base = `#/handbook/${doc}`,
 }: {
   blocks: Block[];
   doc: string;
   title: string;
-  book: Book;
-  dm: boolean;
+  book?: Book;
+  dm?: boolean;
+  base?: string;
 }) {
   const pic = (src: string, alt: string) => {
     const id = book.pictures[fileOf(src)];
@@ -316,7 +321,7 @@ function Markdown({
           {text}
         </a>
       );
-    if (to.startsWith('#')) return <a href={`#/handbook/${doc}/${to.slice(1)}`}>{text}</a>;
+    if (to.startsWith('#')) return <a href={`${base}/${to.slice(1)}`}>{text}</a>;
     const other = book.docs.find((d) => d.file && d.file.toLowerCase() === fileOf(to));
     const at = to.split('#')[1];
     return other ? <a href={`#/handbook/${other.id}${at ? `/${at}` : ''}`}>{text}</a> : <>{text}</>;
@@ -418,7 +423,7 @@ function Upload({ docs, act, again }: { docs: Doc[]; act: (b: object) => Promise
         }),
       );
       for (const p of pics) {
-        const r = await fetch(`/api/handbook/picture/${encodeURIComponent(p.name)}`, {
+        const r = await fetch(asThem(`/api/handbook/picture/${encodeURIComponent(p.name)}`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
           body: p,

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from './http.ts';
-import { newId } from './store.ts';
+import { newId } from './shelf.ts';
 
 interface Head {
   cols: number;

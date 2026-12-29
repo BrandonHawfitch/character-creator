@@ -28,11 +28,11 @@ import type { Encounter } from '../shared/fight/index.ts';
 import { diffPack, type Kept, same, type Touch } from '../shared/connect.ts';
 import { checkPack } from '../shared/schema.ts';
 import { type OptionSet, type Pack, PACK_LISTS } from '../shared/types.ts';
-import type { Did, Prospect } from './connected.ts';
+import type { App } from './campaign.ts';
+import type { Did, Fight, Prospect } from './connected.ts';
 import type { Added, GameFiles, Placed } from './game.ts';
 import { no } from './http.ts';
-import type { App } from './routes/call.ts';
-import { newId, sha, writeJson } from './store.ts';
+import { newId, sha, writeJson } from './shelf.ts';
 
 const row = z.object({
   part: z.enum(ALL_PARTS as [Part, ...Part[]]),
@@ -69,7 +69,7 @@ interface Backup {
 }
 
 /** What differs between two copies of the same thing without meaning anything. */
-const IDLE = new Set(['rev', 'created', 'updated', 'made', 'addedBy', 'ownerId', 'image']);
+const IDLE = new Set(['rev', 'created', 'updated', 'made', 'addedBy', 'ownerId', 'campaign', 'image']);
 const plain = (v: unknown, top = true): unknown =>
   Array.isArray(v)
     ? v.map((x) => plain(x, false))
@@ -121,16 +121,16 @@ const KEEP_FILES = 30 * 60_000;
 
 export class Games {
   private games: Record<string, Rec> = {};
-  private app: Omit<App, 'game' | 'games'>;
+  private app: App;
   private files: GameFiles;
   private file: string;
   private dir: string;
   /** files that were looked at and may be said yes to in a moment */
   private open = new Map<string, { f: GameFile; at: number }>();
 
-  constructor(app: Omit<App, 'game' | 'games'>, files: GameFiles, data: string) {
+  constructor(app: App, data: string) {
     this.app = app;
-    this.files = files;
+    this.files = app.game;
     this.file = path.join(data, 'games.json');
     this.dir = path.join(data, 'backups');
     try {
@@ -139,6 +139,16 @@ export class Games {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
         app.store.problems.push('games.json couldn’t be read, so the app no longer knows which files games came from.');
     }
+  }
+  /** The packs that came with the games here. */
+  packs = () =>
+    Object.values(this.games).flatMap((g) => Object.values(g.rows).flatMap((r) => (r.part === 'packs' ? [r.to] : [])));
+  /** Of everyone and everything a change to the library reaches: what is in this campaign, and how much is elsewhere. */
+  private near(people: Touch[], fights: Fight[]) {
+    const mine = people.filter((p) => this.app.store.characters.has(p.id));
+    const here = fights.filter((f) => f.at === this.app).map((f) => f.name);
+    const elsewhere = people.length - mine.length + fights.length - here.length;
+    return { people: mine, fights: here, ...(elsewhere ? { elsewhere } : {}) };
   }
   private async keep(id: string, r: Rec | undefined) {
     const next = { ...this.games };
@@ -243,11 +253,14 @@ export class Games {
       gone.set(k, { ...r, ...(touched ? { touched } : {}), ...(busy ? { busy } : {}) });
     };
     const inFile = new Set(rows.map(keyOf));
+    const shared = this.app.hub.packsElsewhere(this.app);
     for (const [k, r] of Object.entries(had?.rows ?? {})) {
       if (inFile.has(k)) continue;
       const at = keyOf({ part: r.part, id: r.to });
       // a character that a player has made their own stays, unless the file itself says it goes
       if (r.part === 'characters' && !this.dms(r.to)) continue;
+      // a game in another campaign has it too
+      if (r.part === 'packs' && shared.has(r.to)) continue;
       leave(r.part, r.to, here.print(at) !== r.mark);
     }
     for (const r of Array.isArray(f.retired) ? f.retired : []) {
@@ -269,7 +282,7 @@ export class Games {
       new Set([...rows, ...gone.values()].filter((r) => r.part === 'packs').map((r) => r.id)),
     );
     const leaving = [...gone.values()].filter((r) => r.part === 'packs').map((r) => r.id);
-    const then = this.app.connected.prospect(
+    const then = this.app.hub.connected.prospect(
       put,
       new Set([...leaving, ...others.filter((o) => o.whole).map((o) => o.id)]),
       new Set(out.flatMap((r) => (r.part === 'characters' && r.to ? [r.to] : []))),
@@ -298,8 +311,7 @@ export class Games {
       ...(had && Object.keys(had.rows).length ? { had: { made: had.made, added: had.added } } : {}),
       rows: out,
       gone: [...gone.values()],
-      people: then.people,
-      fights: then.fights,
+      ...this.near(then.people, then.fights),
       others,
       edited: this.edited(put),
       ...(starts && this.app.tourney.played ? { results: true } : {}),
@@ -309,11 +321,7 @@ export class Games {
   private others(put: Pack[], not: ReadonlySet<string>): Other[] {
     const { store } = this.app;
     const ours = put.filter((p) => !p.id.startsWith('homebrew-'));
-    const elsewhere = new Set(
-      Object.values(this.games).flatMap((g) =>
-        Object.values(g.rows).flatMap((r) => (r.part === 'packs' ? [r.to] : [])),
-      ),
-    );
+    const elsewhere = new Set([...this.packs(), ...this.app.hub.packsElsewhere(this.app)]);
     return [...store.packs.values()].flatMap((q): Other[] => {
       const from = ours.filter((p) => p.edition === q.edition);
       if (!from.length || not.has(q.id) || q.id.startsWith('homebrew-') || q.synced) return [];
@@ -356,29 +364,24 @@ export class Games {
   }
   private dms(id: string) {
     const c = this.app.store.characters.get(id);
-    return this.app.auth.list().find((p) => p.id === c?.ownerId)?.role === 'dm';
+    return this.app.people().find((p) => p.id === c?.ownerId)?.role === 'dm';
   }
 
   /** One change to a game at a time. */
   private one<T>(fn: () => Promise<T>) {
-    return this.app.store.lock('games', fn);
+    return this.app.hub.shelf.lock('library', fn);
   }
   /** Every other change to the library goes through here, so that what is connected follows. */
-  change<T>(fn: () => Promise<T>): Promise<{ value: T; people: Touch[]; fights: string[] }> {
-    return this.one(async () => {
-      const { did, value, error } = await this.app.connected.around(fn);
-      await this.follow(did);
-      if (error) throw error;
-      return { value: value as T, people: did.people, fights: did.fights };
-    });
+  async change<T>(fn: () => Promise<T>) {
+    const { value, did } = await this.app.hub.change(fn);
+    return { value, ...this.near(did.people, did.fights) };
   }
   /** What was rewritten only because the library changed doesn't count as changed here by hand. */
-  private async follow(did: Did) {
-    if (!did.moved.length) return;
+  async follow(did: Did) {
     const here = this.here();
     const next = structuredClone(this.games);
     let hit = false;
-    for (const m of did.moved)
+    for (const m of did.moved.filter((x) => !x.at || x.at === this.app))
       for (const g of Object.values(next))
         for (const r of Object.values(g.rows)) {
           const mark = r.part === m.part && r.to === m.id && r.mark === this.markOf(m.part, m.was);
@@ -457,7 +460,7 @@ export class Games {
         : [];
       const covered = others.filter((o) => o.whole && !left.has(`packs/${o.id}`)).map((o) => o.id);
       const first = others.filter((o) => left.has(`packs/${o.id}`)).map((o) => o.id);
-      const then: Prospect = this.app.connected.prospect(
+      const then: Prospect = this.app.hub.connected.prospect(
         put,
         new Set([...gone.filter((r) => r.part === 'packs').map((r) => r.id), ...covered]),
         new Set(over.flatMap((r) => (r.part === 'characters' ? [r.to!] : []))),
@@ -503,7 +506,7 @@ export class Games {
         await this.tidy();
       };
       const { store } = this.app;
-      const { did, value, error } = await this.app.connected.around(async () => {
+      const { did, value, error } = await this.app.hub.connected.around(async () => {
         for (const r of over) await this.free(r.part, r.to!);
         for (const r of gone) await this.free(r.part, r.id);
         for (const r of gone) {
@@ -528,7 +531,7 @@ export class Games {
         for (const id of first) await store.savePack(id, (p) => p ?? null);
         return done;
       });
-      await this.follow(did);
+      await this.app.hub.follow(did);
       if (error || !value) {
         await finish(true);
         throw no(500, `It stopped part way: ${(error as Error).message} Press Undo to go back to how it was.`);
@@ -539,8 +542,7 @@ export class Games {
         ...value,
         removed: gone.filter((r) => !then.rest.has(r.id)).length + covered.length,
         id: plan.id,
-        people: did.people,
-        fights: did.fights,
+        ...this.near(did.people, did.fights),
         kept,
       };
     });
@@ -552,11 +554,13 @@ export class Games {
       const g = this.games[id];
       if (!g) throw no(404, 'That game isn’t here.');
       const here = this.here();
+      const shared = this.app.hub.packsElsewhere(this.app);
       const gone = Object.values(g.rows).filter(
         (r) =>
           here.has(keyOf({ part: r.part, id: r.to })) &&
           r.part !== 'settings' &&
           !r.to.startsWith('homebrew-') &&
+          !(r.part === 'packs' && shared.has(r.to)) &&
           (r.part !== 'characters' || this.dms(r.to)),
       );
       const back = await this.backUp(
@@ -565,13 +569,13 @@ export class Games {
       );
       await writeJson(path.join(this.dir, back.name), back.data);
       await this.keep(id, { ...g, rows: {}, undo: { file: back.name, at: new Date().toISOString(), removed: true } });
-      const { did, error } = await this.app.connected.around(async () => {
+      const { did, error } = await this.app.hub.connected.around(async () => {
         for (const r of gone) {
           await this.free(r.part, r.to);
           await this.drop(r.part, r.to);
         }
       });
-      await this.follow(did);
+      await this.app.hub.follow(did);
       if (error) throw error;
       await this.tidy();
       return { removed: gone.length };
@@ -590,8 +594,8 @@ export class Games {
         throw no(410, 'The backup is no longer there.');
       }
       const notes: string[] = [];
-      const { did, error } = await this.app.connected.around(() => this.restore(me, b, notes));
-      await this.follow(did);
+      const { did, error } = await this.app.hub.connected.around(() => this.restore(me, b, notes));
+      await this.app.hub.follow(did);
       if (error) throw error;
       await this.keep(id, b.before);
       return { notes };
@@ -680,5 +684,12 @@ export class Games {
   }
 }
 /** What came of replacing a game. */
-export type Replaced = Added & { removed: number; id: string; people: Touch[]; fights: string[]; kept: Kept[] };
+export type Replaced = Added & {
+  removed: number;
+  id: string;
+  people: Touch[];
+  fights: string[];
+  elsewhere?: number;
+  kept: Kept[];
+};
 const stamp = (x: string) => Number(/-(\d+)\.json$/.exec(x)![1]);

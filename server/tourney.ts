@@ -21,7 +21,8 @@ import {
 } from '../shared/tourney.ts';
 import type { Profile } from '../shared/types.ts';
 import { no } from './http.ts';
-import { newId, writeJson, type Store } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 import type { Program } from '../shared/game.ts';
 import { id, words } from './fields.ts';
 

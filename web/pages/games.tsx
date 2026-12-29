@@ -145,6 +145,7 @@ type Looked = {
     id: string;
     people: Touch[];
     fights: string[];
+    elsewhere?: number;
     kept: Kept[];
   };
 };
@@ -163,8 +164,20 @@ function Some({ names, n = 6 }: { names: string[]; n?: number }) {
   );
 }
 /** What a change of the library comes to for the characters here. */
-function People({ people, fights, kept, past }: { people: Touch[]; fights: string[]; kept: Kept[]; past?: boolean }) {
-  if (!people.length && !fights.length && !kept.length) return null;
+function People({
+  people,
+  fights,
+  elsewhere,
+  kept,
+  past,
+}: {
+  people: Touch[];
+  fights: string[];
+  elsewhere?: number;
+  kept: Kept[];
+  past?: boolean;
+}) {
+  if (!people.length && !fights.length && !kept.length && !elsewhere) return null;
   return (
     <div class="stack tight follows">
       {people.length > 0 && (
@@ -207,6 +220,12 @@ function People({ people, fights, kept, past }: { people: Touch[]; fights: strin
       {fights.length > 0 && (
         <p>
           <b>Creatures brought up to date in:</b> {listed(fights)}.
+        </p>
+      )}
+      {!!elsewhere && (
+        <p>
+          The library is shared, so it also {past ? 'reached' : 'reaches'}{' '}
+          {elsewhere === 1 ? 'one character or encounter' : `${elsewhere} characters or encounters`} in other campaigns.
         </p>
       )}
     </div>
@@ -304,6 +323,7 @@ function PlanCard({ x, c, set, pieces }: { x: Looked; c: Choice; set: (c: Choice
         <People
           people={p.people}
           fights={p.fights}
+          elsewhere={p.elsewhere}
           kept={[...over, ...gone].flatMap((r) => ('kept' in r && r.kept) || [])}
         />
       )}

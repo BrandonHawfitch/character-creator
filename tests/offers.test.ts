@@ -90,7 +90,7 @@ describe('offering items', () => {
       post: { tool: 'offer', text: 'Later', offer: { edition: '2014', items, chars: [], once: true } },
     });
     expect(r.status).toBe(200);
-    expect((app as any).posts?.kept().at(-1)).toMatchObject({ tool: 'offer', offer: { items, chars: [] } });
+    expect(app.first.posts.kept().at(-1)).toMatchObject({ tool: 'offer', offer: { items, chars: [] } });
     expect(JSON.stringify((await call('GET', 'posts', undefined, ann)).body)).not.toMatch(/Later/);
     await post({ do: 'tools', tool: 'offer', on: false });
     expect((await offer()).r.status).toBe(409);

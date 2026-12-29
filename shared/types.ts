@@ -530,6 +530,12 @@ export interface Character {
   overrides: Record<string, number>;
   /** what changes at the table */
   play: Play;
+  /** the campaign they are in, if any. Only the server sets it */
+  campaign?: string;
+  /** the owner's own labels, to find them by */
+  tags?: string[];
+  /** put away: kept, but not at the table and not in the way */
+  archived?: true;
 }
 
 export interface Play {
@@ -596,6 +602,80 @@ export interface Profile {
   rules?: Edition;
   /** the help this person wants. Without it they were never asked, and get none. */
   help?: Help[];
+  /** looks after this copy of the app: everyone's profiles, and every campaign */
+  host?: true;
+  /** may start campaigns of their own */
+  runs?: true;
+  /** introductions this person has seen or skipped */
+  toured?: string[];
+}
+/** A group and its game. Characters, encounters, maps and messages belong to one; the library is shared by all. */
+export interface Campaign {
+  id: string;
+  name: string;
+  about: string;
+  color: string;
+  created: string;
+  /** everyone in it, by profile. `role` in a Profile is the one in the campaign being asked about */
+  members: Record<string, Profile['role']>;
+  /** anyone with a profile here may join by themselves */
+  open: boolean;
+  /** packs that are switched off in it */
+  off: string[];
+  /** finished: kept, but out of the way */
+  archived?: true;
+}
+/** One pack of the library, as a campaign's list of packs shows it. */
+export interface PackRow {
+  id: string;
+  name: string;
+  edition: Edition;
+  /** used in this campaign */ on: boolean;
+  /** kept up to date from Open5e */ synced?: true;
+  addedBy?: string;
+  /** how much of what is in it */ has: [PackList, number][];
+  /** characters here who have something from it */ by: string[];
+  /** how many other campaigns use it */ others: number;
+}
+/** Someone, as the lists for looking after people show them. */
+export interface PersonRow extends Profile {
+  /** whoever asks may clear their PIN or remove them */ reset: boolean;
+  campaigns: string[];
+  characters: number;
+}
+/** A character as a list shows it. */
+export interface RosterRow {
+  id: string;
+  name: string;
+  edition: Edition;
+  owner: string;
+  campaign?: string;
+  level: number;
+  /** "Rogue 3, Wizard 1" */ classes: string;
+  species?: string;
+  /** the class that gives the colour */ hue?: string;
+  done?: true;
+  archived?: true;
+  tags: string[];
+  hp?: number;
+  max?: number;
+  ac?: number;
+  created: string;
+  updated: string;
+}
+/** A campaign as the list shows it to one person. */
+export interface CampaignCard {
+  id: string;
+  name: string;
+  about: string;
+  color: string;
+  created: string;
+  archived?: true;
+  open: boolean;
+  /** undefined: not in it */ role?: Profile['role'];
+  dms: string[];
+  players: number;
+  characters: number;
 }
 /** Help for people who don't know the game well. picks: suggested choices. quick: a short sheet. remind: hints during play. */
 export const HELP = ['picks', 'quick', 'remind'] as const;

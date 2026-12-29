@@ -10,17 +10,34 @@ import { errorText, Field, go, hue, Note, useApp, useTitle } from '../ui.tsx';
 
 /** Where a scanned QR code leads. */
 export function JoinPage({ code }: { code: string }) {
-  const { me } = useApp();
+  const { me, campaign, enter } = useApp();
+  const [at, setAt] = useState<{ id: string } | { error: string } | null>(null);
   const f = useMap();
   useTitle('Join the game');
   useEffect(() => {
     sessionStorage.setItem('join', code);
+    // the code says which campaign
+    api<{ id: string }>('POST', 'campaigns/join', { code }).then(
+      async (r) => {
+        if (r.id !== campaign) await enter(r.id);
+        setAt(r);
+      },
+      (e) => setAt({ error: errorText(e) }),
+    );
   }, [code]);
   const r = f.v;
   const inside = !!r && r.fight && r.here.length > 0;
   useEffect(() => {
     if (inside) go('#/map');
   }, [inside]);
+  if (at && 'error' in at)
+    return (
+      <div class="stack">
+        <h1>Join the game</h1>
+        <Note bad>{at.error}</Note>
+      </div>
+    );
+  if (!at || at.id !== campaign) return <p>Loading…</p>;
   if (me.role === 'dm')
     return (
       <div class="stack">
@@ -55,7 +72,7 @@ export function JoinPage({ code }: { code: string }) {
 }
 
 export function Join({ code, r, done }: { code: string; r: MapAnswer; done: (r: MapAnswer) => void }) {
-  const { me } = useApp();
+  const { me, campaign, enter } = useApp();
   const [list, setList] = useState<Character[] | null>(null);
   const [typed, setTyped] = useState(code);
   const [error, setError] = useState('');
@@ -71,6 +88,13 @@ export function Join({ code, r, done }: { code: string; r: MapAnswer; done: (r: 
     setBusy(true);
     setError('');
     try {
+      if (!code) {
+        const { id } = await api('POST', 'campaigns/join', { code: typed.trim() });
+        if (id !== campaign) {
+          await enter(id);
+          return go(`#/join/${typed.trim()}`);
+        }
+      }
       const got = await api<MapAnswer>('POST', 'table', { do: 'join', code: typed.trim(), character: c.id });
       sessionStorage.setItem('join', typed.trim());
       done(got);

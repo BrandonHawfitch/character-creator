@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { unbundle } from '../server/pictures.ts';
 import { testApp } from './app.ts';
 
-const { app, dir, call, raw, fighter } = testApp('map');
+const { app, own, call, raw, fighter } = testApp('map');
 /** A stand-in for a cut-up picture: each "PNG" says which square it is. */
 const cut = (cols: number, rows: number) => {
   const parts = Array.from({ length: cols * rows }, (_, i) =>
@@ -167,5 +167,5 @@ it('a map: joining by code, moving in turn, and nothing sent that a player may n
   await map({ m: 'set', put: { off: true } });
   expect((await call('GET', 'table/map', undefined, ann)).body.map).toBeNull();
   await app.store.flush();
-  expect(JSON.parse(fs.readFileSync(path.join(dir, 'encounters', `${id}.json`), 'utf8')).map.off).toBe(true);
+  expect(JSON.parse(fs.readFileSync(path.join(own(), 'encounters', `${id}.json`), 'utf8')).map.off).toBe(true);
 }, 30_000);

@@ -1,40 +1,11 @@
 /** One request to the API, taken apart, and what the routes need to answer it. */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { EDITIONS, type Edition, type Profile } from '../../shared/types.ts';
-import type { AiLink } from '../ai.ts';
-import type { Auth } from '../auth.ts';
-import type { Books } from '../books.ts';
-import type { Connected } from '../connected.ts';
-import type { GameFiles } from '../game.ts';
-import type { Games } from '../games.ts';
-import type { Handbook } from '../handbook.ts';
-import type { Kits } from '../kits.ts';
+import type { App } from '../campaign.ts';
 import { HttpError, readBody, readJson, send, sendJson } from '../http.ts';
-import type { Pictures } from '../pictures.ts';
-import type { Posts } from '../posts.ts';
-import type { Stage } from '../stage.ts';
-import type { Store } from '../store.ts';
-import type { Table } from '../table.ts';
-import type { Tourney } from '../tourney.ts';
 
-/** Everything the server keeps. */
-export interface App {
-  store: Store;
-  auth: Auth;
-  ai: AiLink;
-  pictures: Pictures;
-  table: Table;
-  stage: Stage;
-  posts: Posts;
-  tourney: Tourney;
-  books: Books;
-  connected: Connected;
-  kits: Kits;
-  handbook: Handbook;
-  game: GameFiles;
-  games: Games;
-}
-/** A route answers, or returns false when the request isn't for it. */
+export type { App };
+/** A route answers for one campaign, or returns false when the request isn't for it. `me` has the role they have there. */
 export type Route = (c: Call & { me: Profile }, app: App) => Promise<void | false>;
 
 export class Call {

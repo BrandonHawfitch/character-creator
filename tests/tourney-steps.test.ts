@@ -115,5 +115,5 @@ it('someone who leaves the tournament loses their vote, and an unreadable file i
   await ok({ do: 'folk', ids: pl.slice(1).map((p) => p.id) });
   expect(Object.keys((await trial()).vote.for)).toHaveLength(3);
   await no({ do: 'vote', who: pl[0].id, game: 'solo' }, 404, pl[0].cookie);
-  expect(app.store.problems).toEqual([]);
+  expect(app.said).toEqual([]);
 });

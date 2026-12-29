@@ -2,12 +2,37 @@
 
 For installing and updating it, see the [README](../README.md).
 
+New here? The question mark at the top of every page has **Show me around**, which points at the parts of the page you are on, and this guide. **Try a sample campaign**, under **Campaigns**, gives you a party, a map and two encounters to play with; delete it when you're done.
+
+- [Campaigns](#campaigns)
 - [For players](#for-players)
 - [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what)
 - [Table tools](#table-tools): votes, messages, handouts, items to choose from and more
 - [Adding content](#adding-content): forms, books, [judging a source](#judging-what-you-have), importing, [moving or updating a whole game](#moving-a-whole-game)
 
-Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is under your name at the top right, with the theme, your PIN and which **Rules** you use.
+Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is in **Settings**, under your name at the top right, with your PIN, the theme and which **Rules** you use. **Switch profile** is there too.
+
+If something doesn't work, **Settings** ends with **About Loreforge**: which version this is, and **Copy details**, which collects what someone needs to help you. It leaves out names and characters.
+
+## Campaigns
+
+A campaign has its own people, characters, encounters, maps, table, messages, tournament and handbook. The library is shared by all of them. The name at the top of every page says which one is open. Press it to switch, or to see all **Campaigns**. With only one campaign the name isn't shown; the menu under your own name leads there too.
+
+- **New campaign** starts one, and makes you its DM. You can be a player in another at the same time.
+- **Invite players** shows a QR code that leads straight into the campaign. With **Anyone here can join**, people who use this copy also find it under **You can join**. The DM can add someone, too.
+- **Manage** is where a DM changes its name and color, who takes part and who is a DM, and under **Choose packs** which content it uses. What a pack adds is out of sight in a campaign that leaves it out.
+- **Mark as finished** puts a campaign out of the way and keeps everything. **Delete** moves it to the server's trash folder; its players keep their characters.
+
+Whoever made the first profile is the **host** of this copy. A host can manage every profile and campaign, and make others a host, in **Settings**.
+
+### Your characters
+
+A character is in one campaign, or in none. The list shows those of the open campaign; choose **All campaigns** to see the rest.
+
+- With more than a few, you can search, filter by player, rules or tag, change the order, and switch between cards and a list.
+- The three dots beside a character hold the rest: **Tags…**, **Duplicate**, **Move to a campaign…**, **Give to someone…**, **Export**, **Put away** and **Delete…**.
+- **Choose several** does most of that for many at once.
+- Characters you **put away** are out of the list but not gone. **Deleted characters**, at the end, brings back deleted ones.
 
 ## For players
 
@@ -54,7 +79,7 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
 
 ## Running a game
 
-Only DMs see the **DM screen**.
+Only DMs of the open campaign see the **DM screen**.
 
 - **Encounters:** prepare fights with monsters and characters, file them in folders, copy, export and reuse them. Exported encounters can be imported several at a time. In a fight, press `?` for the keyboard shortcuts.
 - **Party:** everyone's hit points, passive scores, conditions and spell slots, with damage, rests and rolls for several at once.
@@ -91,7 +116,7 @@ Make one under **DM screen > Maps**, or open an encounter and switch from **List
 
 Players open the **Map** tab once you show a map or start a fight on it. Dragging and pinching only moves the view; the arrow pad moves the character, and in a fight only on their own turn and within their speed. Tapping a door beside the character opens or closes it, and tapping the right piece of wall opens a secret door. Either way the character has to be standing right beside it; from farther away a secret door gives the same answer as a plain wall. The server sends a player only the squares, walls and creatures they may see, and the map picture only square by square. After an alliance breaks, the table shows only what every character can see, and says so when that is nothing.
 
-**Invite players** with the QR code under **Invite**, in the players button on a map. Set the address once to the one phones use, such as `http://192.168.0.10:4008`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
+**Invite players** with the QR code under **Invite**, in the players button on a map. Set the address once to the one phones use, such as `http://192.168.0.10:8080`; names ending in `.local` don't work on every phone. Players pick a profile and a finished character that uses the same rules. The code only lets players into the game: anyone on your network can still open the app itself.
 
 Map pictures are kept in `data/maps/`. An exported encounter has its picture inside.
 
@@ -188,12 +213,12 @@ Everything is kept in `data/posts.json`, and handout pictures in `data/handouts/
 
 ## Adding content
 
-Only DM profiles can do this. Everything is in the **DM workshop**:
+Only people who are a DM in a campaign can do this. Everything is in the **Workshop**, and what you add is there for every campaign:
 
 - **Create and edit** makes any kind of entry from a form. To change something that exists, open it in the Library and choose **Edit**. Your version goes in a Homebrew pack, and you can go back to the original.
 - **Books** adds whole openly licensed books from [Open5e](https://open5e.com): tick them and press **Sync**. Sync again for corrections; your own edits are kept. All of them are for the 2014 rules. The server needs internet access.
 - **Import** is described below.
-- **Packs** exports and deletes whole content files. To judge one, look at it under **Library > By source**. To update one, choose its newer file under **Import**.
+- **Packs** exports and deletes whole content files, and switches packs on or off for the open campaign. To judge one, look at it under **Library > By source**. To update one, choose its newer file under **Import**.
 - **Game files** moves a whole game to another copy of the app, as described below.
 
 ### Judging what you have
@@ -230,7 +255,7 @@ Everything that uses the library follows a newer version of it:
 
 A game file holds everything a game needs in one file, pictures included. Prepare on your computer, then take it to the copy you play on; it is a good backup too. Only DMs can make or add one.
 
-1. **DM workshop > Game files > Make a game file**. Everything is ticked except whole books from Open5e, which you can sync on the other side. Untick what should stay, give it a name, and press **Make the file**.
+1. **Workshop > Game files > Make a game file**. Everything is ticked except whole books from Open5e, which you can sync on the other side. Untick what should stay, give it a name, and press **Make the file**.
 2. On the other copy, open the same page and press **Choose game files**. You can choose several at once, or drop them there. You see what each one will do before anything changes.
 3. Press **Add** and the name of the game, or **Add them all**. If one thing in a file is damaged, nothing of that file is added.
 
@@ -252,11 +277,11 @@ What you made yourself, players' own characters, and what other files brought ar
 | The tournament | The program, points and prices, not who takes part or any results |
 | Scenes, parts lists, messages kept for later, table settings | A kept message has to be told again who it is for |
 
-The app finds what is already there by its id, or by the same name for the same rules. Adding a file twice, or a newer version of it, therefore doesn't double anything. What an update replaces is kept in `data/backups/`, the last five for each game, and `data/games.json` remembers which file brought what. PINs, results and messages that were sent are never in a file, but everything else is readable text: whoever has the file can read your secrets.
+The app finds what is already there by its id, or by the same name for the same rules. Adding a file twice, or a newer version of it, therefore doesn't double anything. What an update replaces is kept in the campaign's `backups` folder, the last five for each game, and `games.json` beside it remembers which file brought what. PINs, results and messages that were sent are never in a file, but everything else is readable text: whoever has the file can read your secrets.
 
 ### Moving a whole library
 
-`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, choose it under **DM workshop > Import** and press **Add**. A newer export replaces the older one: see [Updating the library](#updating-the-library).
+`npm run export-content` puts everything in `data/packs/` except synced books into one file, `data/exports/loreforge-2014.json` (add `-- 2024` for the other rules). Elsewhere, choose it under **Workshop > Import** and press **Add**. A newer export replaces the older one: see [Updating the library](#updating-the-library).
 
 Files in `data/fills/` improve entries on the way out, for example with real descriptions where a source only says "see rules". `data/` is private: exports can contain text based on published books.
 
@@ -265,16 +290,14 @@ To test the importer against saved pages, put them in `data/import-tests/` and r
 Kammerer custom data files can go through the same page, or be converted from the command line:
 
 ```
-npm run import-kammerer -- "../DnD Scraper/CustomBuilderFull.json"
+npm run import-kammerer -- my-custom-data.json
 ```
-
-That file has already been converted to `data/packs/custom-builder-full.json`. It contains text from published books, so `data/` is excluded from git. Keep it private.
 
 ### The AI helper
 
-Optional, for pages the normal reader can't follow. The model runs on the computer you're browsing from, not on the Pi.
+Optional, for pages the normal reader can't follow. The model runs on the computer you're browsing from, not on the one Loreforge runs on.
 
-1. In **DM workshop > Import**, choose the edition, then **AI helper**, then **Get a connection code**.
+1. In **Workshop > Import**, choose the edition, then **AI helper**, then **Get a connection code**.
 2. Run the command it shows in a terminal on your PC. It needs Node.js 20 or newer.
 3. Pick a model and download it (2.5 to 12 GB), or use one you already have in Ollama.
 

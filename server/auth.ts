@@ -6,9 +6,10 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { EDITIONS, HELP, type Edition, type Help, type Profile } from '../shared/types.ts';
 import { HttpError } from './http.ts';
-import { newId, sha, writeJson } from './store.ts';
+import { newId, sha, writeJson } from './shelf.ts';
 
-interface Stored extends Omit<Profile, 'hasPin'> {
+/** Roles aren't kept here: they belong to a campaign. */
+interface Stored extends Omit<Profile, 'hasPin' | 'role'> {
   pin?: { salt: string; hash: string };
 }
 const derive = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -24,6 +25,8 @@ export class Auth {
 
   /** Someone joined, left, or changed their name or role. */
   changed = () => {};
+  /** whether someone is the DM of any campaign */
+  isDm: (id: string) => boolean = () => false;
   constructor(dir: string) {
     this.files = { profiles: path.join(dir, 'profiles.json'), sessions: path.join(dir, 'sessions.json') };
     if (fs.existsSync(this.files.profiles))
@@ -49,8 +52,13 @@ export class Auth {
     return this.writing;
   }
 
+  /** Everyone, each with the role to introduce them by. In a campaign, the one they have there counts. */
   list(): Profile[] {
-    return this.profiles.map(({ pin, ...p }) => ({ ...p, hasPin: !!pin }));
+    return this.profiles.map(({ pin, ...p }) => ({
+      ...p,
+      role: this.isDm(p.id) ? 'dm' : 'player',
+      hasPin: !!pin,
+    }));
   }
   me(req: IncomingMessage): Profile | null {
     const token = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(req.headers.cookie ?? '')?.[1];
@@ -83,22 +91,22 @@ export class Auth {
     if (!Array.isArray(v) || v.some((x) => !HELP.includes(x))) throw new HttpError(400, 'That isn’t a kind of help.');
     return HELP.filter((x) => v.includes(x));
   }
-  async create(b: Record<string, unknown>, me: Profile | null): Promise<Profile> {
+  /** The first one looks after this copy of the app. */
+  async create(b: Record<string, unknown>): Promise<Profile> {
     const pin = await this.hash(b.pin);
     const rules = this.rules(b.rules);
     const help = this.help(b.help);
     // checked after the slow part, so two at once can't both be "first"
     const first = !this.profiles.length;
-    if (b.role === 'dm' && !first && me?.role !== 'dm') throw new HttpError(403, 'Only a DM can add another DM.');
     if (this.profiles.length >= 50) throw new HttpError(400, 'There are already 50 profiles.');
     const p: Stored = {
       id: newId(),
       name: this.clean(b.name),
-      role: first || b.role === 'dm' ? 'dm' : 'player',
       color: /^#[0-9a-f]{6}$/i.test(String(b.color)) ? String(b.color) : '#5b7a8c',
       ...(pin ? { pin } : {}),
       ...(rules ? { rules } : {}),
       ...(help ? { help } : {}),
+      ...(first ? { host: true } : {}),
     };
     this.profiles.push(p);
     await this.save('profiles');
@@ -107,12 +115,18 @@ export class Auth {
   async update(id: string, b: Record<string, unknown>, me: Profile) {
     const p = this.profiles.find((x) => x.id === id);
     if (!p) throw new HttpError(404, 'No such profile.');
-    if (me.id !== id && me.role !== 'dm') throw new HttpError(403, 'You can only change your own profile.');
-    if (b.role !== undefined && b.role !== p.role) {
-      if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can change roles.');
-      if (p.role === 'dm' && this.profiles.filter((x) => x.role === 'dm').length < 2)
-        throw new HttpError(400, 'There has to be at least one DM.');
-      p.role = b.role === 'dm' ? 'dm' : 'player';
+    if (b.host !== undefined || b.runs !== undefined) {
+      if (!me.host) throw new HttpError(403, 'Only the host can do that.');
+      if (b.host === false && p.host && this.profiles.filter((x) => x.host).length < 2)
+        throw new HttpError(400, 'Someone has to look after the app. Make someone else a host first.');
+      for (const k of ['host', 'runs'] as const)
+        if (b[k] === true) p[k] = true;
+        else if (b[k] === false) delete p[k];
+    }
+    if (b.toured !== undefined) {
+      if (!Array.isArray(b.toured) || b.toured.some((x) => typeof x !== 'string' || !/^[a-z-]{1,40}$/.test(x)))
+        throw new HttpError(400, 'Unknown request.');
+      p.toured = [...new Set(b.toured as string[])].slice(0, 40);
     }
     if (b.name !== undefined) p.name = this.clean(b.name, id);
     if (b.rules !== undefined) {
@@ -131,7 +145,6 @@ export class Auth {
     await this.save('profiles');
   }
   async remove(id: string, me: Profile) {
-    if (me.role !== 'dm') throw new HttpError(403, 'Only a DM can remove a profile.');
     if (me.id === id) throw new HttpError(400, 'You can’t remove the profile you’re using.');
     this.profiles = this.profiles.filter((p) => p.id !== id);
     for (const [k, s] of Object.entries(this.sessions)) if (s.profile === id) delete this.sessions[k];

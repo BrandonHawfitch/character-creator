@@ -5,22 +5,41 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll } from 'vitest';
 import type { Replaced } from '../server/games.ts';
-import { createApp } from '../server/index.ts';
+import { createApp } from '../server/app.ts';
 import { type Plan, readGame } from '../shared/game.ts';
 import { newCharacter, type Character, type Edition } from '../shared/types.ts';
 
 type Options = Omit<Parameters<typeof createApp>[0], 'data'>;
 
+/** A server and, close at hand, its first campaign: the one most tests play in. */
+export function start(options: Parameters<typeof createApp>[0]) {
+  const all = createApp(options);
+  const first = () => [...all.hub.campaigns.values()][0] ?? all.hub.loose;
+  return {
+    ...all,
+    get first() {
+      return first();
+    },
+    get store() {
+      return first().store;
+    },
+    /** everything that is wrong with its files */
+    get said() {
+      return [...all.hub.problems, ...all.shelf.problems, ...all.hub.all().flatMap((a) => a.store.problems)];
+    },
+  };
+}
+
 export function testApp(name: string, options: Options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `loreforge-${name}-`));
-  const app = createApp({ data: dir, ...options });
+  const app = start({ data: dir, ...options });
   let base = '';
   beforeAll(async () => {
     await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r));
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/`;
   });
   afterAll(async () => {
-    await app.store.flush();
+    await app.hub.close();
     app.server.closeAllConnections();
     app.server.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -92,5 +111,15 @@ export function testApp(name: string, options: Options = {}) {
     if (r.status !== 200) throw new Error(`Couldn’t make ${as}: ${JSON.stringify(r.body)}`);
     return r.body.id as string;
   };
-  return { app, dir, url, call, raw, bring, join, fighter };
+  return {
+    app,
+    dir,
+    /** the folder of the first campaign */ own: () => app.store.dir,
+    url,
+    call,
+    raw,
+    bring,
+    join,
+    fighter,
+  };
 }

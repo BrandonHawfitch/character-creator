@@ -238,7 +238,7 @@ it('a second time, it replaces instead of doubling, and keeps what changed hands
     ['mine', 'from home'],
   ]);
   // what was replaced can be brought back
-  const trash = fs.readdirSync(path.join(pi.dir, 'trash')).map((f) => f.split('-')[0]);
+  const trash = [pi.dir, pi.own()].flatMap((d) => fs.readdirSync(path.join(d, 'trash'))).map((f) => f.split('-')[0]);
   expect(new Set(trash)).toEqual(new Set(['packs', 'characters', 'encounters', 'tournament']));
 });
 

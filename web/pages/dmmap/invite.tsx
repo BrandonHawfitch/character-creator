@@ -6,6 +6,7 @@ import { Dialog, errorText, Field, Note, useApp } from '../../ui.tsx';
 
 // ---------------------------------------------------------------- inviting players
 
+const SAME = /\/\/(localhost|127\.|\[::1)/i;
 export function Invite({
   fight,
   onClose,
@@ -18,6 +19,7 @@ export function Invite({
   const { say } = useApp();
   const [s, setS] = useState<{ join: string; address: string } | null>(null);
   const [typed, setTyped] = useState('');
+  const [found, setFound] = useState<string[]>([]);
   const [error, setError] = useState('');
   const ask = async (b: object) => {
     setError('');
@@ -34,7 +36,12 @@ export function Invite({
     void (async () => {
       try {
         const r = await api('GET', 'table/settings');
-        setTyped(r.address || r.suggested || location.origin);
+        // opened on the computer Loreforge runs on: phones need its address on the network
+        const here = SAME.test(location.origin) ? (r.found[0] ?? location.origin) : location.origin;
+        setFound(r.found);
+        // an address of this computer that it no longer has, after it moved to another network
+        const old = r.found.length > 0 && /\/\/[\d.]+(:\d+)?$/.test(r.address) && !r.found.includes(r.address);
+        setTyped((SAME.test(r.address) || old ? '' : r.address) || r.suggested || here);
         await ask({});
       } catch (e) {
         setError(errorText(e));
@@ -50,7 +57,9 @@ export function Invite({
       return null;
     }
   }, [link]);
-  const local = /\/\/(localhost|127\.|\[::1)/i.test(base);
+  const local = SAME.test(base);
+  // a computer can have several, such as for Wi-Fi and a virtual machine
+  const other = found.filter((a) => a !== base);
   return (
     <Dialog title="Invite players" onClose={onClose}>
       <div class="stack tight invite">
@@ -101,8 +110,8 @@ export function Invite({
         )}
         {local && (
           <Note bad>
-            Phones can’t open this address, because it means “this same device”. Type the address they use, such as your
-            Pi’s.
+            Phones can’t open this address, because it means “this same device”. Type the address this computer has on
+            your network.
           </Note>
         )}
         <form
@@ -121,7 +130,7 @@ export function Invite({
             label="Address players use"
             hint={
               /\.local\b/i.test(base)
-                ? 'Some Android phones can’t find names ending in .local. If scanning fails, type the Pi’s number address, such as http://192.168.0.10:4008.'
+                ? 'Some Android phones can’t find names ending in .local. If scanning fails, type its number address instead, such as http://192.168.1.20:8080.'
                 : undefined
             }
           >
@@ -129,6 +138,20 @@ export function Invite({
           </Field>
           <button>Save</button>
         </form>
+        {found.includes(base) && other.length > 0 && (
+          <p class="soft">
+            If phones can’t open it, try{' '}
+            {other.slice(0, 3).map((a, i) => (
+              <span key={a}>
+                {i > 0 && ' or '}
+                <button class="aslink" onClick={() => setTyped(a)}>
+                  {a}
+                </button>
+              </span>
+            ))}
+            .
+          </p>
+        )}
         <div class="row">
           {s?.join ? (
             <>

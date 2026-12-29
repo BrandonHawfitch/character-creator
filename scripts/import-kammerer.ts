@@ -1,6 +1,6 @@
 /**
  * Converts a Kammerer custom data file into data/packs/, keeping only what the SRD pack doesn't already have.
- *   node scripts/import-kammerer.ts "../DnD Scraper/CustomBuilderFull.json"
+ *   node scripts/import-kammerer.ts my-custom-data.json
  */
 import fs from 'node:fs';
 import path from 'node:path';

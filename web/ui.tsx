@@ -3,7 +3,7 @@ import { createContext, type ComponentChildren, type JSX } from 'preact';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { rollD20, rollDice, type Roll } from '../shared/combat.ts';
 import { signed, type Pick } from '../shared/engine.ts';
-import type { Character, Content, Edition, Profile, Sheet, Stat } from '../shared/types.ts';
+import type { CampaignCard, Character, Content, Edition, Profile, Sheet, Stat } from '../shared/types.ts';
 import type { Live } from './api.ts';
 import { explain, plainText } from './tips.tsx';
 
@@ -24,6 +24,11 @@ export interface AppCtx {
   me: Profile;
   profiles: Profile[];
   reload: () => Promise<void>;
+  campaigns: CampaignCard[];
+  /** the open one; null outside of any */ campaign: string | null;
+  mayRun: boolean;
+  /** Opens a campaign, or 'none'. home: and goes to its start. */
+  enter: (id: string, home?: boolean) => Promise<void>;
   say: (text: string, bad?: boolean) => void;
   mode: Mode;
   setMode: (m: Mode) => void;
@@ -624,7 +629,7 @@ export function PickList({
     } else if (chosen.length < count) onChange([...chosen, id]);
   };
   if (!picks.length)
-    return <Note>{empty ?? 'Nothing in the library fits this yet. A DM can add content in the DM workshop.'}</Note>;
+    return <Note>{empty ?? 'Nothing in the library fits this yet. A DM can add content in the Workshop.'}</Note>;
   return (
     <div class="picklist">
       {!done && picks.length > 9 && (

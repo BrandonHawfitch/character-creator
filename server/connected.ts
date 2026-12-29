@@ -16,15 +16,19 @@ import {
 import { mergePacks } from '../shared/engine.ts';
 import type { Part } from '../shared/game.ts';
 import { type Character, type Content, type Edition, EDITIONS, type Pack } from '../shared/types.ts';
-import type { Store } from './store.ts';
-import type { Table } from './table.ts';
+import type { App } from './campaign.ts';
+import type { Shelf } from './shelf.ts';
 
 /** What followed from a change. */
 export interface Did {
   people: Touch[];
-  /** encounters whose creatures were brought up to date, by name */ fights: string[];
-  /** everything that was rewritten along the way, as it was */
-  moved: { part: Part; id: string; was: unknown }[];
+  /** encounters whose creatures were brought up to date */ fights: Fight[];
+  /** everything that was rewritten along the way, as it was. `at`: the campaign of an encounter */
+  moved: { part: Part; id: string; was: unknown; at?: App }[];
+}
+export interface Fight {
+  name: string;
+  at: App;
 }
 /** The library as a change would leave it. */
 export interface Prospect {
@@ -32,7 +36,7 @@ export interface Prospect {
   /** packs that go, apart from what characters still need */ rest: Map<string, Pack>;
   kept: Map<string, Kept[]>;
   people: Touch[];
-  fights: string[];
+  fights: Fight[];
 }
 
 /** One character that can't be worked out shouldn't get in the way of all the others. */
@@ -46,11 +50,12 @@ const tried = <T>(fn: () => T, other: T): T => {
 };
 
 export class Connected {
-  private store: Store;
-  private table: Table;
-  constructor(store: Store, table: Table) {
-    this.store = store;
-    this.table = table;
+  private store: Shelf;
+  private apps: () => App[];
+  /** The library is shared, so a change to it is followed in every campaign. */
+  constructor(shelf: Shelf, apps: () => App[]) {
+    this.store = shelf;
+    this.apps = apps;
   }
   private people(e: Edition) {
     return [...this.store.characters.values()].filter((c) => c.edition === e);
@@ -109,9 +114,10 @@ export class Connected {
       }
       const after = mergePacks(e, this.store.packsFor(e, [...others, ...left, ...now]));
       out.people.push(...this.touched(people, before, after, mv));
-      for (const x of this.store.encounters.values())
-        if (x.edition === e && !x.running && x.combatants.some((c) => freshen(c, before, after, mv) !== c))
-          out.fights.push(x.name);
+      for (const at of this.apps())
+        for (const x of at.store.encounters.values())
+          if (x.edition === e && !x.running && x.combatants.some((c) => freshen(c, before, after, mv) !== c))
+            out.fights.push({ name: x.name, at });
     }
     return out;
   }
@@ -147,13 +153,14 @@ export class Connected {
         const r = await this.store.changeCharacter(c.id, (x) => tried(() => relink(x, before[i], after, mv), x));
         if (r) did.moved.push({ part: 'characters', id: c.id, was: r.before });
       }
-      for (const x of [...this.store.encounters.values()]) {
-        if (x.edition !== e) continue;
-        const was = await this.table.refresh(x.id, (c) => freshen(c, before[i], after, mv));
-        if (!was) continue;
-        did.fights.push(x.name);
-        did.moved.push({ part: 'encounters', id: x.id, was });
-      }
+      for (const at of this.apps())
+        for (const x of [...at.store.encounters.values()]) {
+          if (x.edition !== e) continue;
+          const was = await at.table.refresh(x.id, (c) => freshen(c, before[i], after, mv));
+          if (!was) continue;
+          did.fights.push({ name: x.name, at });
+          did.moved.push({ part: 'encounters', id: x.id, was, at });
+        }
     }
     return { did, value, error };
   }

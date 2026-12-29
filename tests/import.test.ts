@@ -187,8 +187,8 @@ describe('importing', () => {
   });
   it('reads Windows-1252 files', () => expect(decode(new Uint8Array([0x64, 0x92, 0x73]))).toBe('d’s'));
 
-  const dir = new URL('../../DnD Scraper/debug/', import.meta.url);
-  it.skipIf(!fs.existsSync(dir))('all saved wikidot class pages', () => {
+  const dir = new URL('../private/pages/', import.meta.url); // pages that can't be shared
+  it.skipIf(!fs.existsSync(dir))('saved class pages, where there are any', () => {
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('_content.html'))) {
       const r = importText(fs.readFileSync(new URL(f, dir), 'utf8'), c24, { edition: '2024' });
       expect(r.drafts[0], f).toMatchObject({ kind: 'class', sure: true });

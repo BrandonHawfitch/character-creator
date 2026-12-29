@@ -19,7 +19,8 @@ const options = (b: any): ImportOptions => ({
   url: typeof b.url === 'string' && /^https?:/.test(b.url) ? b.url : undefined,
 });
 
-export const importing: Route = async ({ m, me, ok, json, dmOnly, parts }, { store, ai }) => {
+export const importing: Route = async ({ m, me, ok, json, dmOnly, parts }, { store, hub }) => {
+  const { ai } = hub;
   const [a, id] = parts;
   if (a === 'import' || a === 'ai') dmOnly();
   if (a === 'import' && m === 'POST') {

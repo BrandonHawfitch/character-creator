@@ -4,9 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Auth } from '../server/auth.ts';
-import { createApp } from '../server/index.ts';
 import { Album, Pictures } from '../server/pictures.ts';
-import { testApp } from './app.ts';
+import { start, testApp } from './app.ts';
 import { c24 } from './helpers.ts';
 
 const png = (s: string) => Buffer.concat([Buffer.from([0x89]), Buffer.from(`PNG ${s}`)]);
@@ -26,12 +25,12 @@ describe('damaged files', () => {
       fs.writeFileSync(path.join(dir, d, 'bad.json'), 'not json');
     }
     for (const f of ['tournament.json', 'stage.json', 'sessions.json']) fs.writeFileSync(path.join(dir, f), '{');
-    const app = createApp({ data: dir });
-    const said = app.store.problems.join('\n');
+    const app = start({ data: dir });
+    const said = app.said.join('\n');
     for (const x of ['characters/bad.json', 'encounters/bad.json', 'packs/bad.json', 'tournament.json', 'stage.json'])
       expect(said).toContain(x);
     expect(fs.readFileSync(path.join(dir, 'characters', 'bad.json'), 'utf8')).toBe('not json');
-    expect(fs.existsSync(path.join(dir, 'tournament.broken.json'))).toBe(true);
+    expect(fs.existsSync(path.join(app.store.dir, 'tournament.broken.json'))).toBe(true);
     app.server.close();
   });
   it('pictures nobody uses go after a day; those in use stay, and names can’t reach other folders', async () => {

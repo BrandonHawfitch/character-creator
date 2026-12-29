@@ -196,7 +196,7 @@ An encounter with a battle map has `map`:
 
 ## Game file
 
-A file with `"format": "loreforge.game"`, for **DM workshop > Game files** or **Import**: any mix of what a game needs. Every field but the first four is optional.
+A file with `"format": "loreforge.game"`, for **Workshop > Game files** or **Import**: any mix of what a game needs. Every field but the first four is optional.
 
 | Field | Holds |
 | --- | --- |

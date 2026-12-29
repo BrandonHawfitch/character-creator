@@ -462,6 +462,9 @@ const characterSchema = z.object({
   coins: z.object({ cp: count, sp: count, ep: count, gp: count, pp: count }),
   spells: z.record(id, z.object({ known: strs, prepared: strs })),
   allowed: strs.optional(),
+  campaign: z.string().max(80).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  archived: z.literal(true).optional(),
   overrides: z.record(z.string().max(300), z.number().min(-1000).max(10_000)),
   play: z.object({
     hp: z.number().int().min(0).max(10_000).nullable(),
@@ -1067,4 +1070,22 @@ export function checkCharacter(data: unknown): Character {
   const r = characterSchema.safeParse(data);
   if (!r.success) throw new Invalid(`That character isn’t valid. ${explain(r.error, data)}`);
   return r.data as Character;
+}
+
+const rosterSchema = z
+  .object({
+    ids: z.array(id).min(1).max(1000),
+    do: z.enum(['archive', 'unarchive', 'tag', 'untag', 'move', 'copy', 'give', 'delete']).optional(),
+    tag: z.string().trim().min(1).max(40).optional(),
+    /** the campaign to move to, where none takes them out of theirs; or the profile to give them to */ to: z
+      .string()
+      .max(80)
+      .nullish(),
+  })
+  .refine((b) => (b.do !== 'tag' && b.do !== 'untag') || !!b.tag, 'Write a tag of up to 40 letters.');
+/** One change to several characters in a list. */
+export function checkRoster(data: unknown) {
+  const r = rosterSchema.safeParse(data);
+  if (!r.success) throw new Invalid(`That can’t be done. ${explain(r.error, data)}`);
+  return r.data;
 }

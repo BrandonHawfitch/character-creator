@@ -109,3 +109,328 @@
 .bar.low i {
   background: var(--bad);
 }
+
+/* finding a character among many */
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.finder input[type='search'] {
+  flex: 1 1 14rem;
+  width: auto;
+}
+.finder select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+.picking {
+  margin-bottom: 0.8rem;
+  min-height: 44px;
+}
+.cardtop {
+  display: flex;
+  gap: 0.4rem;
+  align-items: start;
+}
+.cardtop h3 {
+  flex: 1;
+  min-width: 0;
+}
+.cardtop .more_ {
+  position: relative;
+  margin: -0.35rem -0.4rem 0 0;
+}
+.cardtop .more_ > button,
+.rline .more_ > button {
+  background: none;
+  border-color: transparent;
+  font-weight: 500;
+}
+.facts {
+  gap: 0.25rem 0.8rem;
+}
+.card .tick,
+.rline .tick {
+  flex: none;
+}
+.card.on,
+.rline.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.rlines {
+  padding: 0;
+}
+.rline {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.35rem 0.8rem;
+}
+.rline + .rline {
+  border-top: 1px solid var(--line);
+}
+.rline:hover {
+  background: var(--raise);
+}
+.hueline {
+  align-self: stretch;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.rline a {
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.rline a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.rline .more_ {
+  position: relative;
+}
+.rline .nums {
+  text-align: right;
+  white-space: nowrap;
+}
+.away {
+  margin-top: 1.5rem;
+}
+.away > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.foot {
+  margin-top: 1.5rem;
+  gap: 0.4rem 1.4rem;
+}
+.movebtn {
+  justify-content: flex-start;
+  text-align: left;
+}
+.movebtn small {
+  margin-left: auto;
+}
+
+/* campaigns */
+.cdot {
+  display: inline-block;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  background: var(--c, transparent);
+  border: 2px solid var(--c, var(--edge));
+}
+.cswitch .more_ > button {
+  background: none;
+  font-weight: 500;
+  max-width: 15rem;
+}
+.cname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmenu button.quiet,
+.cmenu a.btn {
+  justify-content: flex-start;
+  text-align: left;
+  color: var(--ink);
+  font-weight: 500;
+}
+.camps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+.camp {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 0.9rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--c);
+  border-radius: 12px;
+}
+.camp h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  align-items: center;
+  font: 600 1.6rem/1.05 var(--display);
+  overflow-wrap: anywhere;
+}
+.camp .tag_ {
+  font: 500 0.95rem/1.5 var(--body, inherit);
+}
+.camp .row {
+  align-self: end;
+}
+.clip {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.swatches legend {
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+.swatches label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.swatches input {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--c);
+  border: 3px solid var(--panel);
+  cursor: pointer;
+}
+.swatches input:checked {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+select.fit {
+  width: auto;
+  max-width: 100%;
+}
+.packrow.off .grow {
+  opacity: 0.65;
+}
+.switch {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.pagehead .cdot {
+  font-size: 0.55em;
+  vertical-align: 0.25em;
+}
+.home > .note,
+.home > .panel {
+  margin-bottom: 1rem;
+}
+@media (max-width: 640px) {
+  /* the campaign's name matters more than the app's */
+  .top:has(.cswitch) .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .top:has(.cswitch) .brand .icon {
+    font-size: 1.6rem;
+  }
+  .cswitch .more_ > button {
+    max-width: 9.5rem;
+    padding: 0.35rem 0.6rem;
+  }
+}
+
+/* help and profile menus in the header */
+.top .helpbtn .more_ > button,
+.top .userbtn .more_ > button {
+  background: none;
+  border-color: transparent;
+  color: var(--accent-text, var(--accent));
+  padding: 0 0.55rem;
+}
+.top .helpbtn .more_ > button > .icon:last-child {
+  display: none;
+}
+.top .more_ .menu {
+  min-width: 13rem;
+}
+.sigil.tiny {
+  display: inline-grid;
+  width: 1.7rem;
+  height: 1.7rem;
+  font-size: 1rem;
+}
+.top .userbtn .cname {
+  max-width: 9rem;
+}
+@media (max-width: 640px) {
+  .top {
+    gap: 0.25rem;
+  }
+  .top .userbtn .cname {
+    display: none;
+  }
+  .top .userbtn .more_ > button > .icon:last-child {
+    display: none;
+  }
+}
+
+/* being shown around */
+.tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+}
+.tourring {
+  position: absolute;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 0 0 200vmax rgb(0 0 0 / 0.55);
+}
+.tourcard {
+  position: absolute;
+  display: grid;
+  gap: 0.6rem;
+  width: min(23rem, calc(100vw - 24px));
+  padding: 1rem 1.1rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  outline: none;
+}
+.tourcard h2 {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tourring,
+  .tourcard {
+    transition:
+      left 0.2s,
+      top 0.2s,
+      width 0.2s,
+      height 0.2s;
+  }
+}

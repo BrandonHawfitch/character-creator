@@ -3,7 +3,7 @@ import path from 'node:path';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { testApp } from './app.ts';
 
-const { app, dir, url, call, join, fighter } = testApp('posts');
+const { app, own, url, call, join, fighter } = testApp('posts');
 let dm = '';
 let ann = '';
 let ben = '';
@@ -56,9 +56,9 @@ it('a vote with a time limit closes by itself', async () => {
     when: 'closed',
     seconds: 5,
   });
-  const p = (app as any).posts.posts.find((x: any) => x.id === id);
+  const p = (app.first as any).posts.posts.find((x: any) => x.id === id);
   p.ends = Date.now() + 60;
-  (app as any).posts.wind();
+  (app.first as any).posts.wind();
   await vi.waitFor(async () => expect(await sees(ann, id)).toMatchObject({ open: false, results: { voted: 0 } }));
 });
 it('answers, messages and notes stay between one player and the DM', async () => {
@@ -153,9 +153,9 @@ it('handout pictures are only for those they were sent to', async () => {
   expect(await get('', `screen/${token}/handout/${s}`)).toBe(404);
   await post({ do: 'delete', id: h });
   expect(await get(ben)).toBe(404);
-  expect(fs.existsSync(path.join(dir, 'handouts', image))).toBe(true);
+  expect(fs.existsSync(path.join(own(), 'handouts', image))).toBe(true);
   await post({ do: 'delete', id: s });
-  expect(fs.existsSync(path.join(dir, 'handouts', image))).toBe(false);
+  expect(fs.existsSync(path.join(own(), 'handouts', image))).toBe(false);
 });
 it('timers pause, and a tool that is off can’t be used', async () => {
   const t = await send({ tool: 'timer', text: 'Decide', seconds: 60 });
@@ -173,7 +173,7 @@ it('timers pause, and a tool that is off can’t be used', async () => {
   expect((await post({ do: 'note', text: 'hello' }, ann)).status).toBe(409);
   expect([await sees(ann, t), (await sees(ann, v)).text]).toEqual([undefined, 'Still?']);
   await app.store.flush();
-  expect(JSON.parse(fs.readFileSync(path.join(dir, 'posts.json'), 'utf8')).tools).toMatchObject({
+  expect(JSON.parse(fs.readFileSync(path.join(own(), 'posts.json'), 'utf8')).tools).toMatchObject({
     vote: false,
     ask: true,
   });

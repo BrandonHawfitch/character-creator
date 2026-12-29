@@ -20,10 +20,10 @@ COPY --chown=node:node shared ./shared
 COPY --chown=node:node content ./content
 COPY --chown=node:node helper ./helper
 COPY --from=build --chown=node:node /app/dist ./dist
-# Profiles, characters and packs live in /app/data, which the hub keeps in a Docker volume.
+# Profiles, characters and packs live in /app/data, which belongs in a Docker volume.
 RUN mkdir -p /app/data && chown -R node:node /app/data
 
 ENV NODE_ENV=production
 USER node
-# The hub sets PORT.
+# PORT and the other settings are in the README.
 CMD ["node", "server/index.ts"]

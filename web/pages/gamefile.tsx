@@ -1,4 +1,5 @@
 /** Game files: choose what goes into one file, and what to add from one. */
+import { asThem } from '../as.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -14,7 +15,7 @@ import {
 } from '../../shared/game.ts';
 import { api, ApiError, contentChanged } from '../api.ts';
 import { GamesHere, Replacing } from './games.tsx';
-import { Confirm, Edition_, errorText, Note, useApp } from '../ui.tsx';
+import { Confirm, Dialog, Edition_, errorText, Note, useApp } from '../ui.tsx';
 
 type Found = Row & { synced?: boolean };
 type Set_ = ReadonlySet<string>;
@@ -28,9 +29,11 @@ export const saveFile = (name: string, body: BlobPart) => {
 };
 /** Large bodies go as a file: the usual requests have a limit that pictures would exceed. */
 export async function big(url: string, body: BodyInit, type: string): Promise<Response> {
-  const r = await fetch(`/api/game/${url}`, { method: 'POST', headers: { 'Content-Type': type }, body }).catch(() => {
-    throw new ApiError(0, 'Can’t reach the server.', null);
-  });
+  const r = await fetch(asThem(`/api/game/${url}`), { method: 'POST', headers: { 'Content-Type': type }, body }).catch(
+    () => {
+      throw new ApiError(0, 'Can’t reach the server.', null);
+    },
+  );
   if (r.ok) return r;
   const data = await r.json().catch(() => null);
   throw new ApiError(r.status, data?.error ?? `The server answered with an error (${r.status}).`, data);
@@ -133,8 +136,73 @@ export function GameFilePage() {
     <div class="stack">
       <Choosing open={setFiles} />
       <GamesHere round={round} changed={() => setRound(round + 1)} />
+      <FromCampaign open={setPiece} />
       <Making key={round} />
     </div>
+  );
+}
+
+/** Encounters, maps and documents of one campaign can be used in another. */
+function FromCampaign({ open }: { open: (f: GameFile) => void }) {
+  const { campaigns, campaign, say } = useApp();
+  const mine = campaigns.filter((c) => c.role === 'dm' && c.id !== campaign);
+  const [from, setFrom] = useState<(typeof mine)[number] | null>(null);
+  const [rows, setRows] = useState<Found[] | null>(null);
+  const [on, setOn] = useState<Set_>(new Set());
+  const [busy, setBusy] = useState(false);
+  if (!mine.length) return null;
+  const look = async (c: (typeof mine)[number]) => {
+    setFrom(c);
+    setRows(null);
+    setOn(new Set());
+    try {
+      setRows(await api<Found[]>('GET', `game/from/${c.id}`));
+    } catch (e) {
+      say(errorText(e), true);
+      setFrom(null);
+    }
+  };
+  const take = async () => {
+    setBusy(true);
+    try {
+      const r = await big(`from/${from!.id}`, JSON.stringify({ picks: [...on] }), 'application/json');
+      open(readGame(await r.text(), from!.name));
+    } catch (e) {
+      say(errorText(e), true);
+    }
+    setBusy(false);
+  };
+  return (
+    <section class="panel stack tight">
+      <h2>Copy from another campaign</h2>
+      <p>Encounters with their maps, documents, scenes and more. The library is shared already.</p>
+      <div class="row">
+        {mine.map((c) => (
+          <button key={c.id} onClick={() => void look(c)}>
+            {c.name}
+          </button>
+        ))}
+      </div>
+      {from && (
+        <Dialog wide title={`Copy from ${from.name}`} onClose={() => setFrom(null)}>
+          <div class="stack tight">
+            {!rows && <p>Loading…</p>}
+            {rows && !rows.length && <p>There is nothing in it to copy yet.</p>}
+            {rows && rows.length > 0 && (
+              <>
+                <Rows rows={rows} on={on} set={setOn} />
+                <div class="savebar">
+                  <span class="grow">{on.size ? `${on.size} ticked` : 'Nothing ticked'}</span>
+                  <button class="primary" disabled={busy || !on.size} onClick={() => void take()}>
+                    Continue
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </section>
   );
 }
 

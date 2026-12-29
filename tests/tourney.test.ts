@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../server/index.ts';
+import { start } from './app.ts';
 import {
   chipsOf,
   landsOn,
@@ -248,8 +248,9 @@ it('a whole evening with ten players, all voting and betting at once', async () 
   expect(JSON.stringify([pub, (await call('GET', 'tourney', undefined, pl[1].c)).body])).not.toMatch(/Beast|hush/);
 
   // kept on disk
-  expect(createApp({ data: dir }).store.problems).toEqual([]);
-  expect(JSON.parse(fs.readFileSync(path.join(dir, 'tournament.json'), 'utf8')).trials).toHaveLength(2);
+  const app = start({ data: dir });
+  expect(app.said).toEqual([]);
+  expect(JSON.parse(fs.readFileSync(path.join(app.store.dir, 'tournament.json'), 'utf8')).trials).toHaveLength(2);
   await ok({ do: 'over' });
   expect(await mine(0)).toMatchObject({ points: 0, chips: 10 });
 });

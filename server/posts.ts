@@ -22,7 +22,8 @@ import {
 import type { Edition, Item, Profile } from '../shared/types.ts';
 import { no } from './http.ts';
 import { Album } from './pictures.ts';
-import { newId, writeJson, type Store } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 import { id, words } from './fields.ts';
 
 interface World {

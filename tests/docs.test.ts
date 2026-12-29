@@ -80,6 +80,7 @@ it('the code map names files that exist, and every test', () => {
   for (const line of map.split('\n')) {
     dir = /^## (\w+)\/$/.exec(line)?.[1] ?? (line.startsWith('## ') ? '' : dir);
     for (const [, f] of line.matchAll(/`([\w./-]+(?:\.tsx?|\/))`/g)) {
+      if (['data/', 'dist/', 'release/'].includes(f)) continue; // made by using it
       const inside = /^\| `(\w+\/)`/.exec(line)?.[1] ?? '';
       const at = [f, `${dir}/${f}`, `${dir}/${inside}${f}`, `shared/${f}`, `web/pages/${f}`, `web/${f}`, `tests/${f}`];
       expect(

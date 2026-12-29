@@ -1,7 +1,8 @@
 /** What goes on at the table: fights, maps, posts, scenes, the tournament and who is listening. */
 import { shown } from './shown.ts';
 import { checkRows, LARGEST } from '../game.ts';
-import { newId } from '../store.ts';
+import { HttpError } from '../http.ts';
+import { newId } from '../shelf.ts';
 import { lost, type Route } from './call.ts';
 
 export const game: Route = async (c, app) => {
@@ -71,6 +72,18 @@ export const game: Route = async (c, app) => {
       const { value } = await app.games.change(() => write(me, placed));
       await app.games.note(b.file, placed);
       return ok(value);
+    }
+    // out of another campaign, as if it had come in a file
+    if (id === 'from' && sub) {
+      const from = app.hub.campaigns.get(sub);
+      if (!from || from === app || app.hub.roleIn(sub, me.id) !== 'dm')
+        throw new HttpError(403, 'You can only copy from campaigns you run.');
+      if (m === 'GET') return ok(from.game.list().filter((r) => r.part !== 'packs'));
+      if (m === 'POST') {
+        const { picks } = await json();
+        const f = await from.game.make(`From ${from.info!.name}`, Array.isArray(picks) ? picks.map(String) : []);
+        return bytes(Buffer.from(JSON.stringify(f)));
+      }
     }
     // a whole game at once
     if (id === 'games' && m === 'GET') return ok(app.games.list());

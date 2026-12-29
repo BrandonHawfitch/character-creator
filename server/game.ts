@@ -16,8 +16,8 @@ import {
 import { kitSchema } from '../shared/kits.ts';
 import { PACK_LISTS, type Character, type Pack, type Profile } from '../shared/types.ts';
 import { no } from './http.ts';
-import type { App } from './routes/call.ts';
-import { newId } from './store.ts';
+import type { App } from './campaign.ts';
+import { newId } from './shelf.ts';
 
 const SAFE = /^[A-Za-z0-9-]{1,80}$/;
 export const LARGEST = 300_000_000;
@@ -42,21 +42,21 @@ export interface Added {
 }
 
 export class GameFiles {
-  private app: Omit<App, 'game' | 'games'>;
-  constructor(app: Omit<App, 'game' | 'games'>) {
+  private app: App;
+  constructor(app: App) {
     this.app = app;
   }
 
   /** Everything here, without the pictures. */
   here(): GameFile {
-    const { store, auth, table, kits, handbook, tourney, stage, posts } = this.app;
-    const characters = [...store.characters.values()];
+    const { store, people, table, kits, handbook, tourney, stage, posts } = this.app;
+    const characters = [...store.characters.values()].map(({ campaign: _, ...c }): Character => c);
     return {
       format: 'loreforge.game',
       version: 1,
       name: '',
       made: new Date().toISOString(),
-      people: Object.fromEntries(auth.list().map((p) => [p.id, p.name])),
+      people: Object.fromEntries(people().map((p) => [p.id, p.name])),
       packs: [...store.packs.values()],
       characters,
       encounters: [...store.encounters.values()],
@@ -172,7 +172,7 @@ export class GameFiles {
   prepare(raw: unknown, to: Record<string, string>, later = false): (me: Profile, placed: Placed) => Promise<Added> {
     const f = raw as GameFile;
     if (f?.format !== 'loreforge.game' || f.version !== 1) throw no(400, 'That isn’t a game file from this app.');
-    const { store, auth, pictures, table, kits, handbook, tourney, stage, posts } = this.app;
+    const { hub, store, pictures, table, kits, handbook, tourney, stage, posts } = this.app;
     const named = <T>(what: string, fn: () => T): T => {
       try {
         return fn();
@@ -224,6 +224,8 @@ export class GameFiles {
     });
     const scenes = list(f.scenes).map((s) => named(s.name, () => stage.checkScene(s)));
     const kept = list(f.kept).map((p) => named(p.title || 'A message kept for later', () => posts.checkKept(p)));
+    /** more than content: a game, whose new packs are for this campaign only */
+    const whole = rows.some((r) => r.part !== 'packs');
     const program = f.tourney && named('The tournament', () => tourney.checkProgram(f.tourney));
     const settings = f.settings && named('The settings', () => table.checkSettings(f.settings!.table));
 
@@ -231,6 +233,7 @@ export class GameFiles {
     return async (me, placed) => {
       const put = (part: Part, id: string, at: string) => placed.set(keyOf({ part, id }), at);
       const notes: string[] = [];
+      const fresh = packs.filter((p) => !store.packs.has(p.id) && !p.id.startsWith('homebrew-')).map((p) => p.id);
       for (const p of packs) {
         await store.copyToTrash('packs', p.id);
         await store.savePack(p.id, (old) => {
@@ -249,11 +252,12 @@ export class GameFiles {
         });
         put('packs', p.id, p.id);
       }
+      if (whole) await hub.keepTo(this.app, fresh);
       /** where a character of the file is found here */
       const who = new Map<string, string>();
       for (const [k, v] of Object.entries(to))
         if (k.startsWith('characters/') && store.characters.has(String(v))) who.set(k.slice(11), String(v));
-      const people = auth.list();
+      const people = this.app.people();
       const owner = (c: Character) => {
         const name = String(f.people?.[c.ownerId] ?? '').toLowerCase();
         const same = people.find((p) => p.id === c.ownerId && p.name.toLowerCase() === name);
@@ -270,12 +274,13 @@ export class GameFiles {
             ...c,
             id: now.id,
             ownerId: now.ownerId,
+            campaign: now.campaign,
             created: now.created,
           }));
           put('characters', c.id, old.id);
           continue;
         }
-        const id = SAFE.test(c.id) && c.id.length > 5 && !store.characters.has(c.id) ? c.id : newId();
+        const id = SAFE.test(c.id) && c.id.length > 5 && !hub.shelf.characters.has(c.id) ? c.id : newId();
         const by = owner(c);
         const name = f.people?.[c.ownerId];
         if (name && by === me.id && name.toLowerCase() !== me.name.toLowerCase()) lost.add(name);

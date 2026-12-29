@@ -1,6 +1,6 @@
 /**
  * Everything this PC's library adds to the built-in content, as one pack file to upload elsewhere
- * (DM workshop > Import > File > Add the whole file).
+ * (Workshop > Import > File > Add the whole file).
  *   npm run export-content                  2014 → data/exports/loreforge-2014.json
  *   npm run export-content -- 2024
  * Fills in data/fills/*.json are applied on the way: better text for features that only name a rule.

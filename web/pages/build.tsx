@@ -395,7 +395,7 @@ function BackgroundStep({ e }: { e: Editing }) {
         onChange={([id]) => set((x) => setBuild(x, { background: id }))}
       />
       {c.edition === '2014' && Object.keys(content.backgrounds).length < 2 && (
-        <Note>The free 2014 rules include only one background. A DM can import or create more in the DM workshop.</Note>
+        <Note>The free 2014 rules include only one background. A DM can import or create more in the Workshop.</Note>
       )}
       {b && (
         <div class="panel stack">

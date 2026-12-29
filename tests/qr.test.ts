@@ -109,8 +109,8 @@ describe('QR codes', () => {
   it('can be read back, at every size a link needs', () => {
     for (const t of [
       'hi',
-      'http://192.168.0.245:4008/#/join/ABC234',
-      'http://pi-node-1.local:4008/#/join/ABC234',
+      'http://192.168.1.20:8080/#/join/ABC234',
+      'http://game-server.local:8080/#/join/ABC234',
       ...[20, 40, 60, 80, 100, 120, 150].map((n) => 'x'.repeat(n)),
     ])
       expect(read(qr(t))).toBe(t);

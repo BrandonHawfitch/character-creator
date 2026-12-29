@@ -4,7 +4,7 @@ import { coinsOf, gameOf, ledger, standings, type Trial } from '../../../shared/
 import { api } from '../../api.ts';
 import { blank, EditTrial, Give, Paste, RulesForm, Who } from './dialogs.tsx';
 import { TrialDesk } from './trial.tsx';
-import { More } from '../fight/parts.tsx';
+import { More } from '../../menu.tsx';
 import { History, pts, type Send, type TourneyAnswer, useTourney } from '../tourney.tsx';
 import { useStage } from '../../stage.tsx';
 import { Confirm, Dialog, errorText, Icon, Note, useApp, useTitle } from '../../ui.tsx';

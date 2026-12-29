@@ -1,4 +1,5 @@
 /** The DM’s side of the battle map: moving anyone, drawing the place, painting the fog, and who shares sight with whom. */
+import { asThem } from '../../as.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -175,7 +176,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
       image
         ? new Tiles(
             image,
-            () => fetch(`/api/maps/${image}/squares`),
+            () => fetch(asThem(`/api/maps/${image}/squares`)),
             () => bump((n) => n + 1),
           )
         : undefined,

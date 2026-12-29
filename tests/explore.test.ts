@@ -3,7 +3,7 @@ import path from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
 import { testApp } from './app.ts';
 
-const { dir, url, call, join, fighter } = testApp('explore');
+const { own, url, call, join, fighter } = testApp('explore');
 let dm = '';
 let ann = '';
 let ben = '';
@@ -214,5 +214,5 @@ it('the table screen shows what the DM picks, and nothing that is only prepared'
   await stage({ do: 'show', mode: 'scene', scene: s.id });
   await stage({ do: 'delete', id: s.id });
   expect((await screen()).mode).toBe('auto');
-  expect(fs.readdirSync(path.join(dir, 'scenes'))).toEqual([]);
+  expect(fs.readdirSync(path.join(own(), 'scenes'))).toEqual([]);
 });

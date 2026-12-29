@@ -446,9 +446,6 @@ input[type='range'] {
   .seg {
     display: flex;
   }
-  .top .themebtn {
-    display: none;
-  }
 }
 
 /* game files */

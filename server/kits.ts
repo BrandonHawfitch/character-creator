@@ -4,7 +4,8 @@ import path from 'node:path';
 import { z } from 'zod';
 import { type Kit, kitSchema } from '../shared/kits.ts';
 import { no } from './http.ts';
-import { newId, type Store, writeJson } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 
 const saved = z.record(z.string(), kitSchema);
 

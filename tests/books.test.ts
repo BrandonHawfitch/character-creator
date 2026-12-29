@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../server/index.ts';
+import { start } from './app.ts';
 import { HttpError } from '../server/http.ts';
 import { compute } from '../shared/engine.ts';
 import { certain, clean, convertBook, mergeSync, type O5eData } from '../shared/import/open5e.ts';
@@ -345,7 +345,7 @@ describe('syncing from the workshop', () => {
   let short = false,
     down = false;
   const asked: string[] = [];
-  const app = createApp({
+  const app = start({
     data: dir,
     fetcher: async (address) => {
       asked.push(address);
@@ -454,6 +454,6 @@ describe('syncing from the workshop', () => {
     await call('POST', 'books/sync', { books: ['tst'] }, dm);
     expect((await finish(dm)).results[0].text).toMatch(/Open5e couldn’t be read/);
     // after a restart the pack is still there
-    expect(createApp({ data: dir }).store.packs.get('open5e-tst')!.synced).toBeTruthy();
+    expect(start({ data: dir }).store.packs.get('open5e-tst')!.synced).toBeTruthy();
   }, 15_000);
 });

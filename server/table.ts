@@ -52,7 +52,8 @@ import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
 import { EDITIONS, type Character, type Profile } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 import type { Pictures } from './pictures.ts';
-import { newId, writeJson, type Store } from './store.ts';
+import { newId, writeJson } from './shelf.ts';
+import type { Store } from './store.ts';
 
 interface Saved {
   settings: TableSettings;
@@ -178,6 +179,10 @@ export class Table {
 
   /** Which version of the pages is being served, so that one left open from before an update can tell. */
   build: () => string = () => '';
+  /** the address to suggest for the QR code */
+  usualAddress: () => string = () => '';
+  /** where other devices on the network find this computer */
+  addresses: () => string[] = () => [];
   /** a player's name, by profile */
   names: (id: string) => string = () => '';
   partyChanged: () => void = () => {};
@@ -235,8 +240,8 @@ export class Table {
       this.tell('fight', {}, (l) => l.me?.role === 'dm');
       this.partyChanged();
     };
-    store.onCharacter = (c) => {
-      this.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' || l.me?.id === c.ownerId);
+    store.onCharacter = (c, gone) => {
+      if (!gone) this.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' || l.me?.id === c.ownerId);
       if (this.shown()?.combatants.some((x) => x.character === c.id)) this.tell('table');
       this.partyChanged();
     };
@@ -272,7 +277,7 @@ export class Table {
   /** The finished characters who are at the table. */
   playing(): Person[] {
     return [...this.store.characters.values()]
-      .filter((c) => c.build.done && !this.saved.away.includes(c.id))
+      .filter((c) => c.build.done && !c.archived && !this.saved.away.includes(c.id))
       .flatMap((c) => this.person(c.id) ?? []);
   }
   tell(event: string, data: unknown = {}, who: (l: Listener) => boolean = () => true) {
@@ -283,9 +288,17 @@ export class Table {
     if (this.saved.shown === e.id) this.tell('table');
   }
 
-  checkToken(t: string | undefined) {
-    if (!this.saved.token || t !== this.saved.token)
-      throw new HttpError(404, 'This link no longer works. Ask the DM for the current one.');
+  /** Whether this is the link to the shared table. */
+  opens = (t: string | undefined) => !!t && t === this.saved.token;
+  /** the code players join with, if there is one */
+  get code() {
+    return this.saved.join;
+  }
+  get address() {
+    return this.saved.address;
+  }
+  close() {
+    for (const l of this.listeners) l.res.end();
   }
 
   // ---- people
@@ -762,7 +775,8 @@ export class Table {
           shown: this.saved.shown,
           join: this.saved.join,
           address: this.saved.address,
-          suggested: process.env.PUBLIC_URL ?? '',
+          suggested: process.env.PUBLIC_URL || this.usualAddress(),
+          found: this.addresses(),
         };
       if (m === 'PUT') {
         const r = settingsSchema.safeParse({ ...this.saved.settings, ...b });
@@ -786,7 +800,7 @@ export class Table {
         try {
           u = t ? new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`) : undefined;
         } catch {
-          throw new HttpError(400, 'Write an address like http://192.168.0.10:4008.');
+          throw new HttpError(400, 'Write an address like http://192.168.0.10:8080.');
         }
         this.saved.address = u?.origin ?? '';
       }
@@ -830,7 +844,7 @@ export class Table {
       if (m === 'GET')
         return {
           people: [...this.store.characters.values()]
-            .filter((c) => c.build.done)
+            .filter((c) => c.build.done && !c.archived)
             .flatMap((c) => this.person(c.id) ?? []),
           away: this.saved.away,
         };

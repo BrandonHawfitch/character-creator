@@ -104,6 +104,7 @@ export interface Plan {
   /** here from an earlier version, and no longer in the game */
   gone: (Row & { touched?: boolean; busy?: string; kept?: Kept[] })[];
   /** what it does to the characters here */ people: Touch[];
+  /** how many characters and encounters of other campaigns it changes as well */ elsewhere?: number;
   /** prepared encounters whose creatures are brought up to date */ fights: string[];
   others: Other[];
   edited: Edited[];

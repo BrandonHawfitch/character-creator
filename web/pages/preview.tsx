@@ -1,5 +1,6 @@
 /** What players see, for the DM: the table itself, or any player's own device. Only to look at. */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { campaign } from '../as.ts';
 import { usePosts } from '../posts.tsx';
 
 /** The table exactly as a big screen shows it, at any size. */
@@ -15,7 +16,11 @@ export function TablePreview() {
   return (
     <div class="mirror" ref={box}>
       {k > 0 && (
-        <iframe title="The table, as everyone sees it" src="/?look#/shown" style={{ transform: `scale(${k})` }} />
+        <iframe
+          title="The table, as everyone sees it"
+          src={`/?look&in=${encodeURIComponent(campaign())}#/shown`}
+          style={{ transform: `scale(${k})` }}
+        />
       )}
     </div>
   );
@@ -45,7 +50,7 @@ export function PlayersSee() {
             key={p.id}
             class="phoneframe"
             title={`${p.name}’s phone`}
-            src={`/?as=${encodeURIComponent(p.id)}#/table`}
+            src={`/?as=${encodeURIComponent(p.id)}&in=${encodeURIComponent(campaign())}#/table`}
           />
         </>
       ) : (

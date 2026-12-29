@@ -1,4 +1,4 @@
-/** Whole books from Open5e, for the DM workshop: what there is, and a sync that runs in the background. */
+/** Whole books from Open5e, for the Workshop: what there is, and a sync that runs in the background. */
 import {
   convertBook,
   coreParent,
@@ -14,7 +14,7 @@ import { PACK_LISTS, type Pack } from '../shared/types.ts';
 import { slug } from '../shared/util.ts';
 import { fetchPage } from './fetch-page.ts';
 import { HttpError } from './http.ts';
-import type { Store } from './store.ts';
+import type { Shelf } from './shelf.ts';
 
 type Any = Record<string, any>;
 export type Fetcher = (address: string) => Promise<{ text: string }>;
@@ -67,15 +67,15 @@ export interface BookJob {
 }
 
 export class Books {
-  private store: Store;
+  private shelf: Shelf;
   private get: Fetcher;
   private known: { at: number; books: Book[]; docs: Map<string, O5eDocument> } | null = null;
   private asking: Promise<void> | null = null;
   private job: BookJob | null = null;
   /** how changes to the library are made, so that what is connected follows */
   change: (fn: () => Promise<unknown>) => Promise<unknown> = (fn) => fn();
-  constructor(store: Store, get: Fetcher = fetchPage) {
-    this.store = store;
+  constructor(shelf: Shelf, get: Fetcher = fetchPage) {
+    this.shelf = shelf;
     this.get = get;
   }
 
@@ -153,7 +153,7 @@ export class Books {
     }
     return {
       books: this.known!.books.map((b) => {
-        const p = this.store.packs.get(packIdOf(b.key));
+        const p = this.shelf.packs.get(packIdOf(b.key));
         return p
           ? { ...b, synced: { at: p.synced ?? '', entries: PACK_LISTS.reduce((n, l) => n + (p[l]?.length ?? 0), 0) } }
           : b;
@@ -249,12 +249,12 @@ export class Books {
     const id = packIdOf(b.key);
     const library = mergePacks(
       '2014',
-      this.store.packsFor('2014').filter((p) => p.id !== id),
+      this.shelf.packsFor('2014').filter((p) => p.id !== id),
     );
     const made = convertBook(this.known!.docs.get(b.key)!, data, library);
     let sum = { added: 0, changed: 0, kept: 0 };
     await this.change(() =>
-      this.store.savePack(id, (old): Pack => {
+      this.shelf.savePack(id, (old): Pack => {
         const m = mergeSync(old, made.pack);
         sum = m;
         return { ...m.pack, addedBy: old?.addedBy ?? by, synced: new Date().toISOString() };

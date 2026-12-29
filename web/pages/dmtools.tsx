@@ -1,4 +1,5 @@
 /** The DM's side of the table tools: writing something, sending it, and following the answers. Also the switches in the Workshop. */
+import { asThem } from '../as.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { asks, isOpen, results, rollName, TOOL, TOOLS, unread, type Post, type Tool } from '../../shared/posts.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Edition } from '../../shared/types.ts';
@@ -659,7 +660,7 @@ export async function upload(file: File, to = 'posts'): Promise<{ id: string }> 
   const b = await new Promise<Blob>((ok, no) =>
     c.toBlob((x) => (x ? ok(x) : no(new Error('This browser couldn’t save the picture.'))), 'image/webp', 0.85),
   );
-  const r = await fetch(`/api/${to}/picture`, {
+  const r = await fetch(asThem(`/api/${to}/picture`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: b,
@@ -720,7 +721,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
         ) : (
           <Paragraphs text={p.text} />
         ))}
-      {p.image && <img class="thumb" src={`/api/posts/handout/${p.id}`} alt="" />}
+      {p.image && <img class="thumb" src={asThem(`/api/posts/handout/${p.id}`)} alt="" />}
       {!p.draft && p.tool === 'vote' && <ResultBars options={p.options!} r={results(p, name, true)} />}
       {!p.draft && p.tool === 'ask' && Object.keys(p.answers).length > 0 && (
         <dl class="answers">

@@ -2,5 +2,7 @@ node_modules/
 dist/
 # characters, profiles and content that isn't openly licensed: never commit
 data/
-# your own notes, such as secret events: players can read project files through the Pi hub
+# private notes, such as plans for a game
 private/
+# the downloads: npm run package
+release/

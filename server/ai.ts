@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Block } from '../shared/import/blocks.ts';
 import type { ImportOptions, ImportResult } from '../shared/import/index.ts';
 import { HttpError } from './http.ts';
-import { sha } from './store.ts';
+import { sha } from './shelf.ts';
 
 type Command =
   | { type: 'install' }

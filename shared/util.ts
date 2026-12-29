@@ -45,16 +45,19 @@ export const DAMAGE =
 export async function readFiles(files: File[], format: string, wrong: string): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   for (const f of files) {
-    let x: Record<string, unknown> | null;
+    let x: Record<string, unknown> | null | Record<string, unknown>[];
     try {
       x = JSON.parse(await f.text());
     } catch {
       throw new Error(`${f.name} isn’t JSON.`);
     }
-    if (x?.format === 'loreforge.game')
-      throw new Error(`${f.name} is a game file. A DM can add it under DM workshop > Import or Game files.`);
-    if (x?.format !== format) throw new Error(`${f.name} ${wrong}`);
-    out.push(x);
+    // several exported together are a list
+    for (const y of Array.isArray(x) && x.length ? x : [x as Record<string, unknown> | null]) {
+      if (y?.format === 'loreforge.game')
+        throw new Error(`${f.name} is a game file. A DM can add it under Workshop > Import or Game files.`);
+      if (y?.format !== format) throw new Error(`${f.name} ${wrong}`);
+      out.push(y);
+    }
   }
   return out;
 }
