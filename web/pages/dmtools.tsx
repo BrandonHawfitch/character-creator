@@ -1,8 +1,9 @@
 /** The DM's side of the table tools: writing something, sending it, and following the answers. Also the switches in the Workshop. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { asks, isOpen, results, rollName, TOOL, TOOLS, unread, type Post, type Tool } from '../../shared/posts.ts';
-import { ABILITIES, ABILITY_NAMES, SKILLS } from '../../shared/types.ts';
+import { ABILITIES, ABILITY_NAMES, SKILLS, type Edition } from '../../shared/types.ts';
 
+import { OfferSent, PickItems } from '../offer.tsx';
 import { Left, Paragraphs, PIC, ResultBars, Talk, usePosts, when, Write } from '../posts.tsx';
 import { Confirm, errorText, Field, Icon, Note, Segmented, useApp } from '../ui.tsx';
 
@@ -21,6 +22,9 @@ interface Form {
   dc: string;
   tell: boolean;
   chars: string[] | null;
+  /** for an offer */ edition?: Edition;
+  items: string[];
+  once: boolean;
   reply: boolean;
   /** on the table; left alone, whatever goes to everyone does */ screen?: boolean;
   min: string;
@@ -42,6 +46,8 @@ const blank = (tool: SendTool): Form => ({
   dc: '',
   tell: false,
   chars: null,
+  items: [],
+  once: true,
   reply: true,
   min: tool === 'timer' ? '1' : '',
   sec: '',
@@ -51,6 +57,7 @@ const NAME: Record<SendTool, string> = {
   ask: 'Question',
   message: 'Message',
   handout: 'Handout',
+  offer: 'Offer items',
   roll: 'Roll',
   timer: 'Timer',
 };
@@ -94,7 +101,10 @@ export function ToolsPanel() {
       what: p.roll?.what ?? 'perception',
       dc: p.roll?.dc ? String(p.roll.dc) : '',
       tell: !!p.roll?.tell,
-      chars: from && p.roll?.chars.length ? p.roll.chars : null,
+      chars: from && (p.roll ?? p.offer)?.chars.length ? (p.roll ?? p.offer)!.chars : null,
+      edition: p.offer?.edition,
+      items: p.offer?.items ?? [],
+      once: p.offer ? !!p.offer.once : true,
       reply: p.reply ?? true,
       screen: p.draft ? !!p.screen : undefined,
       min: s ? String(Math.floor(s / 60)) : '',
@@ -131,7 +141,7 @@ export function ToolsPanel() {
           </button>
         ))}
       </nav>
-      {on.length < 6 && (
+      {on.length < TOOLS.length - 1 && (
         <p class="soft">
           {on.length ? 'Some tools are switched off.' : 'All of these tools are switched off.'} Choose them in the{' '}
           <a href="#/workshop/tools" onClick={() => setOpen(false)}>
@@ -208,8 +218,8 @@ export function ToolsPanel() {
           onYes={() => void send({ do: 'clear' }).then((e) => say(e || 'Cleared.', !!e))}
         >
           <p>
-            Deletes closed votes, questions and rolls, and all messages, notes and handouts, from the players’ inboxes
-            too. This can’t be undone. Open ones and those kept for later stay.
+            Deletes closed votes, questions, offers and rolls, and all messages, notes and handouts, from the players’
+            inboxes too. This can’t be undone. Open ones and those kept for later stay.
           </p>
         </Confirm>
       )}
@@ -264,7 +274,15 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
   const t = f.tool;
   const list = t === 'vote' || (t === 'ask' && f.kind === 'choice');
   const seconds = (Number(f.min) || 0) * 60 + (Number(f.sec) || 0);
-  const onTable = f.screen ?? !(t === 'roll' ? f.chars : f.to);
+  // items belong to one set of rules, and so do the characters who can use them
+  const sets = [...new Set(v!.chars!.map((c) => c.edition))].sort();
+  const edition =
+    f.edition ??
+    v!.chars!.find((c) => c.id === f.chars?.[0])?.edition ??
+    (sets.length === 1 ? sets[0] : (v!.chars![0]?.edition ?? '2014'));
+  const cast = t === 'offer' ? v!.chars!.filter((c) => c.edition === edition) : v!.chars!;
+  const byChar = t === 'roll' || t === 'offer';
+  const onTable = f.screen ?? !(byChar ? f.chars : f.to);
   const post = async (how: 'send' | 'keep') => {
     setBusy(true);
     setError('');
@@ -273,7 +291,7 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
       tool: t,
       text: f.text,
       ...(t === 'handout' && f.title.trim() ? { title: f.title } : {}),
-      to: t === 'roll' ? [] : (f.to ?? everyone),
+      to: byChar ? [] : (f.to ?? everyone),
       ...(list ? { options: f.options.map((o) => o.trim()).filter(Boolean), multi: f.multi } : {}),
       ...(t === 'vote' ? { show: f.show, when: f.when } : {}),
       ...(t === 'ask' ? { kind: f.kind } : {}),
@@ -286,6 +304,9 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
               ...(f.dc ? { dc: Number(f.dc) } : {}),
             },
           }
+        : {}),
+      ...(t === 'offer'
+        ? { offer: { edition, items: f.items, chars: f.chars ?? cast.map((c) => c.id), once: f.once } }
         : {}),
       ...(t === 'message' ? { reply: f.reply } : {}),
       screen: onTable,
@@ -312,7 +333,7 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
   };
   const digits = (n: number) => (e: { currentTarget: HTMLInputElement }) =>
     e.currentTarget.value.replace(/\D/g, '').slice(0, n);
-  const check = (k: 'multi' | 'tell' | 'reply', label: string, hint?: string) => (
+  const check = (k: 'multi' | 'tell' | 'reply' | 'once', label: string, hint?: string) => (
     <label class="check">
       <input type="checkbox" checked={f[k]} onChange={() => put({ [k]: !f[k] })} />
       <span>
@@ -329,10 +350,18 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
         void post('send');
       }}
     >
-      {t === 'roll' ? (
+      {t === 'offer' && sets.length > 1 && (
+        <Segmented
+          label="Rules"
+          value={edition}
+          onSet={(e) => put({ edition: e, ...(e !== edition ? { chars: null, items: [] } : {}) })}
+          options={sets.map((e) => ({ id: e, name: `${e} rules` }))}
+        />
+      )}
+      {byChar ? (
         <Who
-          label="Who rolls"
-          all={v!.chars!.map((c) => ({ id: c.id, name: c.name }))}
+          label={t === 'roll' ? 'Who rolls' : 'Who chooses'}
+          all={cast.map((c) => ({ id: c.id, name: c.name }))}
           picked={f.chars}
           set={(chars) => put({ chars })}
         />
@@ -441,7 +470,7 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
             ? 'Question'
             : t === 'message'
               ? 'Message'
-              : t === 'handout'
+              : t === 'handout' || t === 'offer'
                 ? 'Text (optional)'
                 : t === 'roll'
                   ? 'What for (optional)'
@@ -459,12 +488,18 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
           <textarea
             rows={t === 'handout' ? 6 : 2}
             maxLength={8000}
-            placeholder={t === 'vote' ? 'Do we trust the stranger?' : ''}
+            placeholder={t === 'vote' ? 'Do we trust the stranger?' : t === 'offer' ? 'The chest creaks open.' : ''}
             value={f.text}
             onInput={(e) => put({ text: e.currentTarget.value })}
           />
         )}
       </Field>
+      {t === 'offer' && (
+        <>
+          <PickItems key={edition} edition={edition} picked={f.items} set={(items) => put({ items })} />
+          {check('once', 'There is only one of each', 'What one character takes is gone for the others.')}
+        </>
+      )}
       {list && (
         <fieldset class="stack tight">
           <legend>
@@ -584,6 +619,7 @@ function Compose({ f, set, done }: { f: Form; set: (f: Form | null) => void; don
             {onTable && (t === 'ask' || t === 'roll')
               ? ' Answers and results stay with you; the table shows only how many are in.'
               : ''}
+            {onTable && t === 'offer' ? ' It shows who took what.' : ''}
           </small>
         </span>
       </label>
@@ -649,7 +685,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
   const all = p.to.length > 1 && p.to.length === v!.players!.length;
   const to =
     p.tool === 'note' ? `From ${name(p.to[0])}` : all ? 'Everyone' : p.to.map(name).join(', ') || 'Only on the table';
-  const waiting = p.tool === 'roll' ? [] : p.to.filter((x) => p.answers[x] === undefined);
+  const waiting = p.roll || p.offer ? [] : p.to.filter((x) => p.answers[x] === undefined);
   const rest = v!.players!.filter((x) => !p.to.includes(x.id));
   const read = p.to.filter((x) => (p.seen[x] ?? 0) >= (p.moved[x] ?? 0));
   const people =
@@ -671,7 +707,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
           </b>
         </span>
         <small>
-          {!p.draft && p.tool !== 'note' && p.tool !== 'roll' && `${to} · `}
+          {!p.draft && p.tool !== 'note' && !p.roll && !p.offer && `${to} · `}
           {when(p.at)}
         </small>
       </div>
@@ -701,6 +737,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
             })}
         </dl>
       )}
+      {p.offer && <OfferSent p={p} open={open} />}
       {!p.draft && p.roll && (
         <ul class="rolls">
           {p.roll.chars
@@ -821,7 +858,7 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
               Send to more
             </button>
           )}
-        {!p.draft && (p.tool === 'vote' || p.tool === 'handout' || (open && asks(p.tool))) && (
+        {!p.draft && (p.tool === 'vote' || p.tool === 'handout' || p.offer || (open && asks(p.tool))) && (
           <button class="small quiet" onClick={() => void act({ do: 'screen', on: !p.screen })}>
             {p.screen ? 'Take off the table' : 'Put on the table'}
           </button>
@@ -839,7 +876,10 @@ function Sent({ p, lit, use }: { p: Post; lit: boolean; use: (p: Post, from?: st
           onClose={() => setGone(false)}
           onYes={() => void act({ do: 'delete' })}
         >
-          <p>It disappears from the players’ inboxes too, with any answers. This can’t be undone.</p>
+          <p>
+            It disappears from the players’ inboxes too, with any answers. This can’t be undone.
+            {p.offer && ' Items that were taken stay on their sheets.'}
+          </p>
         </Confirm>
       )}
     </article>

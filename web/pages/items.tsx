@@ -3,10 +3,10 @@ import { useMemo, useState } from 'preact/hooks';
 import { playActions } from '../../shared/actions.ts';
 import { doAction } from '../../shared/combat.ts';
 import { lacks, resolveItem, signed } from '../../shared/engine.ts';
-import { equip } from '../../shared/gear.ts';
+import { equip, groupOf, wearable as canWear } from '../../shared/gear.ts';
 import { itemFact } from '../../shared/terms.ts';
 import type { InventoryEntry, Item } from '../../shared/types.ts';
-import { GROUPS, groupOf, ItemBrowser } from '../gear.tsx';
+import { GROUPS, ItemBrowser } from '../gear.tsx';
 import { plainText, Term } from '../tips.tsx';
 import { Dialog, Field, Icon, Note, NumberInput, useApp, useChar } from '../ui.tsx';
 import { ItemView } from './library/entry.tsx';
@@ -39,9 +39,7 @@ export function Inventory() {
   };
   const wearable = (e: InventoryEntry) => {
     const i = item(e);
-    return i
-      ? ['weapon', 'armor', 'shield'].includes(i.kind) || (i.kind === 'magic' && groupOf(i) !== 'Potions and scrolls')
-      : !!e.bonus;
+    return i ? canWear(i) : !!e.bonus;
   };
   const flip = (e: InventoryEntry) => {
     const i = item(e);

@@ -4,7 +4,7 @@ For installing and updating it, see the [README](../README.md).
 
 - [For players](#for-players)
 - [Running a game](#running-a-game): encounters, [the battle map](#the-battle-map), [contests between players](#contests-between-players), [a tournament](#a-tournament), [the table](#the-table-and-who-sees-what)
-- [Table tools](#table-tools): votes, messages, handouts and more
+- [Table tools](#table-tools): votes, messages, handouts, items to choose from and more
 - [Adding content](#adding-content): forms, books, [judging a source](#judging-what-you-have), importing, [moving or updating a whole game](#moving-a-whole-game)
 
 Not sure what a button does? Hold the mouse over it, or press it longer on a phone. How many of these tooltips appear, and how soon, is under your name at the top right, with the theme, your PIN and which **Rules** you use.
@@ -174,9 +174,10 @@ The table's map shows only what every character may see. In a fight between crea
 
 ## Table tools
 
-The envelope at the top of every page opens the DM's tools: **votes**, **questions**, **messages**, **handouts**, **roll requests** and **timers**. What you send slides in on each player's screen, on whatever page they're on, and stays in their **Inbox**. When several are waiting, the ones that need an answer come first. What goes to everyone is on the table too, where players can answer it; what goes to chosen players stays private unless you tick **Also on the table**. The table never shows answers to questions or the results of rolls, only how many are in, and a message leaves it after two minutes. Players can also write **notes to the DM** there.
+The envelope at the top of every page opens the DM's tools: **votes**, **questions**, **messages**, **handouts**, item offers, **roll requests** and **timers**. What you send slides in on each player's screen, on whatever page they're on, and stays in their **Inbox**. When several are waiting, the ones that need an answer come first. What goes to everyone is on the table too, where players can answer it; what goes to chosen players stays private unless you tick **Also on the table**. The table never shows answers to questions or the results of rolls, only how many are in, and a message leaves it after two minutes. Players can also write **notes to the DM** there.
 
 - **Workshop > Table tools** switches each tool on or off. It takes effect at once: with a tool off, nothing new can be sent and players can't answer, but they can still read what they have.
+- **Offer items** lets characters choose one of several items: loot, a reward, a gift. Choose who, search the library and add up to 20, or press **Add all** when the search finds only a few. Each player reads the items on their own phone and presses **Take this**, and it goes onto their sheet, in use unless they already wear armor or a shield of that kind. An item that needs attunement still has to be attuned. With **There is only one of each** ticked, what one character takes is gone for the others. You see who took what. **Take back** removes it from the sheet and asks again, and **Choose for them** helps someone without a phone.
 - **Keep for later** prepares something before the game. Players don't know of it until you send it.
 - You always see who voted for what. For each vote you choose whether players see nothing, totals or names, and when. They're told before they vote.
 - Answers, replies and notes are only ever sent to DMs. Every DM profile sees all of them.

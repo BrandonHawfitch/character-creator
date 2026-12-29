@@ -2,9 +2,11 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { asks, MESSAGE_FOR, unread, type Post, type Results, type Seen, type Tools } from '../shared/posts.ts';
+import type { Edition } from '../shared/types.ts';
 import { api } from './api.ts';
 import { asThem } from './as.ts';
 import { useFresh } from './live.ts';
+import { OfferBody, OfferShown } from './offer.tsx';
 import { ToolsPanel } from './pages/dmtools.tsx';
 import { buzz, Dialog, errorText, Icon, Note, Segmented, useApp, useTitle } from './ui.tsx';
 
@@ -20,7 +22,7 @@ interface PostsAnswer {
   posts?: Seen[];
   all?: Post[];
   players?: Players[];
-  chars?: { id: string; name: string; owner: string }[];
+  chars?: { id: string; name: string; owner: string; edition: Edition }[];
   now: number;
 }
 interface Ctx {
@@ -40,6 +42,7 @@ export const PIC: Record<string, string> = {
   ask: 'ask',
   message: 'mail',
   handout: 'features',
+  offer: 'items',
   roll: 'd20',
   timer: 'clock',
   note: 'edit',
@@ -99,7 +102,12 @@ export function PostsProvider({ children }: { children: ComponentChildren }) {
   );
 }
 /** Waiting for this player: new, or still without their answer. */
-const answered = (p: Seen) => (p.roll ? p.roll.chars.every((c) => c.total !== undefined) : p.answer !== undefined);
+const answered = (p: Seen) =>
+  p.roll
+    ? p.roll.chars.every((c) => c.total !== undefined)
+    : p.offer
+      ? p.offer.chars.every((c) => c.took !== undefined)
+      : p.answer !== undefined;
 const waits = (p: Seen, tools?: Tools) => p.open && asks(p.tool) && !answered(p) && tools?.[p.tool] !== false;
 
 export function InboxButton() {
@@ -111,7 +119,7 @@ export function InboxButton() {
       <button
         class="quiet inboxbtn"
         aria-label={`Table tools${n ? `, ${n} new from players` : ''}`}
-        data-tip="Votes, questions, messages, handouts, rolls and timers"
+        data-tip="Votes, questions, messages, handouts, items, rolls and timers"
         onClick={() => setOpen(true)}
       >
         <Icon n="mail" />
@@ -506,7 +514,8 @@ function PostBody({ p, from = 'posts/handout' }: { p: Seen; from?: string }) {
       {p.roll?.chars.map((c) => (
         <RollFor key={c.id} c={c} name={p.roll!.name} id={p.id} off={!can} />
       ))}
-      {asks(p.tool) && !p.open && p.tool !== 'roll' && p.answer === undefined && (
+      {p.offer && <OfferBody p={p} can={can} />}
+      {asks(p.tool) && !p.open && p.tool !== 'roll' && !p.offer && p.answer === undefined && (
         <p class="soft">Closed. You didn’t answer.</p>
       )}
       {asks(p.tool) && p.open && off && <p class="soft">The DM has paused this.</p>}
@@ -530,6 +539,7 @@ const titleOf = (p: { tool: string; title?: string; roll?: { name?: string } }) 
       ask: 'Question from the DM',
       message: 'Message from the DM',
       handout: 'Handout',
+      offer: 'Something for you',
       roll: p.roll?.name ?? 'Roll',
       timer: 'Timer',
       note: 'Your note to the DM',
@@ -560,6 +570,10 @@ export function PostBar({ page, other }: { page?: string; other?: ComponentChild
               !away.includes(`${p.id} ${p.thread.length} ${p.open}`)) ||
               p.id === at),
         );
+  // once it was read, it may slide in again when there is more to say
+  useEffect(() => {
+    setAway((l) => l.filter((k) => v?.posts?.some((p) => p.unread && k.startsWith(`${p.id} `))));
+  }, [v?.posts]);
   // what waits for an answer goes first; a result nobody can change any more steps aside for it
   const now = list.find((x) => x.id === at);
   const next = list.find((x) => waits(x, v?.tools));
@@ -634,6 +648,11 @@ export function InboxPage() {
     const t = setTimeout(() => void send({ do: 'read', ids: fresh }), 600);
     return () => clearTimeout(t);
   }, [fresh.join()]);
+  // and stays open once it is answered, to show what came of it
+  const waiting = list.filter((p) => waits(p, v?.tools)).map((p) => p.id);
+  useEffect(() => {
+    if (waiting.length) setOpen((o) => ({ ...Object.fromEntries(waiting.map((x) => [x, true])), ...o }));
+  }, [waiting.join()]);
   if (!v) return error ? <Note bad>{errorText(error)}</Note> : <p>Loading…</p>;
   return (
     <div class="stack">
@@ -749,7 +768,7 @@ export function ScreenPosts({ from, app }: { from: string; app?: boolean }) {
       </>
     ) : (
       <>
-        {(p.title || p.tool !== 'handout') && <h2>{titleOf(p)}</h2>}
+        {(p.title || p.tool !== 'handout') && <h2>{p.shown ? 'On offer' : titleOf(p)}</h2>}
         {p.image && <img src={asThem(`/api/${from}/handout/${p.id}`)} alt={p.title ?? 'Picture from the DM'} />}
         {p.text && <Paragraphs text={p.text} />}
         {p.open && p.tool === 'vote' && p.ends !== undefined && <Left p={p} now={now} />}
@@ -764,10 +783,17 @@ export function ScreenPosts({ from, app }: { from: string; app?: boolean }) {
             </ul>
           )
         )}
+        {p.shown && <OfferShown s={p.shown} />}
         {p.open && p.got && p.got[1] > 0 && (
           <p class="soft">
             {p.got[0]} of {p.got[1]}{' '}
-            {p.tool === 'roll' ? 'have rolled' : p.tool === 'vote' ? 'have voted' : 'have answered'}
+            {p.tool === 'roll'
+              ? 'have rolled'
+              : p.tool === 'vote'
+                ? 'have voted'
+                : p.tool === 'offer'
+                  ? 'have chosen'
+                  : 'have answered'}
           </p>
         )}
       </>

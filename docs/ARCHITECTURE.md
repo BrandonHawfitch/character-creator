@@ -25,7 +25,7 @@ data/      what people created. Never in git
 | --- | --- |
 | `types.ts`, `schema.ts` | The file formats, and the check that everything from outside goes through |
 | `engine.ts`, `formula.ts` | From a character to a sheet; the small formula language |
-| `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, and what an item would be for someone; which spells may be picked |
+| `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, getting an item, and what one would be for someone; which spells may be picked |
 | `ready.ts` | The spells someone can cast right now |
 | `assist/` | Help for casual players: `favorites.ts` which options are good and what they do in plain words, `suggest.ts` what to pick and filling it in, `quick.ts` what matters most right now, `remind.ts` when to say something |
 | `progression.ts`, `terms.ts` | A class's table by level; what conditions and words such as Heavy or Finesse mean |
@@ -72,7 +72,7 @@ data/      what people created. Never in git
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
-| `server`, `map-server`, `explore`, `posts`, `tourney-steps`, `handbook`, `game`, `games`, `connect`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
+| `server`, `map-server`, `explore`, `posts`, `offers`, `tourney-steps`, `handbook`, `game`, `games`, `connect`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
 | `docs`, `qr` | That these documents match the code; QR codes |
 
 `tests/table.ts` sets up a fight without a server, and `tests/app.ts` a real server with an empty data folder.

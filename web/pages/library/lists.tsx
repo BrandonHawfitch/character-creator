@@ -17,6 +17,7 @@ import {
 } from '../../../shared/types.ts';
 import { levelName } from '../../choices.tsx';
 import { does } from './entry.tsx';
+import { matches } from '../../gear.tsx';
 import { listName, LISTS } from './index.tsx';
 import { Term } from '../../tips.tsx';
 import { hue, Icon, Note, Segmented } from '../../ui.tsx';
@@ -478,7 +479,7 @@ function Items({ content, at, has }: P) {
   const kind = kinds.some((k) => k.id === chosen) ? chosen : (kinds[0]?.id ?? 'weapon');
   // a search looks everywhere, so nobody has to know which tab a thing is under
   const here = q.trim()
-    ? all.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()))
+    ? all.filter((i) => matches(i, q))
     : all.filter(
         (i) =>
           sortOf(i) === kind &&

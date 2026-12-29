@@ -8,6 +8,7 @@ import type { Person } from '../shared/fight/index.ts';
 import {
   ALL_TOOLS,
   asks,
+  gone,
   isOpen,
   onScreen,
   ROLLS,
@@ -18,7 +19,7 @@ import {
   type Roller,
   type Tools,
 } from '../shared/posts.ts';
-import type { Profile } from '../shared/types.ts';
+import type { Edition, Item, Profile } from '../shared/types.ts';
 import { no } from './http.ts';
 import { Album } from './pictures.ts';
 import { newId, writeJson, type Store } from './store.ts';
@@ -29,10 +30,17 @@ interface World {
   people: () => Person[];
   person: (id: string) => Person | undefined;
   online: (id: string) => boolean;
+  item: (edition: Edition, id: string) => Item | undefined;
+  /** puts an item on a character's sheet, as the thing with this id */ give: (
+    char: string,
+    item: string,
+    entry: string,
+  ) => Promise<unknown>;
+  /** and takes that thing off again */ takeBack: (char: string, entry: string) => Promise<unknown>;
   tell: (who: (me: Profile | null) => boolean) => void;
 }
 const draftSchema = z.object({
-  tool: z.enum(['vote', 'ask', 'message', 'handout', 'roll', 'timer']),
+  tool: z.enum(['vote', 'ask', 'message', 'handout', 'offer', 'roll', 'timer']),
   text: words(8000).default(''),
   title: words(200).optional(),
   to: z.array(id).max(100).default([]),
@@ -47,6 +55,14 @@ const draftSchema = z.object({
       dc: z.number().int().min(1).max(60).optional(),
       tell: z.boolean().optional(),
       chars: z.array(id).max(100),
+    })
+    .optional(),
+  offer: z
+    .object({
+      edition: z.enum(['2014', '2024']),
+      items: z.array(z.string().min(1).max(200)).max(20),
+      chars: z.array(id).max(100),
+      once: z.boolean().optional(),
     })
     .optional(),
   reply: z.boolean().optional(),
@@ -104,6 +120,7 @@ export class Posts {
         : p.skills[what];
     return { id: c, name: p.name, owner: p.owner, bonus: bonus ?? 0, lean: p.lean[what] ?? 'normal' };
   };
+  private charName = (c: string) => this.w.person(c)?.name ?? 'Someone';
   private players() {
     return this.w.profiles().filter((p) => p.role !== 'dm');
   }
@@ -165,18 +182,21 @@ export class Posts {
     for (const p of gone) if (p.image && !this.posts.some((q) => q.image === p.image)) await this.album.drop(p.image);
   }
 
+  private laid = (p: Post, now: number) => onScreen(p, now, this.name, this.charName, this.w.item);
   view(me?: Profile) {
     const now = Date.now();
     if (!me)
       return {
-        posts: this.posts.flatMap((p) => (this.tools[p.tool] ? (onScreen(p, now, this.name) ?? []) : [])).slice(-20),
+        posts: this.posts.flatMap((p) => (this.tools[p.tool] ? (this.laid(p, now) ?? []) : [])).slice(-20),
         now,
       };
     if (me.role !== 'dm')
       return {
         tools: this.tools,
         posts: this.posts.flatMap((p) =>
-          p.tool === 'timer' && !this.tools.timer ? [] : (seenBy(p, me.id, now, this.name, this.roller) ?? []),
+          p.tool === 'timer' && !this.tools.timer
+            ? []
+            : (seenBy(p, me.id, now, this.name, this.roller, this.w.item) ?? []),
         ),
         now,
       };
@@ -189,7 +209,7 @@ export class Posts {
         const own = people.filter((c) => c.owner === p.id);
         return { id: p.id, name: p.name, online: this.w.online(p.id), chars: own.map((c) => c.name) };
       }),
-      chars: people.map((c) => ({ id: c.id, name: c.name, owner: c.owner })),
+      chars: people.map((c) => ({ id: c.id, name: c.name, owner: c.owner, edition: c.edition })),
     };
   }
   addPicture(b: Buffer) {
@@ -197,10 +217,7 @@ export class Posts {
   }
   async picture(x: string, me: Profile | null): Promise<{ body: Buffer; type: string }> {
     const p = this.posts.find((q) => q.id === x);
-    if (
-      !p?.image ||
-      !(me ? me.role === 'dm' || (!p.draft && p.to.includes(me.id)) : onScreen(p, Date.now(), this.name))
-    )
+    if (!p?.image || !(me ? me.role === 'dm' || (!p.draft && p.to.includes(me.id)) : this.laid(p, Date.now())))
       throw no(404, 'That picture is no longer here.');
     return this.album.get(p.image);
   }
@@ -211,9 +228,12 @@ export class Posts {
       .filter((p) => p.draft)
       .map((p) => ({
         id: p.id,
-        ...draftSchema
-          .omit({ image: true })
-          .parse({ ...p, to: [], ...(p.roll ? { roll: { ...p.roll, chars: [] } } : {}) }),
+        ...draftSchema.omit({ image: true }).parse({
+          ...p,
+          to: [],
+          ...(p.roll ? { roll: { ...p.roll, chars: [] } } : {}),
+          ...(p.offer ? { offer: { ...p.offer, chars: [] } } : {}),
+        }),
       }));
   pictureOf = async (x: string) => {
     const image = this.posts.find((p) => p.id === x)?.image;
@@ -269,14 +289,19 @@ export class Posts {
     if (listed && (d.options?.length ?? 0) < 2) throw no(400, 'Give at least two choices.');
     if (listed && new Set(d.options!.map((x) => x.toLowerCase())).size < d.options!.length)
       throw no(400, 'Two of the choices are the same.');
-    if ((asks(d.tool) || d.tool === 'message') && d.tool !== 'roll' && !d.text)
+    if ((asks(d.tool) || d.tool === 'message') && d.tool !== 'roll' && d.tool !== 'offer' && !d.text)
       throw no(400, d.tool === 'message' ? 'Write a message first.' : 'Write a question first.');
     if (d.tool === 'handout' && !d.text && !d.image && !pictured) throw no(400, 'Add a picture or some text first.');
     if (d.image && !this.album.has(d.image)) throw no(400, 'Add the picture again.');
     if (d.tool === 'timer' && !d.seconds) throw no(400, 'Set how long the timer runs.');
     if (d.tool === 'roll' && !d.roll) throw no(400, 'Choose what to roll.');
+    if (d.tool === 'offer' && !d.offer?.items.length) throw no(400, 'Choose at least one item.');
+    if (d.offer && new Set(d.offer.items).size < d.offer.items.length)
+      throw no(400, 'One of the items is in there twice.');
     return {
       ...d,
+      roll: d.tool === 'roll' ? d.roll : undefined,
+      offer: d.tool === 'offer' ? d.offer : undefined,
       options: listed ? d.options : undefined,
       seconds: d.tool === 'vote' || d.tool === 'timer' ? d.seconds : undefined,
     };
@@ -284,19 +309,29 @@ export class Posts {
   private make(d: Draft, draft: boolean): Post {
     const now = Date.now();
     const known = new Set(this.players().map((p) => p.id));
-    const chars = d.roll?.chars.filter((c) => this.w.person(c)) ?? [];
-    const to =
-      d.tool === 'roll'
-        ? [...new Set(chars.map((c) => this.w.person(c)!.owner))].filter((x) => known.has(x))
-        : [...new Set(d.to)].filter((x) => known.has(x));
-    if (!draft && (d.tool === 'roll' ? !chars.length : !to.length && !d.screen))
-      throw no(400, d.tool === 'roll' ? 'Choose at least one character.' : 'Choose at least one player.');
+    const cast = d.roll ?? d.offer;
+    const chars = [...new Set(cast?.chars)].filter((c) => this.w.person(c));
+    const to = cast
+      ? [...new Set(chars.map((c) => this.w.person(c)!.owner))].filter((x) => known.has(x))
+      : [...new Set(d.to)].filter((x) => known.has(x));
+    if (!draft && (cast ? !chars.length : !to.length && !d.screen))
+      throw no(400, cast ? 'Choose at least one character.' : 'Choose at least one player.');
+    if (!draft && d.offer) {
+      const { edition, items } = d.offer;
+      if (chars.some((c) => this.w.person(c)!.edition !== edition))
+        throw no(400, `These items are from the ${edition} rules. Choose characters who use those.`);
+      if (items.some((i) => !this.w.item(edition, i)))
+        throw no(400, 'One of the items isn’t in the library any more. Take it out and send again.');
+      if (d.offer.once && chars.length > items.length)
+        throw no(400, 'There are fewer items than characters. Add more, or let several take the same one.');
+    }
     return {
       ...d,
       id: newId(),
       at: now,
       to,
       ...(d.roll ? { roll: { ...d.roll, chars } } : {}),
+      ...(d.offer ? { offer: { ...d.offer, chars } } : {}),
       ...(draft ? { draft: true } : { ...(d.seconds ? { ends: now + d.seconds * 1000 } : {}) }),
       answers: {},
       thread: [],
@@ -322,6 +357,41 @@ export class Posts {
       total: kept + r.bonus,
       detail: `${dice.join(' and ')}${mode === 'adv' ? ' with advantage' : mode === 'dis' ? ' with disadvantage' : ''} ${sign}`,
     };
+  }
+
+  /** One character takes one item. It is theirs only once it is on the sheet. */
+  private async choose(p: Post, c: string, n: unknown, by: string) {
+    const o = p.offer!;
+    if (!Number.isInteger(n) || o.items[n as number] === undefined) throw no(400, 'Choose one of the items.');
+    const i = n as number;
+    if (!this.w.person(c)) throw no(404, 'That character is no longer here.');
+    if (!this.w.item(o.edition, o.items[i])) throw no(409, 'That item isn’t in the library any more. Tell the DM.');
+    const now = Date.now();
+    const entry = newId();
+    const was = { closed: p.closed, moved: { ...p.moved } };
+    await this.change(() => {
+      if (p.closed) throw no(409, 'This is closed.');
+      if (p.answers[c]) throw no(409, 'That was already chosen.');
+      if (gone(p).includes(i)) throw no(409, 'Somebody else just took that one.');
+      p.answers[c] = { v: [i], at: now, entry };
+      p.seen[by] = now;
+      const owner = this.w.person(c)!.owner;
+      // chosen for them: that is news
+      if (owner !== by) p.moved[owner] = now;
+      if (o.chars.every((x) => p.answers[x] || !this.w.person(x))) p.closed = true;
+      return [p];
+    });
+    try {
+      if (!(await this.w.give(c, o.items[i], entry))) throw no(404, 'That couldn’t be put on the sheet.');
+    } catch (e) {
+      await this.change(() => {
+        delete p.answers[c];
+        p.closed = was.closed;
+        p.moved = was.moved;
+        return [p];
+      });
+      throw e;
+    }
   }
 
   async handle(me: Profile, b: any): Promise<unknown> {
@@ -408,7 +478,7 @@ export class Posts {
         const p = this.find(b.id);
         const known = new Set(this.players().map((x) => x.id));
         const add = (Array.isArray(b.to) ? b.to : []).filter((x: any) => known.has(x) && !p.to.includes(x));
-        if (p.tool === 'roll' || p.tool === 'note' || p.draft) throw no(400, 'That can’t be sent to more people.');
+        if (p.roll || p.offer || p.tool === 'note' || p.draft) throw no(400, 'That can’t be sent to more people.');
         await this.change(() => {
           p.to.push(...add);
           for (const x of add) p.moved[x] = now;
@@ -426,10 +496,14 @@ export class Posts {
       }
       case 'again': {
         const p = this.find(b.id);
-        if (!isOpen(p, now)) throw no(409, 'That is closed.');
+        // a finished offer opens again for the one who gives something back
+        if (!isOpen(p, now) && !(p.offer && !p.draft)) throw no(409, 'That is closed.');
+        const entry = p.offer && p.answers[b.who]?.entry;
+        if (entry) await this.w.takeBack(b.who, entry);
         await this.change(() => {
           delete p.answers[b.who];
-          const owner = p.roll ? this.w.person(b.who)?.owner : b.who;
+          if (p.offer) p.closed = false;
+          const owner = p.roll || p.offer ? this.w.person(b.who)?.owner : b.who;
           if (owner && p.to.includes(owner)) p.moved[owner] = now;
           return [p];
         });
@@ -445,6 +519,12 @@ export class Posts {
           p.answers[b.who] = a;
           return [p];
         });
+        break;
+      }
+      case 'choose': {
+        const p = this.find(b.id);
+        if (!p.offer?.chars.includes(b.who) || p.draft) throw no(400, 'That character isn’t part of this.');
+        await this.choose(p, b.who, b.value, me.id);
         break;
       }
       case 'timer': {
@@ -511,6 +591,12 @@ export class Posts {
     }
     if (b.do !== 'answer' || !asks(p.tool)) throw no(403, 'Only the DM can do that.');
     if (!isOpen(p, now)) throw no(409, p.tool === 'vote' ? 'This vote is closed.' : 'This is closed.');
+    if (p.offer) {
+      const c = String(b.who);
+      if (!p.offer.chars.includes(c) || this.w.person(c)?.owner !== me.id) throw no(403, 'That isn’t your character.');
+      await this.choose(p, c, b.value, me.id);
+      return;
+    }
     let key = me.id;
     let a: Answer;
     if (p.roll) {

@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
+import { receive } from '../shared/gear.ts';
 import { Invalid } from '../shared/schema.ts';
 import type { Profile } from '../shared/types.ts';
 import { AiLink } from './ai.ts';
@@ -82,6 +83,13 @@ export function createApp(opts: {
     people: () => table.playing(),
     person: (x) => table.person(x),
     online: (x) => table.online(x),
+    item: (e, x) => store.content(e).content.items[x],
+    give: (c, item, entry) =>
+      store.changeCharacter(c, (x) => receive(x, store.content(x.edition).content, item, entry)),
+    takeBack: (c, entry) =>
+      store.changeCharacter(c, (x) =>
+        x.inventory.some((e) => e.id === entry) ? { ...x, inventory: x.inventory.filter((e) => e.id !== entry) } : x,
+      ),
     tell: (who) => table.tell('posts', {}, (l) => who(l.me)),
   });
   const tourney = new Tourney(store, opts.data, {

@@ -191,11 +191,12 @@ Status: **P** = in this prototype, **L** = later.
 - **F13b.6 (P)** Everyone sees the standings. Tokens, bets, picks and history are private to each player and the DM.
 
 ### 3.14 Table tools
-- **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.
+- **F14.1 (P)** The DM can send votes, questions (words, a number or a pick), messages, handouts (picture or text), item offers, roll requests and timers, to everyone or to chosen players. Players can write private notes to the DM.
 - **F14.2 (P)** Each tool has its own switch in the Workshop. Off takes effect at once for everyone.
 - **F14.3 (P)** What is sent slides in as a card on any page, without covering the map's controls, and stays in an inbox.
 - **F14.4 (P)** The DM always sees who voted for what, and chooses for each vote what players see and when. Players are told before voting.
 - **F14.5 (P)** Answers, replies, notes and things kept for later never leave the server for anyone but the DM and the player concerned.
+- **F14.6 (P)** Items on offer: each chosen character takes one, and it goes onto their sheet at once. Each item can be there only once, even when two players press at the same moment. The DM sees who took what, can choose for someone, and can take it back. Others see it only if the DM puts it on the table.
 
 ### 3.14a Handbook
 - **F14a.1 (P)** The DM uploads Markdown or text documents with pictures, or writes them in the app, and decides for each who may read it. New ones are private.

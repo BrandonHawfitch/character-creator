@@ -1,5 +1,5 @@
 /** Starting equipment: taken once, remembered, and handed back exactly. Also what can be worn together. */
-import { compute, signed } from './engine.ts';
+import { compute, resolveItem, signed } from './engine.ts';
 import type { Character, Content, GearChoice, InventoryEntry, Item } from './types.ts';
 import { uid } from './util.ts';
 
@@ -107,6 +107,35 @@ export function returnGear(c: Character, content: Content): Character {
       o.picks?.forEach((p) => p.from.forEach((i) => all.add(i)));
     }
   return { ...c, build, inventory: c.inventory.filter((e) => !all.has(e.item ?? text(e.name ?? ''))) };
+}
+
+/** The shelf an item belongs on. */
+export const groupOf = (i?: Item) =>
+  !i
+    ? 'Your own'
+    : i.weapon
+      ? 'Weapons'
+      : i.armor || i.kind === 'shield'
+        ? 'Armor and shields'
+        : /potion|scroll/i.test(i.category ?? '') || i.actions?.some((a) => a.consume)
+          ? 'Potions and scrolls'
+          : i.kind === 'magic'
+            ? 'Magic items'
+            : /ammunition/i.test(i.category ?? '')
+              ? 'Ammunition'
+              : 'Gear';
+/** Is it something to put on, or hold ready? */
+export const wearable = (i: Item) =>
+  ['weapon', 'armor', 'shield'].includes(i.kind) || (i.kind === 'magic' && groupOf(i) !== 'Potions and scrolls');
+
+/** Gives a character one item, in use at once unless it would have to take the place of armor or a shield. */
+export function receive(c: Character, content: Content, item: string, id: string): Character {
+  const it = content.items[item];
+  if (!it || c.inventory.some((e) => e.id === id)) return c;
+  const sort = (i?: Item) => (i?.armor ? 'armor' : i?.kind === 'shield' ? 'shield' : '');
+  const taken = c.inventory.some((e) => e.equipped && sort(it) && sort(resolveItem(e, content)) === sort(it));
+  const on = wearable(it) && !taken;
+  return { ...c, inventory: [...c.inventory, { id, item, qty: 1, ...(on ? { equipped: true } : {}) }] };
 }
 
 /** Put on or take off: one suit of armor and one shield at a time. */

@@ -27,6 +27,14 @@ function three(base: unknown, mine: unknown, theirs: unknown, path: string): unk
       ...m.filter((x) => !b.includes(x) && !(theirs as string[]).includes(x)),
     ];
   }
+  // things carried: what one person got or changed doesn't get in the way of the other's
+  if (path === 'inventory') {
+    type Has = { id: string }[];
+    const [b, m, t] = [base as Has, mine as Has, theirs as Has].map((l) => new Map(l.map((e) => [e.id, e])));
+    return [...new Set([...t.keys(), ...m.keys()])].flatMap(
+      (id) => three(b.get(id), m.get(id), t.get(id), `inventory.${id}`) ?? [],
+    );
+  }
   // counters: both changes happened, so both are applied
   if (/^play\.(temp|exhaustion|slotsUsed\.\w+|pactUsed|resourcesUsed\..+|hitDiceUsed\.\w+)$/.test(path))
     return Math.max(0, Number(theirs ?? 0) + Number(mine ?? 0) - Number(base ?? 0));

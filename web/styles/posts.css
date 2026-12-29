@@ -471,3 +471,39 @@ body:has(.mapview) .handpic img {
   color: var(--soft);
   padding-inline: 0;
 }
+/* ---- items on offer */
+.offered {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.offered.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.offered.gone h3 {
+  text-decoration: line-through;
+}
+.offered h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.offerlist,
+.tookwhat {
+  display: grid;
+  gap: 0.35rem;
+}
+.offerlist li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.3rem 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.offerlist.found {
+  max-height: 40dvh;
+  overflow: auto;
+}
