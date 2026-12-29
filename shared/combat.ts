@@ -1,8 +1,10 @@
 /** What happens at the table: each function takes a character and returns the changed one. */
 import { rested } from './craft.ts';
+import { type Recovery, recover as recoverSlots, restReport } from './rest.ts';
 import { evalNumber } from './formula.ts';
 import type { PlayAction } from './actions.ts';
-import type { ActionTime, Attack, Buff, Character, Content, Edition, Play, Sheet, Spell } from './types.ts';
+import { summonsOf } from './summon.ts';
+import type { ActionTime, Attack, Buff, Character, Content, Edition, Play, Sheet, Spell, Summoned } from './types.ts';
 
 export const CONDITIONS = [
   'Blinded',
@@ -66,7 +68,7 @@ export function damage(
     }
     if (c.play.concentration) {
       text += ` Lost concentration on ${c.play.concentration.name}.`;
-      Object.assign(p, endConcentration(c));
+      Object.assign(p, endConcentration(c, true));
     }
     return { c: play(c, p, text), note };
   }
@@ -104,16 +106,43 @@ export function setHp(c: Character, s: Sheet, to: number): Character {
   return play(c, {
     hp: hp === s.hp.value ? null : hp,
     ...(before === 0 && hp > 0 ? awake(c) : {}),
-    ...(before > 0 && hp === 0 ? { death: { success: 0, fail: 0 }, ...endConcentration(c) } : {}),
+    ...(before > 0 && hp === 0 ? { death: { success: 0, fail: 0 }, ...endConcentration(c, true) } : {}),
   });
 }
 
-const endConcentration = (c: Character): Partial<Play> => ({
+/** What was called and is still there once this is over. Without concentration it goes; broken, some turn on their caster. */
+const without = (l: Summoned[] | undefined, gone: (x: Summoned) => boolean, broken = false) =>
+  l && l.flatMap((x) => (!gone(x) ? [x] : broken && x.wild ? [{ ...x, held: undefined, loose: true as const }] : []));
+const endConcentration = (c: Character, broken = false): Partial<Play> => ({
   concentration: null,
   buffs: c.play.buffs.filter((b) => b !== c.play.concentration?.spell),
+  ...(c.play.summons ? { summons: without(c.play.summons, (x) => !!x.held, broken) } : {}),
 });
 export const dropConcentration = (c: Character, why = 'Ended'): Character =>
-  c.play.concentration ? play(c, endConcentration(c), `${why} concentration on ${c.play.concentration.name}.`) : c;
+  c.play.concentration
+    ? play(c, endConcentration(c, why === 'Lost'), `${why} concentration on ${c.play.concentration.name}.`)
+    : c;
+
+/** Sends away what was called. A spell that was only kept up for it ends too. */
+export function dismiss(c: Character, id: string, why = 'is gone'): Character {
+  const x = c.play.summons?.find((y) => y.id === id);
+  if (!x) return c;
+  const summons = c.play.summons!.filter((y) => y !== x);
+  const over = x.held && c.play.concentration?.spell === x.spell && !summons.some((y) => y.held);
+  return play(c, { ...(over ? endConcentration(c) : {}), summons }, `${x.name} ${why}.`);
+}
+/** One of them dropped to 0 hit points. */
+export function summonFell(c: Character, id: string): Character {
+  const x = c.play.summons?.find((y) => y.id === id);
+  if (!x) return c;
+  const lost = (x.lost ?? 0) + 1;
+  if (lost >= x.n) return dismiss(c, id, 'dropped to 0 hit points and is gone');
+  return play(
+    c,
+    { summons: c.play.summons!.map((y) => (y === x ? { ...x, lost } : y)) },
+    `${x.name}: one is gone, ${x.n - lost} left.`,
+  );
+}
 
 export function deathSave(c: Character, roll: number): { c: Character; note: string } {
   const d = { ...c.play.death };
@@ -143,6 +172,7 @@ interface CastOptions {
   pact?: boolean;
   /** ritual, or a free use */ free?: boolean;
   self?: boolean;
+  /** the creatures it brings */ summon?: Summoned;
 }
 
 export const slotsLeft = (c: Character, s: Sheet, level: number) =>
@@ -174,6 +204,13 @@ export function cast(c: Character, s: Sheet, sp: Spell, o: CastOptions): Charact
   if (sp.concentration) {
     buffs = buffs.filter((b) => b !== c.play.concentration?.spell);
     p.concentration = { spell: sp.id, name: sp.name };
+    if (c.play.summons) p.summons = without(c.play.summons, (x) => !!x.held);
+  }
+  if (o.summon) {
+    const one = summonsOf(sp)?.one;
+    p.summons = [...(p.summons ?? c.play.summons ?? []).filter((x) => !(one && x.spell === sp.id)), o.summon].slice(
+      -50,
+    );
   }
   if (sp.buff && o.self && !buffs.includes(sp.buff)) buffs = [...buffs, sp.buff];
   p.buffs = buffs;
@@ -228,7 +265,7 @@ export function toggleBuff(c: Character, s: Sheet, content: Content, id: string)
     return {
       c: play(
         c,
-        { buffs: c.play.buffs.filter((x) => x !== id), ...(conc ? { concentration: null } : {}) },
+        { ...(conc ? endConcentration(c) : {}), buffs: c.play.buffs.filter((x) => x !== id) },
         `${b.name} ended.`,
       ),
     };
@@ -268,22 +305,31 @@ export function spendHitDie(c: Character, s: Sheet, die: number, roll: number): 
   );
 }
 
-export function shortRest(c: Character, s: Sheet): Character {
+/** `from`: the hit points before any Hit Dice were rolled for this rest. */
+export function shortRest(c: Character, s: Sheet, from = currentHp(c, s)): Character {
   const used = { ...c.play.resourcesUsed };
   for (const r of s.resources) {
     if (r.reset === 'short') delete used[r.id];
     else if (r.shortRegain && used[r.id]) used[r.id] = Math.max(0, used[r.id] - r.shortRegain);
   }
-  return play(
+  const out = play(
     c,
     {
       resourcesUsed: used,
       pactUsed: 0,
       turn: null,
       buffs: c.play.buffs.filter((b) => b === 'mage-armor' || b === 'aid'),
+      // an hour is as long as the others last
+      ...(c.play.summons ? { summons: without(c.play.summons, (x) => !x.stays && !x.held) } : {}),
     },
     'Short rest.',
   );
+  return play(out, { rest: restReport('short', c, out, s, { from, to: currentHp(out, s) }) });
+}
+/** Spell slots brought back during a short rest. */
+export function recover(c: Character, s: Sheet, r: Recovery, picks: Record<number, number>): Character {
+  const out = recoverSlots(c, s, r, picks);
+  return out === c ? c : log(out, `${r.name}: spell slots came back.`);
 }
 
 /** Uses that come back for each event of a contest, whenever the DM says a new one begins. */
@@ -333,13 +379,16 @@ export function longRest(before: Character, s: Sheet): Character {
       exhaustion: Math.max(0, c.play.exhaustion - 1),
       concentration: null,
       buffs: [],
+      ...(c.play.summons ? { summons: without(c.play.summons, (x) => !x.stays) } : {}),
       death: { success: 0, fail: 0 },
       turn: null,
       conditions: c.play.conditions.filter((x) => x !== 'Unconscious'),
     },
     'Long rest.',
   );
-  return out;
+  return play(out, {
+    rest: restReport('long', before, out, s, { from: currentHp(before, s), to: currentHp(out, s) }),
+  });
 }
 
 /** Mark what an action used up this turn, if turns are being tracked. */

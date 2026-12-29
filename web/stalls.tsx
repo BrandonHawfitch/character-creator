@@ -1,10 +1,12 @@
 /** Shops and free supplies as a player finds them, on their items page and on the map. */
 import { useMemo, useState } from 'preact/hooks';
+import { groupOf } from '../shared/gear.ts';
 import { type Loot, money, type Stall, type Stalls, worth } from '../shared/supplies.ts';
 import { itemFact } from '../shared/terms.ts';
 import type { Edition } from '../shared/types.ts';
 import { api } from './api.ts';
 import { useFresh } from './live.ts';
+import { GROUPS } from './gear.tsx';
 import { useLibrary } from './offer.tsx';
 import { ItemView } from './pages/library/entry.tsx';
 import { Dialog, errorText, Icon, Note, NumberInput, Prose, Segmented, useApp } from './ui.tsx';
@@ -82,16 +84,20 @@ function StallDialog({
   const { content } = useLibrary(v.edition);
   const [side, setSide] = useState<'take' | 'give'>('take');
   const [q, setQ] = useState('');
+  const [kind, setKind] = useState('');
   const [n, setN] = useState<Record<string, number>>({});
   const [sure, setSure] = useState('');
   const [about, setAbout] = useState('');
   const [busy, setBusy] = useState(false);
   const shop = s.kind === 'shop';
   const has = worth(v.coins);
+  const shelf = (item?: string) => groupOf(content?.items[item ?? '']);
   const wares = useMemo(
-    () => s.wares.filter((w) => w.name.toLowerCase().includes(q.trim().toLowerCase())),
-    [s.wares, q],
+    () =>
+      s.wares.filter((w) => w.name.toLowerCase().includes(q.trim().toLowerCase()) && (!kind || shelf(w.item) === kind)),
+    [s.wares, q, kind, content],
   );
+  const kinds = useMemo(() => GROUPS.filter((g) => s.wares.some((w) => shelf(w.item) === g)), [s.wares, content]);
   const act = async (b: object, done: string) => {
     setBusy(true);
     try {
@@ -135,13 +141,23 @@ function StallDialog({
       {side === 'take' || !s.wants.length ? (
         <>
           {s.wares.length > 9 && (
-            <input
-              type="search"
-              aria-label="Search what is here"
-              placeholder={`Search ${s.wares.length} things`}
-              value={q}
-              onInput={(e) => setQ(e.currentTarget.value)}
-            />
+            <div class="filterbar">
+              <input
+                type="search"
+                aria-label="Search what is here"
+                placeholder={`Search ${s.wares.length} things`}
+                value={q}
+                onInput={(e) => setQ(e.currentTarget.value)}
+              />
+              {kinds.length > 1 && (
+                <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
+                  <option value="">Everything</option>
+                  {kinds.map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              )}
+            </div>
           )}
           <ul class="itemlist wares">
             {wares.map((w) => {

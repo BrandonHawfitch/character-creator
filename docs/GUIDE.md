@@ -59,11 +59,20 @@ Three kinds of help, each with its own switch in **Settings**. None of them ever
   - Between turns, it shows your reactions and what you could do next.
   - With a condition, it says what it does to you and what you have that ends it. When you or a friend is badly hurt, healing comes first.
   - Outside a fight, it shows the skills you are best at and what you have left.
+  - Your **Favorites** are always at the top. To see only those, open **Change** and untick **The Quick view also suggests other things**.
 - **Reminders.** A small note when something you have would help: a way to end a condition you just got, a Rage not yet started, a reaction when you are hit, a friend who is down, a rest after a fight. There is one at a time, with a button to do it, and none twice for the same thing. **Don’t remind me again** stops that one for good; **Settings** can bring it back.
 
 The advice goes by what you can see yourself. It never gives away a hidden creature or a monster's hit points. It is a rule of thumb, and **Play** still has everything you can do.
 
 **Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
+
+**Favorites** are your own short list of attacks, spells and abilities, at the top of **Play** and of the Quick view. Press **Choose favorites to keep up here** and tap the star beside whatever you use often, then put them in the order you like. Anything used up stays in its place and says so.
+
+**Effects.** Enlarge, Rage, Bless and the like count on every attack they apply to, also fists, claws and an armorer's gauntlets, while they are listed under **Effects on you**. Press an attack to see where each number comes from. When someone else casts one on you, switch it on there yourself. For the other half of Enlarge/Reduce, choose **Reduce**.
+
+**Resting.** Press **Rest** and choose. It says beforehand what a short or long rest would bring back. Afterwards you see what did come back and what ended, and below that **What you can change now**: prepared spells, spell slots from Arcane Recovery, an armor model, a weapon to master, or whatever else your features let you choose again. Change what you like, or just press **Done**. When the DM gives everyone a rest, the same report waits on your sheet. A few features only the text knows about are listed as a reminder.
+
+**Summoning.** Cast a spell such as Summon Construct, Conjure Animals or Find Familiar and choose what comes. During a fight or on a map, the DM is told and adds it; from then on you play it. **Summoned**, on the same tab, lists what you called. **What it can do** has its numbers, worked out for you and the spell slot, and **Send away** ends it. It is gone when it drops to 0 hit points, and for most spells when you stop concentrating.
 
 **What you carry.** The **Items** tab opens with **In use**: a card for each hand and a place for each part of the body.
 
@@ -101,6 +110,8 @@ Only DMs of the open campaign see the **DM screen**.
 - **Handbook** (the book at the top of every page): documents for players. See [below](#the-handbook).
 
 Characters in a fight are the real ones: damage shows on the player's own sheet, and the other way round. Players follow along under **Table**, where they can roll initiative, end their turn and suggest damage. A character starts concentrating by casting the spell on their own sheet.
+
+**When a player summons something,** a card in the fight says who cast what, on the map too, and a message reaches you on other pages. **Add it** puts the creature beside its caster, on their side, acting right after them, and hands it to the player. Where the spell leaves the choice to you, or you want something else, pick it there first. **Not now** sets it aside; you can still get it back. It leaves the fight by itself when the spell ends or it drops to 0 hit points. An elemental that breaks free stays, and is yours to run.
 
 Monsters are library entries, so you can create, copy, edit and import them in the **Workshop**. It reads pasted stat blocks and Improved Initiative's exported JSON.
 
@@ -215,6 +226,7 @@ The table's map shows only what every character may see. In a fight between crea
 **DM screen > Shops** has two kinds. A **Shop** sells things for coins. A **Free supply** lets players help themselves: a base camp's stores, or the gear everyone may start with.
 
 - **Add items** searches the library by name, kind and rarity, and **Add all** puts in everything it found. What isn't in the library can be added by its name.
+- **Fill it with basic items** puts every ordinary weapon, armor, tool and piece of adventuring gear into an empty one at once, with nothing magic. **Ready-made stock** adds or removes one set at a time, such as mounts or healing potions. It can leave out what is worth more than you like, and limit how many of each item a character takes. Nothing is added twice, so it can be mixed with your own items.
 - An empty price is the usual one, shown in gray. Magic items without a price in the rules get one from their rarity. **Stock** is how many are left and **Each** the most one character may take; empty means no limit.
 - Under **Name, prices and who may use it**, make everything dearer or cheaper, say what the shop pays for the players' things, limit how much each character may take in all, or choose who may use it.
 - Players see nothing until you press **Open it to players**. Then it is on their **Items** tab. Tick **Only from beside it on the map** to make them walk there.

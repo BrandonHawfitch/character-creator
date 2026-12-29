@@ -43,6 +43,8 @@ export const characters: Route = async ({ m, me, ok, json, parts }, app) => {
       if (!(qty >= 1)) throw new HttpError(400, 'How many?');
       return ok(await store.give(have, to, String(b.entry ?? ''), qty));
     }
+    if (sub === 'summons' && m === 'GET')
+      return ok(parts[3] ? app.table.choices(have, parts[3], Number(parts[4]) || 0, me) : app.table.called(have, me));
     if (sub) throw new HttpError(404, 'There is nothing here.');
     if (m === 'GET') return ok(have);
     if (m === 'PUT') {

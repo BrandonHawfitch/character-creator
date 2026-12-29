@@ -611,5 +611,7 @@ export function describeEffect(e: Effect): string {
       return `Critical hits on ${e.range}–20`;
     case 'unarmed':
       return `Unarmed strikes deal ${describeFormula(e.die).replace(/^\d+|(?<=, )\d+/g, '1d$&')}${e.dex ? ' and can use Dexterity' : ''}${when}`;
+    case 'weapon':
+      return `A weapon of its own: ${e.name}, ${describeFormula(e.die).replace(/^\d+|(?<=, )\d+/g, '1d$&')} ${e.damage}${e.range ? `, ${e.range}` : ''}${when}`;
   }
 }

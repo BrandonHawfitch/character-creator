@@ -56,6 +56,7 @@ Packs whose id starts with `homebrew-` hold what a DM edited in the app. They're
 | --- | --- |
 | `effects` | Changes that always apply, or apply while `when` is true |
 | `choices` | Something the player picks: a skill, spell, feat, option… |
+| `rest` in a choice | `short` or `long`: may be chosen again after such a rest. If left out, it's worked out from the feature's text |
 | `resources` | Limited uses, with `reset` of `short`, `long`, `event` (when the DM begins a new event) or `none` |
 | `buffs` | Something switched on during play, such as Rage |
 | `actions` | What appears on the Play page. If left out, it's worked out from the text |
@@ -86,8 +87,14 @@ A **choice** has a `count` and a `kind`:
 | Species, subspecies | `size`, `speed`, `abilities`, `languages`. A subspecies also has `speciesId`, and can have `replacesAbilities` and `replaces` (ids of the species' features it doesn't have) |
 | Background | `skills`, `tools`, `languages`, `feat`, `abilityOptions` (2024), `equipment` |
 | Feat | An option: `text`, `prereq`, `choices` and any mechanics, without `features` |
-| Spell | `level`, `school`, `classes`, `time`, `range`, `components`, `material`, `duration`, `concentration`, `ritual`, `higher`; for rolling: `attack`, `save`, `dice` by slot or character level, `damageType`, `heals`, `buff` |
+| Spell | `level`, `school`, `classes`, `time`, `range`, `components`, `material`, `duration`, `concentration`, `ritual`, `higher`; for rolling: `attack`, `save`, `dice` by slot or character level, `damageType`, `heals`, `buff`; and `summons`, below |
 | Option set | `options`, shared by every choice that names it |
+
+### Spells that summon
+
+A spell with a stat block in its `text` or `higher` summons that creature; nothing else is needed. Write it the way books do: the name, then a line such as `Medium construct`, `Armor Class: 13 + the level of the spell`, `Hit Points: 40 + 15 for each spell level above 4th`, `Speed: 30 ft.`, and so on. `your spell attack modifier to hit` and `your spell save DC` become the caster's numbers. Parts that belong to one kind say so, as in `Heated Body (Metal Only).`, and the player picks the kind.
+
+For creatures from the library, `summons` has a list `from`. Each choice has `n` (how many) and either `of` (ids of monsters) or `types` with a highest `cr`; `up` adds more for higher slots. Next to the list, `stays` keeps the creature after the spell ends, `own` gives it its own initiative, `dm` lets the DM choose and play it, and `wild` turns it loose when concentration breaks.
 
 ### Items
 
@@ -136,10 +143,11 @@ Attacks, damage, save DCs and limits are read from the words: `+5 to hit`, `Hit:
 | `attacks` | `{ "type": "attacks", "count": "2" }` |
 | `crit` | `{ "type": "crit", "range": 19 }` |
 | `unarmed` | `{ "type": "unarmed", "die": "6", "dex": true }` |
+| `weapon` | `{ "type": "weapon", "id": "bite", "name": "Bite", "die": "8", "damage": "piercing" }` (a weapon that is part of them; also `ability`, `ranged`, `range`, `properties`, `magic`, `spell`, `text`) |
 
 A class or subclass casts spells through `spellcasting`. Its `progression` is `full`, `half`, `half-up` (half, rounded up), `third`, `pact` or `third-pact` (pact magic at a third of the level); `or` gives another ability under a condition: `{ "when": "…", "ability": "wis" }`. `limit` holds the class to certain schools, apart from some picks: `{ "schools": ["Enchantment", "Illusion"], "free": "step(classLevel, 3,1, 8,2, 14,3, 20,4)" }`. `always` lists cantrips it always knows, which are part of the number in `cantrips`.
 
-Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `attunement`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.onehanded`.
+Targets for `bonus`: `ac`, `initiative`, `speed`, `hp`, `passive-perception`, `attunement`, `spell-attack`, `spell-dc`, `save`, `save.dex`, `check`, `skill.stealth`, `attack`, `attack.ranged`, `damage`, `damage.weapon`, `damage.unarmed`, `damage.onehanded`.
 
 ### Formulas
 
@@ -160,6 +168,7 @@ A character file stores decisions, manual overrides and what changed at the tabl
 | `build` | Species, background, ability scores, class levels, and `choices` such as `{ "fighter/fighting-style": ["defense"] }` |
 | `inventory`, `coins` | What they carry, and whether it's equipped or attuned |
 | `spells` | Spells known and prepared, by class |
+| `quick` | Their favorites: `pins` in order (`atk:`, `spell:`, `act:` or `std:` and an id), and `only` to see nothing else in the Quick view |
 | `overrides` | Values set by hand, such as `{ "ac": 21 }` |
 | `play` | Hit points, slots and uses spent, conditions, concentration, turn |
 

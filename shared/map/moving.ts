@@ -20,8 +20,10 @@ import { canSee, planOf, rock, side } from './sight.ts';
 import type { Edition } from '../types.ts';
 
 /** In a free-for-all, who someone is with: their group, or nobody but themselves. Monsters still stick together. */
-export const campOf = (s: Scene, c: Combatant) => {
+export const campOf = (s: Scene, c: Combatant): string | undefined => {
   if (!s.ffa) return undefined;
+  const caller = c.summon && !c.summon.loose && s.combatants.find((x) => x.character === c.summon!.by);
+  if (caller) return campOf(s, caller);
   const team = teamOf(s.map, c);
   return team ? `t:${team}` : c.character ? `c:${c.id}` : c.side;
 };

@@ -7,6 +7,7 @@ import {
   type Encounter,
   isCondition,
   isDown,
+  leaderOf,
   live,
   nameOf,
   notNow,
@@ -32,6 +33,7 @@ import {
   rested,
   restore,
   rivalsIn,
+  spread,
   standsIn,
   tidy,
 } from '../map/index.ts';
@@ -54,7 +56,17 @@ export type Op =
       side?: Combatant['side'];
       /** who runs it */ players?: string[];
       reserve?: boolean;
+      /** only from the server: what a character called, and the hit points each has left */
+      summon?: Combatant['summon'];
+      left?: number[];
     }
+  | {
+      /** only from the server: some are gone with their spell, others turn on whoever called them */
+      do: 'unsummon';
+      gone: string[];
+      loose: string[];
+    }
+  | { /** only from the server */ do: 'pass'; id: string; on: boolean }
   | { do: 'add-characters'; ids: string[] }
   | {
       do: 'add-quick';
@@ -145,6 +157,24 @@ const initBonus = (c: Combatant, w: Pick<World, 'people'>) =>
 
 const dexOf = (c: Combatant, w: World) => (c.fixed ? -999 : initBonus(c, w));
 
+/** Whatever acts right after its caster stands there, with the same initiative. */
+function trail(e: Encounter): Encounter {
+  const after = new Map<string, Combatant[]>();
+  for (const c of e.combatants) {
+    const lead = leaderOf(e, c);
+    if (!lead) continue;
+    const put = { ...c, group: undefined, initiative: lead.initiative };
+    after.set(lead.id, [...(after.get(lead.id) ?? []), put]);
+  }
+  if (!after.size) return e;
+  const list = e.combatants.flatMap((c) => (leaderOf(e, c) ? [] : [c, ...(after.get(c.id) ?? [])]));
+  const same = list.every((c, i) => {
+    const x = e.combatants[i];
+    return x.id === c.id && x.initiative === c.initiative && x.group === c.group;
+  });
+  return same ? e : { ...e, combatants: list };
+}
+
 /** Highest first; ties go to the higher bonus when the fight starts, and afterwards stay as the DM left them. Linked combatants stay together. */
 function sort(e: Encounter, w: World, ties = false): Encounter {
   const place = new Map(e.combatants.map((c, i) => [c.id, i]));
@@ -154,7 +184,7 @@ function sort(e: Encounter, w: World, ties = false): Encounter {
     c.group
       ? Math.min(...e.combatants.filter((x) => x.group === c.group).map((x) => place.get(x.id)!))
       : place.get(c.id)!;
-  return {
+  return trail({
     ...e,
     combatants: [...e.combatants].sort(
       (a, b) =>
@@ -163,7 +193,7 @@ function sort(e: Encounter, w: World, ties = false): Encounter {
         first(a) - first(b) ||
         place.get(a.id)! - place.get(b.id)!,
     ),
-  };
+  });
 }
 
 function numbered(list: Combatant[], name: string): number {
@@ -206,7 +236,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     e = {
       ...e,
       combatants: e.combatants.map((c) => {
-        if (c.fixed) return c;
+        if (c.fixed || leaderOf(e, c)) return c;
         if (c.group) {
           if (!c.character) seen.set(w.settings.group === 'sides' ? c.side : c.name, c.group);
           return c;
@@ -226,6 +256,11 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       combatants: e.combatants.map((c) => (c.id === id || (g && c.group === g) ? { ...c, initiative: n } : c)),
     };
   };
+  /** From now on it has its own place in the order. */
+  const free = (id: string) => {
+    const s = by(id)?.summon;
+    if (s?.follows) put(id, (c) => ({ ...c, summon: { ...s, follows: undefined } }));
+  };
   const roll = (c: Combatant) => {
     const p = person(c);
     const a = w.d(20);
@@ -234,7 +269,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
   const rollFor = (list: Combatant[]) => {
     const done = new Set<string>();
     for (const c of list) {
-      if ((c.fixed && c.initiative !== null) || (c.group && done.has(c.group))) continue;
+      if ((c.fixed && c.initiative !== null) || (c.group && done.has(c.group)) || leaderOf(e, c)) continue;
       if (c.group) done.add(c.group);
       setInit(c.id, roll(c));
     }
@@ -246,7 +281,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     if (e.running)
       for (const c of list) {
         const now = by(c.id)!;
-        if (now.initiative !== null) continue;
+        if (now.initiative !== null || leaderOf(e, now)) continue;
         const mate = now.group && e.combatants.find((x) => x.group === now.group && x.initiative !== null);
         setInit(c.id, mate ? mate.initiative : roll(now));
       }
@@ -526,8 +561,11 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
           combatants: e.combatants.map((c) => (c.name === m.name && c.block && !c.number ? { ...c, number: 1 } : c)),
         };
       const top = m.hpDice ? rollExpr(m.hpDice, (x) => x) : m.hp;
+      const flock = op.summon && !op.summon.follows && op.qty > 1 ? w.id() : undefined;
+      const caller = op.summon && e.combatants.find((c) => c.character === op.summon!.by);
+      const had = new Set(e.combatants.map((c) => c.id));
       enter(
-        Array.from({ length: Math.min(50, Math.max(1, op.qty)) }, () => {
+        Array.from({ length: Math.min(50, Math.max(1, op.qty)) }, (_, i) => {
           const max = Math.max(
             1,
             mode === 'minion'
@@ -542,19 +580,75 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
             name: m.name,
             number: many ? ++n : undefined,
             block: m,
-            hp: max,
+            hp: Math.max(1, Math.min(max, op.left?.[i] ?? max)),
             max,
             side: op.side ?? 'foe',
             hidden: op.hidden || undefined,
             image: m.image,
             ...(op.reserve ? { reserve: true, ...(e.running ? { out: true } : {}) } : {}),
             ...(op.players?.length ? { players: [...new Set(op.players)] } : {}),
+            ...(op.summon ? { summon: op.summon } : {}),
+            ...(flock ? { group: flock } : {}),
           });
         }),
       );
-      say(`Added ${m.name}${op.qty > 1 ? ` ×${op.qty}` : ''}.`);
+      say(
+        caller
+          ? `${nm(caller)} called ${m.name}${op.qty > 1 ? ` ×${op.qty}` : ''}.`
+          : `Added ${m.name}${op.qty > 1 ? ` ×${op.qty}` : ''}.`,
+      );
+      if (caller && e.map) {
+        const come = e.combatants.filter((c) => !had.has(c.id)).map((c) => c.id);
+        const team = e.map.teams[caller.id];
+        const at = e.map.tokens[caller.id];
+        const scene = { combatants: e.combatants, map: e.map, ffa: e.ffa };
+        const spots = at ? spread(scene, w.people, come, at.x, at.y) : {};
+        e = {
+          ...e,
+          map: {
+            ...e.map,
+            ...(team === undefined
+              ? {}
+              : { teams: { ...e.map.teams, ...Object.fromEntries(come.map((id) => [id, team])) } }),
+            tokens: {
+              ...e.map.tokens,
+              ...Object.fromEntries(Object.entries(spots).map(([id, [x, y]]) => [id, { x, y }])),
+            },
+          },
+        };
+      }
       break;
     }
+    case 'unsummon': {
+      const gone = op.gone.filter(by);
+      if (gone.length) {
+        const t = `${names(gone)} ${gone.length > 1 ? 'are' : 'is'} gone: the spell is over.`;
+        say(t);
+        notes.push(t);
+        leave(gone);
+      }
+      for (const id of op.loose) {
+        const c = by(id);
+        if (!c?.summon) continue;
+        const t = `${nm(c)} is no longer under control. It is yours to play now.`;
+        say(t);
+        notes.push(t);
+        put(id, (x) => ({
+          ...x,
+          side: x.side === 'ally' ? 'foe' : 'ally',
+          players: undefined,
+          summon: { by: x.summon!.by, id: x.summon!.id, loose: true },
+        }));
+        if (e.map) e = { ...e, map: { ...e.map, teams: { ...e.map.teams, [id]: '' } } };
+      }
+      break;
+    }
+    case 'pass':
+      e = {
+        ...e,
+        passed: [...(e.passed ?? []).filter((x) => x !== op.id), ...(op.on ? [op.id] : [])].slice(-100),
+      };
+      break;
     case 'add-characters': {
       const add = [...new Set(op.ids)].filter(
         (id) => w.people[id]?.edition === e.edition && !e.combatants.some((c) => c.character === id),
@@ -598,7 +692,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     }
     case 'ffa': {
       e = { ...e, ffa: op.on || undefined };
-      const all = e.combatants.filter((c) => c.character).map((c) => c.id);
+      const all = e.combatants.filter((c) => c.character || (c.summon && !c.summon.loose)).map((c) => c.id);
       // afterwards, whoever was on their own is back in the party
       if (e.map)
         e = {
@@ -759,6 +853,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
               ...calm(c),
               ...(c.reserve && e.running ? { out: true } : {}),
               id,
+              summon: undefined,
               ko: undefined,
               won: undefined,
               group: undefined,
@@ -774,6 +869,9 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       break;
     case 'remove':
       say(`Removed ${names(op.ids)}.`);
+      // whoever called them still has them, but the DM needn't be asked again
+      for (const s of new Set(op.ids.flatMap((id) => by(id)?.summon?.id ?? [])))
+        e = { ...e, passed: [...(e.passed ?? []).filter((x) => x !== s), s].slice(-100) };
       leave(op.ids);
       break;
     case 'duplicate':
@@ -786,6 +884,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
           {
             ...c,
             id: w.id(),
+            summon: undefined,
             counts: undefined,
             scored: undefined,
             held: undefined,
@@ -997,6 +1096,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     case 'initiative':
       for (const [id, n] of Object.entries(op.set))
         if (by(id)) {
+          free(id);
           setInit(id, n);
           if (n !== null) say(`${nm(by(id)!)} has initiative ${n}.`);
         }
@@ -1011,6 +1111,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       if (op.ids.length < 2) break;
       const g = w.id();
       const n = Math.max(...op.ids.map((id) => by(id)?.initiative ?? -999));
+      op.ids.forEach(free);
       e = {
         ...e,
         combatants: e.combatants.map((c) =>
@@ -1024,6 +1125,7 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       e = { ...e, combatants: e.combatants.map((c) => (op.ids.includes(c.id) ? { ...c, group: undefined } : c)) };
       break;
     case 'move': {
+      free(op.id);
       const i = e.combatants.findIndex((c) => c.id === op.id);
       const j = i + op.by;
       if (i < 0 || j < 0 || j >= e.combatants.length) break;
@@ -1374,6 +1476,14 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
       break;
     }
   }
+  // what was called vanishes when it drops
+  for (const c of e.combatants.filter((x) => x.summon && !x.summon.loose && x.hp <= 0)) {
+    const { by: caster, id } = c.summon!;
+    say(`${nm(c)} is gone.`);
+    chars.push({ id: caster, f: (ch) => K.summonFell(ch, id) });
+    leave([c.id]);
+  }
+  if (e !== was) e = trail(e);
   // a group of one isn't a group
   const alone = (c: Combatant) => !!c.group && !e.combatants.some((x) => x !== c && x.group === c.group);
   if (e !== was && e.combatants.some(alone))
@@ -1382,7 +1492,9 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     let map = tidy(e.map, e.combatants);
     // in a free-for-all, someone new is on their own too
     if (e.ffa) {
-      const late = e.combatants.filter((c) => c.character && map.teams[c.id] === undefined);
+      const late = e.combatants.filter(
+        (c) => (c.character || (c.summon && !c.summon.loose)) && map.teams[c.id] === undefined,
+      );
       if (late.length) map = { ...map, teams: { ...map.teams, ...Object.fromEntries(late.map((c) => [c.id, ''])) } };
     }
     // while a map is being prepared, nobody is looking yet

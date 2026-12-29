@@ -50,11 +50,12 @@ import {
 import { usesOf } from '../shared/monsters.ts';
 import { mergeCharacters } from '../shared/merge.ts';
 import { checkEncounter, checkOp, settingsSchema } from '../shared/schema.ts';
-import { EDITIONS, type Character, type Profile, type Content } from '../shared/types.ts';
+import { EDITIONS, type Character, type Profile, type Content, type Summoned } from '../shared/types.ts';
 import { HttpError } from './http.ts';
 import type { Pictures } from './pictures.ts';
 import { newId, writeJson } from './shelf.ts';
 import type { Store } from './store.ts';
+import { bodyFor, callsOf, choices, entering, readable, strays, waiting } from './summons.ts';
 
 interface Saved {
   settings: TableSettings;
@@ -101,6 +102,8 @@ const NAMES: Partial<Record<Op['do'], string>> = {
   'tally-off': 'the counter',
   count: 'the count',
   limit: 'the time for a turn',
+  'add-monsters': 'adding creatures',
+  pass: 'leaving it out',
   audience: 'the audience',
   favor: 'what the audience did',
 };
@@ -203,7 +206,11 @@ export class Table {
   addresses: () => string[] = () => [];
   /** a player's name, by profile */
   names: (id: string) => string = () => '';
+  /** whether this profile runs the game */
+  runs: (id: string) => boolean = () => false;
   partyChanged: () => void = () => {};
+  /** what each character is known to have called, so that only something new is news */
+  private calls = new Map<string, Set<string>>();
   /** The characters at the table, as the players may see each other. */
   partyView() {
     const all = this.playing().sort((a, b) => a.name.localeCompare(b.name));
@@ -251,6 +258,8 @@ export class Table {
       join: typeof have.join === 'string' ? have.join : '',
       address: typeof have.address === 'string' ? have.address : '',
     };
+    for (const c of store.characters.values())
+      this.calls.set(c.id, new Set(callsOf(c).map((x) => (x.loose ? `${x.id}!` : x.id))));
     store.onPacks = () => {
       this.tell('content');
       // numbers on every screen are worked out from the library
@@ -262,7 +271,106 @@ export class Table {
       if (!gone) this.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' || l.me?.id === c.ownerId);
       if (this.shown()?.combatants.some((x) => x.character === c.id)) this.tell('table');
       this.partyChanged();
+      this.heardCalls(c, gone);
     };
+  }
+  /** Tells the DM when a spell brings something, and takes away what a spell no longer holds. */
+  private heardCalls(c: Character, gone = false) {
+    const had = this.calls.get(c.id);
+    const now = gone ? [] : callsOf(c);
+    // turning on its caster is news of its own
+    const key = (x: Summoned) => (x.loose ? `${x.id}!` : x.id);
+    this.calls.set(c.id, new Set([...(had ?? []), ...now.map(key)]));
+    if (had)
+      for (const x of now.filter((y) => !had.has(key(y)))) {
+        const at = [...this.store.encounters.values()]
+          .filter((e) => e.combatants.some((k) => k.character === c.id))
+          .sort((a, b) => Number(b.running) - Number(a.running) || Number(this.busy(b.id)) - Number(this.busy(a.id)))
+          .find((e) => this.busy(e.id));
+        this.tell(
+          'summon',
+          {
+            id: at?.id,
+            name: c.name || 'Unnamed',
+            spell: this.store.content(c.edition).content.spells[x.spell]?.name ?? '',
+            what: x.name,
+            n: x.n,
+            ...(x.loose ? { loose: true } : {}),
+          },
+          (l) => l.me?.role === 'dm' && !l.ghost,
+        );
+      }
+    for (const e of this.store.encounters.values())
+      if (e.combatants.some((k) => k.summon?.by === c.id) && strays(e, this.sheet))
+        void this.store
+          .lock(`f/${e.id}`, async () => {
+            const was = this.store.encounters.get(e.id);
+            const next = was && (await this.settled(was));
+            if (next && next !== was) this.changed(next);
+          })
+          .catch((x) => console.error(x));
+  }
+  private sheet = (id: string) => this.store.characters.get(id);
+  /** The encounter without whatever its characters no longer have called. Only while holding its lock. */
+  private async settled(e: Encounter, notes: string[] = []): Promise<Encounter> {
+    const op = strays(e, this.sheet);
+    if (!op) return e;
+    const w = this.world(e.combatants.flatMap((c) => c.character ?? []));
+    const out = act({ ...e, checks: checksOf(e, w.people) }, op, w);
+    notes.push(...out.notes);
+    const next = await this.store.putEncounter(out.e);
+    // when that ends the fight, the sheets stop counting turns too
+    for (const x of out.chars) await this.changePerson(x.id, x.f);
+    return next;
+  }
+  /** What this character has called: its stat block, and where it is in the encounter players see. */
+  called(c: Character, me: Profile) {
+    const { content } = this.store.content(c.edition);
+    const e = this.shown();
+    const inIt = !!e?.combatants.some((k) => k.character === c.id);
+    return callsOf(c).map((x) => {
+      const at = e?.combatants.filter((k) => k.summon?.id === x.id) ?? [];
+      const mine = at.filter((k) => k.players?.includes(me.id));
+      const dm = me.role === 'dm';
+      return {
+        id: x.id,
+        block: (dm ? bodyFor(x, content) : readable(x, content, this.store.builtin)) ?? mine[0]?.block ?? null,
+        here: mine.map((k) => ({ id: k.id, name: nameOf(k), hp: k.hp, max: k.max })),
+        placed: at.length > 0,
+        asked: inIt && !at.length && !x.loose && !e!.passed?.includes(x.id),
+      };
+    });
+  }
+  choices(c: Character, spell: string, slot: number, me: Profile) {
+    const { content } = this.store.content(c.edition);
+    const s = compute(c, content);
+    const mod = Math.max(0, ...s.casters.map((k) => s.mods[k.ability]));
+    return choices(content, this.store.builtin, spell, slot, mod, me.role === 'dm');
+  }
+  /** The DM answers: put it in, with whichever creature it is, or leave it out. */
+  private async answerCall(id: string, b: any): Promise<string[]> {
+    const c = this.store.characters.get(String(b.character ?? ''));
+    let x = callsOf(c).find((y) => y.id === b.call);
+    if (!c || !x) throw new HttpError(409, 'That spell is already over.');
+    if (b.no !== undefined) return this.run(id, { do: 'pass', id: x.id, on: !!b.no });
+    const { content } = this.store.content(c.edition);
+    if (b.monster) {
+      const mon = content.monsters[String(b.monster)];
+      if (!mon) throw new HttpError(400, 'That creature isn’t in the library.');
+      const n = b.n === undefined ? x.n : Math.max(1, Math.min(50, Math.trunc(Number(b.n)) || 1));
+      const from = Math.max(0, Math.min(30, Math.trunc(Number(b.from)) || 0));
+      const put = { ...x, monster: mon.id, name: mon.name, from, n };
+      await this.store.changeCharacter(c.id, (y) => ({
+        ...y,
+        play: { ...y.play, summons: callsOf(y).map((z) => (z.id === put.id ? { ...z, ...put } : z)) },
+      }));
+      x = put;
+    }
+    const body = bodyFor(x, content);
+    if (!body) throw new HttpError(400, 'Choose which creature it is first.');
+    const others = [...this.store.encounters.values()].filter((o) => o.id !== id);
+    const player = this.runs(c.ownerId) ? undefined : c.ownerId;
+    return this.run(id, entering(this.fight(id), others, c, x, body, player));
   }
   private save() {
     return this.store.lock('table', () => writeJson(this.file, this.saved));
@@ -548,9 +656,11 @@ export class Table {
         checks: [],
         combatants: outside
           ? e.combatants
+              .filter((c) => !c.summon)
               .filter((c) => !c.character || this.store.characters.get(c.character)?.edition === e.edition)
               .map(({ players: _, ...c }) => c)
-          : e.combatants,
+          : e.combatants.filter((c) => !c.summon),
+        passed: undefined,
       },
       {
         do: 'reset',
@@ -679,6 +789,7 @@ export class Table {
       hard: howHard(e, people),
       deeds: e.running ? this.deeds(e) : [],
       suggestions: this.suggestions.get(id) ?? [],
+      calls: waiting(e, this.sheet, this.store.content(e.edition).content),
       undo: this.past.get(id)?.at(-1)?.what ?? null,
       shown: this.saved.shown === id,
       settings: this.saved.settings,
@@ -713,12 +824,13 @@ export class Table {
       }
       if (out.e.combatants.length > 300) throw new HttpError(400, 'An encounter can hold 300 combatants.');
       const onMap = op.do === 'map';
-      const next = await this.store.putEncounter(out.e, onMap && (op.map.m === 'step' || op.map.m === 'back'));
+      let next = await this.store.putEncounter(out.e, onMap && (op.map.m === 'step' || op.map.m === 'back'));
       const chars: Step['chars'] = [];
       for (const x of out.chars) {
         const r = await this.changePerson(x.id, x.f);
         if (r) chars.push(r);
       }
+      next = await this.settled(next, out.notes);
       const walk =
         onMap && (op.map.m === 'step' || op.map.m === 'back') ? `${op.map.id} ${was.round} ${was.active}` : undefined;
       const past = this.past.get(id) ?? [];
@@ -759,18 +871,25 @@ export class Table {
   /** Tells players which creatures they have just been given. */
   private handedOut(was: Encounter | undefined, now: Encounter) {
     if (this.saved.shown !== now.id) return;
+    const got = new Map<string, Combatant[]>();
     for (const c of now.combatants) {
       const had = was?.combatants.find((x) => x.id === c.id)?.players;
-      for (const p of c.players ?? [])
-        if (!had?.includes(p)) this.tell('creature', { id: c.id, name: nameOf(c) }, (l) => l.me?.id === p && !l.ghost);
+      for (const p of c.players ?? []) if (!had?.includes(p)) got.set(p, [...(got.get(p) ?? []), c]);
     }
+    // a whole pack at once is one message
+    for (const [p, l] of got)
+      this.tell(
+        'creature',
+        { id: l[0].id, name: nameOf(l[0]), ...(l.length > 1 ? { n: l.length - 1 } : {}) },
+        (x) => x.me?.id === p && !x.ghost,
+      );
   }
   private undo(id: string) {
     return this.store.lock(`f/${id}`, async () => {
       const now = this.fight(id);
       const step = this.past.get(id)?.pop();
       if (!step) throw new HttpError(400, 'There is nothing to undo.');
-      const next = await this.store.putEncounter({
+      let next = await this.store.putEncounter({
         ...step.was,
         rev: now.rev,
         name: now.name,
@@ -786,6 +905,7 @@ export class Table {
           if (!back) stuck.push(c.name);
           return back ?? c;
         });
+      next = await this.settled(next);
       this.changed(next);
       if (!!now.ffa !== !!next.ffa) this.partyChanged();
       return stuck.map((n) => `${n} has changed since, so check their sheet.`);
@@ -958,6 +1078,7 @@ export class Table {
           ? { map: this.fight(id).map ?? null, undo: this.past.get(id)?.at(-1)?.what ?? null, notes }
           : this.full(id, notes);
       }
+      if (sub === 'call' && m === 'POST') return this.full(id, await this.answerCall(id, b));
       if (sub === 'undo' && m === 'POST') return this.full(id, await this.undo(id));
       if (sub === 'suggestions' && m === 'POST') {
         const s = this.suggestions.get(id)?.find((x) => x.id === subId);
@@ -1118,7 +1239,7 @@ export class Table {
           : b.do === 'temp'
             ? (c) => K.gainTemp(c, n)
             : b.do === 'short'
-              ? K.shortRest
+              ? (c, s) => K.shortRest(c, s)
               : b.do === 'long'
                 ? K.longRest
                 : b.do === 'event'
@@ -1137,7 +1258,16 @@ export class Table {
                           })
                         : undefined;
     if (!f || !Array.isArray(b.ids)) throw new HttpError(400, 'Unknown request.');
-    for (const id of b.ids.slice(0, 200)) await this.changePerson(String(id), f);
+    for (const id of b.ids.slice(0, 200)) {
+      await this.changePerson(String(id), f);
+      const c = b.do === 'short' || b.do === 'long' ? this.store.characters.get(String(id)) : undefined;
+      if (c)
+        this.tell(
+          'rest',
+          { id: c.id, name: c.name || 'Your character', long: b.do === 'long' },
+          (l) => l.me?.id === c.ownerId && l.me.role !== 'dm' && !l.ghost,
+        );
+    }
     return { notes };
   }
 }

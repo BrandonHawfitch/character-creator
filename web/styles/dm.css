@@ -125,6 +125,13 @@
 .pending {
   border-color: var(--accent);
 }
+.calllist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 40vh;
+  overflow: auto;
+}
 .fightcols {
   display: grid;
   gap: 1rem;

@@ -9,7 +9,7 @@ import { useHelp } from './help.tsx';
 import { useTable } from './live.ts';
 import { useMap } from './pages/map.tsx';
 import { type Doing, useDoing } from './pages/play/doing.tsx';
-import { DoIt } from './pages/quick.tsx';
+import { DoIt } from './pages/play/idea.tsx';
 import { CharContext, Icon, useApp } from './ui.tsx';
 
 const read = <T,>(s: Storage, k: string, or: T): T => {

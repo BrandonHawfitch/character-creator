@@ -88,7 +88,23 @@ export type Effect =
   | { type: 'attacks'; count: Formula }
   | { type: 'crit'; range: number }
   /** Unarmed strike die size; dex: may use Dexterity, for unarmed strikes and monk weapons (unarmedOnly: just the strikes) */
-  | { type: 'unarmed'; die: Formula; dex?: boolean; unarmedOnly?: boolean; when?: Formula };
+  | { type: 'unarmed'; die: Formula; dex?: boolean; unarmedOnly?: boolean; when?: Formula }
+  /** A weapon that is part of them: claws, a bite, gauntlets built into armor. It counts as a weapon, unless it is a spell attack. */
+  | {
+      type: 'weapon';
+      id: string;
+      name: string;
+      /** die size */ die: Formula;
+      damage: string;
+      /** the best of these is used; left out: Strength, or Dexterity when it is ranged or has finesse */ ability?: Ability[];
+      ranged?: boolean;
+      range?: string;
+      properties?: string[];
+      /** added to hit and damage */ magic?: Formula;
+      spell?: boolean;
+      text?: string;
+      when?: Formula;
+    };
 
 export interface Resource {
   id: string;
@@ -158,6 +174,7 @@ export const FITS = {
   armor: 'a suit of armor',
   shield: 'a shield',
   weapon: 'a simple or martial weapon',
+  'one-handed': 'a weapon without the two-handed property',
   ammunition: 'a weapon that uses ammunition',
   thrown: 'a weapon that can be thrown',
   focus: 'a rod, staff or wand',
@@ -197,6 +214,8 @@ export interface Making extends Mechanics {
   attunement?: true;
   /** the weapon makes its own ammunition and needs no loading */
   endless?: true;
+  /** the weapon attacks with this ability, if that is better */
+  ability?: Ability;
   /** how many at once; left out: as many as you like. Making another ends the oldest */
   count?: Formula;
   /** gone after a long rest */
@@ -287,6 +306,8 @@ export interface Choice {
   repeat?: boolean;
   /** already decided by whatever grants it, so never asked */
   given?: string[];
+  /** may be chosen anew after such a rest. Left out: worked out from the feature's text (see rest.ts) */
+  rest?: 'short' | 'long';
   text?: string;
 }
 
@@ -447,6 +468,78 @@ export interface Spell extends Entry {
   dice?: Record<string, string>;
   heals?: boolean;
   buff?: string;
+  /** creatures it brings; left out, a stat block in its own text is enough */
+  summons?: Summons;
+}
+
+/** What a spell calls, and how it behaves. */
+export interface Summons {
+  /** what there is to choose from; left out: the stat block in the spell’s text */
+  from?: SummonPick[];
+  /** it rolls initiative; otherwise it acts right after whoever called it */
+  own?: true;
+  /** there until it drops to 0 hit points, not only while the spell lasts */
+  stays?: true;
+  /** casting the spell again replaces it */
+  one?: true;
+  /** when concentration is broken it stays, and turns on whoever called it */
+  wild?: true;
+  /** the DM chooses it and plays it */
+  dm?: true;
+  /** what it can’t do, for its stat block */
+  meek?: string;
+  /** instead of its usual speed */
+  speed?: string;
+}
+export interface SummonPick {
+  /** how the choice is called; left out: made from the rest */
+  label?: string;
+  n: number;
+  /** these creatures of the library, by id */
+  of?: string[];
+  /** or any of these types, up to this challenge rating */
+  types?: string[];
+  cr?: number;
+  /** or this one, which isn’t in the library */
+  block?: Monster;
+  /** as many hit points as the caster at full health */
+  hp?: 'caster';
+  /** only with slots of this level and higher, or up to this one */
+  slot?: number;
+  until?: number;
+  /** more for each slot level above the spell’s */
+  up?: { n?: number; cr?: number };
+  /** as many as the spellcasting modifier allows, when each counts as this many */
+  share?: number;
+  /** how many from a slot level on */
+  at?: Record<string, number>;
+}
+/** Something a character has called that is still there. */
+export interface Summoned {
+  id: string;
+  spell: string;
+  name: string;
+  slot: number;
+  /** how many came, and how many of them are gone */
+  n: number;
+  lost?: number;
+  /** which sort, for a stat block that has several */
+  kind?: string;
+  /** which of the choices, and which creature of the library */
+  from?: number;
+  monster?: string;
+  /** what the caster was worth when casting it */
+  with: { attack: number; dc: number; mod: number; prof: number; hp: number };
+  /** it is there only while they concentrate */
+  held?: true;
+  /** until it drops, whatever rests they take */
+  stays?: true;
+  /** see Summons */
+  own?: true;
+  wild?: true;
+  dm?: true;
+  /** it has turned on them */
+  loose?: true;
 }
 
 export interface Item extends Entry, Mechanics {
@@ -465,6 +558,8 @@ export interface Item extends Entry, Mechanics {
     range?: string;
     properties: string[];
     mastery?: string;
+    /** attacks with this one, if it is better */
+    ability?: Ability;
   };
   armor?: {
     kind: 'light' | 'medium' | 'heavy';
@@ -645,6 +740,8 @@ export interface Character {
   made?: Made[];
   /** by class */
   spells: Record<string, { known: string[]; prepared: string[] }>;
+  /** what they keep at hand: "atk:…", "spell:…", "act:…" or "std:…", in their order; only: no other ideas beside it */
+  quick?: { pins: string[]; only?: true };
   /** spells the DM lets them have although the rules don't: "rogue/fireball", or a choice's key and the spell */
   allowed?: string[];
   /** calculated values replaced by hand */
@@ -674,6 +771,10 @@ export interface Play {
   inspiration: boolean;
   buffs: string[];
   turn: { round: number; action: boolean; bonus: boolean; reaction: boolean } | null;
+  /** creatures called by spells */
+  summons?: Summoned[];
+  /** the last rest, until its report was read: what came back, and what ended */
+  rest?: { kind: 'short' | 'long'; back: { name: string; from: number; to: number }[]; gone: string[] };
   log: { at: string; text: string }[];
 }
 
@@ -828,6 +929,9 @@ export interface Slot {
   /** character level at which it appeared */
   charLevel: number;
   complete: boolean;
+  /** the rest after which it may be chosen anew, and the feature that asks */
+  rest?: 'short' | 'long';
+  feature?: string;
 }
 
 export interface ActiveFeature {
@@ -859,6 +963,7 @@ export interface Attack {
   adv?: string[];
   dis?: string[];
   /** what it shoots, and how many are left */ ammo?: { entry: string; name: string; qty: number } | null;
+  /** what else a hit does */ text?: string;
 }
 
 export interface Caster {

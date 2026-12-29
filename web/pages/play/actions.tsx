@@ -11,6 +11,9 @@ import { type Ability, ABILITY_NAMES, type Attack, type Stat } from '../../../sh
 import { levelName, SpellText } from '../../choices.tsx';
 import { weaponTerm } from '../../../shared/terms.ts';
 import { plainText, Term } from '../../tips.tsx';
+import { called, summonsOf } from '../../../shared/summon.ts';
+import { uid } from '../../../shared/util.ts';
+import { type Choice, WhichOne } from './called.tsx';
 import { Dialog, Field, Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 export type { Castable };
@@ -285,6 +288,8 @@ export function CastDialog({
   const [pick, setPick] = useState(s.level && !from ? first : 'free');
   const [self, setSelf] = useState(true);
   const [cast, setCast] = useState(false);
+  const brings = summonsOf(s);
+  const [which, setWhich] = useState<Choice>({});
   const o = pick === 'free' ? undefined : opts[Number(pick)];
   const slot = o?.slot ?? s.level;
   const amount = K.spellDice(s, slot, sheet.level, m);
@@ -300,7 +305,9 @@ export function CastDialog({
       }
       update(() => r.c);
     }
-    update((x) => K.cast(x, sheet, s, { slot, pact: o?.pact, free: !o && s.level > 0, self: self && !!buff }));
+    const by = { attack: atk.value, dc, mod: m, prof: sheet.prof, hp: sheet.hp.value };
+    const summon = brings && called(s, { id: uid(), slot, ...which }, by);
+    update((x) => K.cast(x, sheet, s, { slot, pact: o?.pact, free: !o && s.level > 0, self: self && !!buff, summon }));
     setCast(true);
     say(`Cast ${s.name}.`);
   };
@@ -334,10 +341,12 @@ export function CastDialog({
           I’m a target (turns on {buff.name})
         </label>
       )}
+      {brings && !cast && <WhichOne sp={s} slot={slot} v={which} set={setWhich} />}
       {replaces && <Note bad>You’re concentrating on {replaces}. Casting this ends it.</Note>}
       {cast ? (
         <Note>
           Cast{o ? ` with a level ${slot} slot` : ''}.{s.concentration && ' You are now concentrating on it.'}
+          {brings && ' The DM has been asked to add what you called. You find it on your Play page.'}
         </Note>
       ) : (
         <button class="primary" disabled={!!stop} onClick={doCast}>

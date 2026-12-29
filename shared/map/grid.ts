@@ -224,7 +224,8 @@ export const hasTag = (c: Combatant, p: Person | undefined, t: string) =>
   !!p?.conditions.includes(t) ||
   c.tags.some((x) => x.over === undefined && x.text === t && !(p && !p.conditions.includes(t)));
 
-export const teamOf = (m: BattleMap, c: Combatant) => m.teams[c.id] ?? (c.character ? 'party' : '');
+export const teamOf = (m: BattleMap, c: Combatant) =>
+  m.teams[c.id] ?? (c.character || (c.summon && !c.summon.loose) ? 'party' : '');
 
 /** Where a thing is: on its square, or with whoever carries it. */
 export const whereIs = (m: Pick<BattleMap, 'tokens'>, t: Thing) => {

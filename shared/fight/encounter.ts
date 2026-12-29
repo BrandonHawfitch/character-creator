@@ -55,6 +55,13 @@ export interface Combatant {
   image?: string;
   /** the profiles of the players who run this one: a monster, a companion. Several share it */
   players?: string[];
+  /** called by a character's spell: whose, and which of what they called */
+  summon?: {
+    by: string;
+    id: string;
+    /** acts right after them, on their initiative */ follows?: true;
+    /** has turned on them, so it stays when the spell is over */ loose?: true;
+  };
   /** by the tally's id */
   counts?: Record<string, number>;
   /** the last round in which ending a turn somewhere counted, so that it counts once */
@@ -156,6 +163,8 @@ export interface Encounter {
   limit?: number;
   audience?: Audience;
   tallies?: Tally[];
+  /** what characters called that the DM leaves out of this one */
+  passed?: string[];
 }
 
 type HpShown = 'words' | 'taken' | 'exact' | 'none';
@@ -362,6 +371,10 @@ export const fallen = (e: Encounter) => e.combatants.filter((c) => c.ko && c.cha
 /** Whose it is to play: the owner of a character, or the players the DM gave a creature to. */
 export const runBy = (c: Combatant, people: Record<string, Person>, who?: string): boolean =>
   !!who && (c.character ? people[c.character]?.owner === who : !!c.players?.includes(who));
+
+/** Whoever called this one, when it acts right after them. */
+export const leaderOf = (e: Pick<Encounter, 'combatants'>, c: Combatant): Combatant | undefined =>
+  c.summon?.follows && !c.out ? e.combatants.find((x) => x.character === c.summon!.by && !x.out) : undefined;
 
 /** Seconds this turn may take, for a player's turn only. */
 export const limitOf = (e: Encounter, s: TableSettings) => {

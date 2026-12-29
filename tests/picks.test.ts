@@ -183,6 +183,8 @@ describe('picks that don’t fit', () => {
     const lib = trickster();
     const mv = { spells: new Map([['shield', 'aegis']]) };
     expect(relink(c, lib, lib, mv).allowed).toEqual(['rogue/aegis']);
+    const pinned = { ...c, quick: { pins: ['std:Dodge', 'spell:shield'], only: true as const } };
+    expect(relink(pinned, lib, lib, mv).quick).toEqual({ pins: ['std:Dodge', 'spell:aegis'], only: true });
   });
 });
 

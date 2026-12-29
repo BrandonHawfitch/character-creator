@@ -13,6 +13,7 @@ import {
 } from '../../../shared/fight/index.ts';
 import { unfloored } from '../../../shared/map/index.ts';
 import { saveOf } from '../../../shared/monsters.ts';
+import { type Answer, Calls } from './calls.tsx';
 import { type Do, type Full, HpBar, vital } from './parts.tsx';
 
 import { useRunners } from './runs.tsx';
@@ -147,17 +148,19 @@ export function Pending({
   full,
   act,
   answer,
+  called,
 }: {
   full: Full;
   act: Do;
   answer: (s: Suggestion, a: 'full' | 'half' | 'no') => void;
+  called: Answer;
 }) {
   const { roll, say } = useApp();
   const { e, people, suggestions } = full;
   const over =
     e.ffa && e.running ? e.combatants.filter((c) => c.character && !c.out && isDown(c, people[c.character])) : [];
   const fell = e.running && e.map ? unfloored(e.map, e.combatants).filter((c) => !c.out && !over.includes(c)) : [];
-  if (!suggestions.length && !e.checks.length && !over.length && !fell.length) return null;
+  if (!suggestions.length && !e.checks.length && !over.length && !fell.length && !full.calls.length) return null;
   const nm = (id: string) => {
     const c = e.combatants.find((x) => x.id === id);
     return c ? nameOf(c, people) : 'someone who left';
@@ -168,6 +171,7 @@ export function Pending({
   };
   return (
     <section class="panel pending" aria-label="Waiting for you" aria-live="polite">
+      <Calls list={full.calls} answer={called} map={!!e.map} />
       {over.map((c) => (
         <div class="line" key={`ko${c.id}`}>
           <span class="grow">

@@ -1266,7 +1266,10 @@ export const BUFFS: {
     name: "Hunter's Mark",
     text: '+1d6 damage to the marked target.',
     concentration: true,
-    effects: { '2014': [bonus('damage.weapon', "'1d6'")], '2024': [bonus('damage', "'1d6 force'")] },
+    effects: {
+      '2014': [bonus('damage.weapon', "'1d6'"), bonus('damage.unarmed', "'1d6'")],
+      '2024': [bonus('damage', "'1d6 force'")],
+    },
   },
   {
     id: 'hex',
@@ -1279,7 +1282,11 @@ export const BUFFS: {
     id: 'divine-favor',
     name: 'Divine Favor',
     text: '+1d4 radiant weapon damage.',
-    effects: both([bonus('damage.weapon', "'1d4 radiant'")]),
+    effects: {
+      // a weapon attack includes unarmed strikes in 2014; the 2024 spell names weapons only
+      '2014': [bonus('damage.weapon', "'1d4 radiant'"), bonus('damage.unarmed', "'1d4 radiant'")],
+      '2024': [bonus('damage.weapon', "'1d4 radiant'")],
+    },
   },
   {
     id: 'magic-weapon',
@@ -1292,9 +1299,25 @@ export const BUFFS: {
   {
     id: 'enlarge-reduce',
     name: 'Enlarge',
-    text: '+1d4 weapon damage, advantage on Strength checks and saves.',
+    text: '+1d4 damage with weapons and unarmed strikes, advantage on Strength checks and saves.',
     concentration: true,
-    effects: both([bonus('damage.weapon', "'1d4'"), adv('check.str'), adv('save.str')]),
+    effects: both([
+      bonus('damage.weapon', "'1d4'"),
+      bonus('damage.unarmed', "'1d4'"),
+      adv('check.str'),
+      adv('save.str'),
+    ]),
+  },
+  {
+    id: 'reduced',
+    name: 'Reduce',
+    text: '−1d4 damage with weapons and unarmed strikes (at least 1), disadvantage on Strength checks and saves.',
+    effects: both([
+      bonus('damage.weapon', "'-1d4'"),
+      bonus('damage.unarmed', "'-1d4'"),
+      { type: 'advantage', on: 'check.str', dis: true },
+      { type: 'advantage', on: 'save.str', dis: true },
+    ]),
   },
   {
     id: 'stoneskin',

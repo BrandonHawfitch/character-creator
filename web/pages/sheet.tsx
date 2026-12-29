@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { signed } from '../../shared/engine.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type Character, type Sheet } from '../../shared/types.ts';
-import { ChoiceBox, SpellPicker, tidy, todo, type Editing } from '../choices.tsx';
+import { AlwaysReady, ChoiceBox, SpellPicker, tidy, todo, type Editing } from '../choices.tsx';
 import {
   Dialog,
   Edition_,
@@ -354,22 +354,10 @@ function Spells() {
         </section>
       ))}
       {sheet.granted.length > 0 && (
-        <section class="panel">
+        <section class="panel stack tight">
           <h2>Always ready</h2>
-          <ul>
-            {sheet.granted.map((g) => (
-              <li class="line" key={g.spell}>
-                <b class="grow">
-                  {content.spells[g.spell]?.name ?? g.spell.replace(/-/g, ' ')}
-                  {!content.spells[g.spell] && <small> (details aren’t in the library)</small>}
-                </b>
-                <small>
-                  {g.source}
-                  {g.note && `, ${g.note}`}
-                </small>
-              </li>
-            ))}
-          </ul>
+          <p class="soft">These don’t count towards your limits, and you can’t swap them.</p>
+          <AlwaysReady sheet={sheet} content={content} />
         </section>
       )}
     </div>

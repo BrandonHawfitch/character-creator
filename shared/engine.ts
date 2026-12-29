@@ -6,6 +6,7 @@ import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
 import { heldTo, learnable, renamed, spellFinder, withPicks, withSpells } from './spells.ts';
 import { resolveItem } from './items.ts';
 import { infusions, withMakes } from './known.ts';
+import { restOf } from './rest.ts';
 import { eachName, makingAt, optionAt } from './making.ts';
 import { SKILL, weaponTerm } from './terms.ts';
 import { BODY, HAND_SPOTS, isLight, needsHand, placeOf, spots as spotsOf } from './worn.ts';
@@ -155,7 +156,8 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     return !!optionAt(choice.options ?? content.optionSets[String(choice.from)]?.options ?? [], id, content);
   };
   const asks = (x: Choice) => JSON.stringify([x.kind, x.from, x.options?.map((o) => o.id)]);
-  const addSlot = (choice: Choice, ctx: Ctx, at: number, feature = ''): Slot | null => {
+  const addSlot = (choice: Choice, ctx: Ctx, at: number, by?: Feature | Option): Slot | null => {
+    const feature = by?.id;
     const count = Math.floor(evalNumber(choice.count, envFor(ctx)));
     if (count <= 0) return null;
     let key = `${ctx.key}/${choice.id}`;
@@ -179,6 +181,8 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
       charLevel: at,
       complete,
     };
+    const rest = by && restOf(by, choice);
+    if (rest) Object.assign(slot, { rest, feature });
     slots.push(slot);
     return slot;
   };
@@ -187,7 +191,7 @@ function collect(c: Character, content: Content, env: Env, has: Set<string>): Co
     found.add(f.id);
     live.push({ feature: f, ctx, level, at: set ? `${set}/${f.id}` : f.id });
     for (const choice of f.choices ?? []) {
-      const slot = addSlot(choice, ctx, at, f.id);
+      const slot = addSlot(choice, ctx, at, f);
       if (!slot) continue;
       const sub = (id: string): Ctx => ({ ...ctx, key: `${slot.key}/${id}` });
       const feat = (id: string) => {
@@ -800,6 +804,7 @@ export function compute(c: Character, content: Content): Sheet {
     isUnarmed = false,
     entry?: InventoryEntry,
     at?: Spot,
+    own?: Extract<Effect, { type: 'weapon' }>,
   ): Attack => {
     const props = w.properties.map((p) => p.toLowerCase());
     const has = (p: string) => props.some((x) => x.startsWith(p));
@@ -810,7 +815,7 @@ export function compute(c: Character, content: Content): Sheet {
           !has('heavy') &&
           !has('two-handed') &&
           (!w.martial || (c.edition === '2024' ? has('light') : itemId === 'shortsword'))));
-    const ability: Ability =
+    const usual: Ability =
       has('finesse') || isMonk || (isUnarmed && dexFists)
         ? mods.dex > mods.str
           ? 'dex'
@@ -818,24 +823,31 @@ export function compute(c: Character, content: Content): Sheet {
         : w.ranged
           ? 'dex'
           : 'str';
+    const ability = own?.ability?.length
+      ? own.ability.reduce((a, b) => (mods[b] > mods[a] ? b : a))
+      : w.ability && mods[w.ability] > mods[usual]
+        ? w.ability
+        : usual;
     const tags = [
       w.ranged ? 'ranged' : 'melee',
       ability,
-      ...(isUnarmed
-        ? ['unarmed']
-        : [has('two-handed') || (at === 'both' && w.versatile) ? 'twohanded' : 'onehanded', 'weapon']),
+      ...(own
+        ? own.spell
+          ? []
+          : ['weapon']
+        : isUnarmed
+          ? ['unarmed']
+          : [
+              ...(w.ranged ? [] : [has('two-handed') || (at === 'both' && w.versatile) ? 'twohanded' : 'onehanded']),
+              'weapon',
+            ]),
       ...(itemId ? [itemId] : []),
       ...(entry ? [`entry:${entry.id}`] : []),
     ];
-    if (w.ranged)
-      tags.splice(
-        tags.findIndex((t) => t === 'twohanded' || t === 'onehanded'),
-        1,
-      );
     // held in both hands it hits harder; with something in the other hand it can't be
     const both = at === 'both' && !!w.versatile;
     const full = (at === 'main' && !!inSpot('off')) || (at === 'off' && !!inSpot('main'));
-    const p = isUnarmed || knowsWeapon(w, itemId, profs.weapon);
+    const p = isUnarmed || !!own || knowsWeapon(w, itemId, profs.weapon);
     const toHit = finish(`attack.${id}`, [
       { label: ABILITY_NAMES[ability], value: mods[ability] },
       ...(p ? profPart(1) : []),
@@ -849,11 +861,11 @@ export function compute(c: Character, content: Content): Sheet {
     ];
     const extra = damageParts
       .filter((x) => typeof x.value === 'string')
-      .map((x) => ` + ${x.value}`)
+      .map((x) => (String(x.value).startsWith('-') ? ` − ${String(x.value).slice(1)}` : ` + ${x.value}`))
       .join('');
     const size = (d: string) => (/^(\d+)d(\d+)$/.exec(d) ? Number(RegExp.$1) * Number(RegExp.$2) : Number(d) || 0);
-    const own = both ? w.versatile! : w.dice;
-    const dice = isMonk && monkDie!.die > size(own) ? `1d${monkDie!.die}` : own;
+    const usualDice = both ? w.versatile! : w.dice;
+    const dice = isMonk && monkDie!.die > size(usualDice) ? `1d${monkDie!.die}` : usualDice;
     const flat = sumParts(damageParts);
     const fmt = (d: string, n = flat) => (/d/.test(d) ? dicePlus(d, n) : String(Math.max(0, Number(d) + n))) + extra;
     const beside = at === 'off' && !!inSpot('main')?.item?.weapon;
@@ -896,6 +908,7 @@ export function compute(c: Character, content: Content): Sheet {
       mastery: itemId && masteries.has(itemId) ? w.mastery : undefined,
       proficient: p,
       crit,
+      ...(own?.text ? { text: own.text } : {}),
     };
   };
   const inSpot = (s: Spot) => worn.find((w) => w.at === s);
@@ -914,6 +927,28 @@ export function compute(c: Character, content: Content): Sheet {
         at,
       ),
     );
+  // weapons that are part of them, for as long as they have them
+  for (const { e, env: v } of active)
+    if (e.type === 'weapon' && !attacks.some((a) => a.id === e.id))
+      attacks.push(
+        makeAttack(
+          e.id,
+          e.name,
+          {
+            dice: `1d${evalNumber(e.die, v)}`,
+            type: e.damage,
+            properties: e.properties ?? [],
+            ...(e.ranged ? { ranged: true } : {}),
+            ...(e.range ? { range: e.range } : {}),
+          },
+          undefined,
+          e.magic ? evalNumber(e.magic, v) : 0,
+          false,
+          undefined,
+          undefined,
+          e,
+        ),
+      );
   attacks.push(
     makeAttack(
       'unarmed',
@@ -1658,7 +1693,7 @@ export function mergePacks(edition: Content['edition'], packs: import('./types.t
       Object.values(out.items),
     );
   // what well-known features make is in no imported text
-  for (const l of ['classes', 'subclasses'] as const)
+  for (const l of ['classes', 'subclasses', 'species', 'subspecies'] as const)
     for (const [id, e] of Object.entries(out[l]))
       if (e.features.some((f: Feature) => withMakes(f) !== f))
         (out[l] as Record<string, unknown>)[id] = { ...e, features: e.features.map(withMakes) };

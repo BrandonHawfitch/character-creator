@@ -60,6 +60,7 @@ export function openCampaign(hub: Hub, dir: string, info?: Campaign): App {
     );
   const table = new Table(store, dir, pictures);
   table.names = (x) => people().find((p) => p.id === x)?.name ?? '';
+  table.runs = (x) => people().find((p) => p.id === x)?.role === 'dm';
   table.build = hub.build;
   table.usualAddress = () => hub.address(app);
   table.addresses = () => hub.addresses;

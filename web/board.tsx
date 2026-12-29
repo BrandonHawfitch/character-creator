@@ -177,7 +177,8 @@ const FLOOR: Record<string, string> = {
   '#': '#4d4a45',
 };
 const initials = (n: string) => {
-  const w = n.trim().split(/\s+/);
+  // "Construct Spirit (Metal)" is CS
+  const w = (n.replace(/\([^)]*\)/g, '').trim() || n.trim()).split(/\s+/);
   const last = w.at(-1)!;
   return w.length > 1 ? (w[0][0] + (/^\d+$/.test(last) ? last : last[0])).toUpperCase().slice(0, 3) : n.slice(0, 2);
 };

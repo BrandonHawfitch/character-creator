@@ -243,7 +243,8 @@ function App() {
   };
   // what a message leads to is open now, so the message can go
   useEffect(() => {
-    setToasts((l) => (l.some((t) => t.href === location.hash) ? l.filter((t) => t.href !== location.hash) : l));
+    const here = (t: Toast) => !!t.href && (t.href === location.hash || location.hash.startsWith(`${t.href}/`));
+    setToasts((l) => (l.some(here) ? l.filter((t) => !here(t)) : l));
   }, [route]);
   const flip = () => {
     const t = dark ? 'light' : 'dark';
@@ -265,7 +266,33 @@ function App() {
     if (what === 'character') heard(d.id, d.rev);
     else if (what === 'hello') heard(undefined);
     else if (what === 'creature')
-      toast({ text: `You play ${d.name} now.`, href: `#/creature/${d.id}`, link: 'Open it' }, 15000);
+      toast(
+        d.n
+          ? { text: `You play ${d.name} and ${d.n} more now.`, href: '#/table', link: 'See them' }
+          : { text: `You play ${d.name} now.`, href: `#/creature/${d.id}`, link: 'Open it' },
+        15000,
+      );
+    else if (what === 'rest' && !location.hash.startsWith(`#/c/${d.id}`))
+      toast(
+        {
+          text: `${d.name} finished a ${d.long ? 'long' : 'short'} rest.`,
+          href: `#/c/${d.id}`,
+          link: 'See what came back',
+        },
+        15000,
+      );
+    else if (what === 'summon' && !(d.id && location.hash.startsWith(`#/dm/fight/${d.id}`))) {
+      const all = `${d.what}${(d.n ?? 1) > 1 ? ` × ${d.n}` : ''}`;
+      toast(
+        {
+          text: d.loose
+            ? `${d.what} turned on ${d.name}. It is yours to play now.`
+            : `${d.name} cast ${d.spell}${d.what === d.spell ? '' : `: ${all}`}.${d.id ? '' : ' You can add it once they’re in an encounter.'}`,
+          ...(d.id ? { href: `#/dm/fight/${d.id}`, link: d.loose ? 'Open it' : 'Add it' } : {}),
+        },
+        20000,
+      );
+    }
   });
   if (screen) return <ScreenPage token={route[0] === 'shown' ? undefined : route[1]} />;
   if (!state)

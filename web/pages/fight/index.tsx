@@ -406,7 +406,14 @@ export function FightPage({ id, view }: { id: string; view?: string }) {
       )}
       {!onMap && <TallyBar {...{ e, act }} manage={() => setAsk('counters')} />}
       {!onMap && <AudienceBar {...{ e, people, act }} manage={() => setAsk('audience')} />}
-      <Pending {...{ full, act, answer: (s, a) => void send(`suggestions/${s.id}`, { answer: a }) }} />
+      <Pending
+        {...{
+          full,
+          act,
+          answer: (s, a) => void send(`suggestions/${s.id}`, { answer: a }),
+          called: (b) => send('call', b),
+        }}
+      />
 
       {!e.combatants.length && !onMap ? (
         <div class="panel stack tight" style={{ justifyItems: 'start' }}>

@@ -59,7 +59,18 @@ function Again({ name, why, drop, keep }: { name: string; why: string; drop: () 
     </div>
   );
 }
-export function ChoiceBox({ slot, e, heading = 'h3' }: { slot: Slot; e: Editing; heading?: 'h3' | 'h4' }) {
+export function ChoiceBox({
+  slot,
+  e,
+  heading = 'h3',
+  open,
+}: {
+  slot: Slot;
+  e: Editing;
+  heading?: 'h3' | 'h4';
+  /** show every option, also when it is already decided */
+  open?: boolean;
+}) {
   const H = heading;
   const { choice, count, chosen } = slot;
   const nameOf = (id: string) => e.content.spells[id]?.name ?? spellTitle(id);
@@ -118,6 +129,7 @@ export function ChoiceBox({ slot, e, heading = 'h3' }: { slot: Slot; e: Editing;
           onChange={set}
           label={choice.label}
           why={why}
+          open={open}
           empty={
             choice.book
               ? `Your spellbook has no spell for this yet. Add ${choice.spellLevel ? `level ${choice.spellLevel} ` : ''}spells to it under Spells first.`
@@ -599,10 +611,45 @@ export function SpellText({ s }: { s: Spell }) {
     </div>
   );
 }
+/** Spells a character has without choosing them: read one by its name, as in the lists they pick from. */
+export function AlwaysReady({ sheet, content }: { sheet: Sheet; content: Content }) {
+  const [open, setOpen] = useState<Spell>();
+  const rows = sheet.granted
+    .map((g) => ({ ...g, s: content.spells[g.spell] as Spell | undefined }))
+    .sort((a, b) => (a.s?.level ?? 99) - (b.s?.level ?? 99) || a.spell.localeCompare(b.spell));
+  return (
+    <div class="spells">
+      {rows.map(({ spell, s, source, note }) => {
+        const from = `From ${source}${note ? `, ${note}` : ''}`;
+        return (
+          <div class="spell" key={spell}>
+            {s ? (
+              <button class="rowname" onClick={() => setOpen(s)}>
+                <b>{s.name}</b>
+                <small>{spellLine(s)}</small>
+                <small>{from}</small>
+              </button>
+            ) : (
+              <span class="rowname">
+                <b>{spellTitle(spell)}</b>
+                <small>{from}. Its text isn’t in the library.</small>
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {open && (
+        <Dialog title={open.name} onClose={() => setOpen(undefined)}>
+          <SpellText s={open} />
+        </Dialog>
+      )}
+    </div>
+  );
+}
 const bookSize = (k: Caster) => 4 + 2 * k.classLevel;
 
 /** Learn and prepare spells for one class, by that class's own method. */
-export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
+export function SpellPicker({ k, e, start = 'all' }: { k: Caster; e: Editing; start?: 'all' | 'mine' }) {
   const { content, c, sheet } = e;
   const mine = c.spells[k.id] ?? { known: [], prepared: [] };
   const n = tally(c, k, sheet, content);
@@ -617,7 +664,7 @@ export function SpellPicker({ k, e }: { k: Caster; e: Editing }) {
   const dm = useApp().me.role === 'dm';
   const [q, setQ] = useState('');
   const [level, setLevel] = useState('');
-  const [only, setOnly] = useState('all');
+  const [only, setOnly] = useState<string>(start);
   const [open, setOpen] = useState<Spell | null>(null);
   const granted = new Set(sheet.granted.map((g) => g.spell));
   const list = useMemo(

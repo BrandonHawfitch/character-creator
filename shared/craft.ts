@@ -30,6 +30,8 @@ export const suits = (i: Item | undefined, f: Fit): boolean => {
       return isShield(i);
     case 'weapon':
       return !!i?.weapon;
+    case 'one-handed':
+      return !!i?.weapon && !has(i, 'two-handed');
     case 'ammunition':
       return has(i, 'ammunition');
     case 'thrown':

@@ -110,6 +110,8 @@ Smaller choices that shape the rest:
 - **F7.4** Conditions, exhaustion (by edition), class resources, action/bonus action/reaction and round tracking.
 - **F7.5** Dice rolls with advantage and disadvantage, a log, and undo.
 - **F7.6** Short and long rests restore the right things for the edition.
+- **F7.6a** Every rest says what came back and what ended, and offers exactly the choices that this rest lets the character change. The same report waits on the sheet when the DM gave the rest. Nothing has to be changed.
+- **F7.6b** Spells that summon creatures bring them: the DM is told, adds the creature beside its caster with one press, and the caster plays it. Its numbers follow the caster and the slot. It goes when the spell ends or it drops to 0 hit points.
 - **F7.7** The Play page lists everything a character can do by what it costs (action, bonus action, reaction, other), with what is left of each resource beside it.
 
 ### 3.8 Importing
@@ -144,7 +146,8 @@ Smaller choices that shape the rest:
 - **F11.1** Tooltips on hover, keyboard focus and long press. Settings: off, essentials or everything, and how soon. Kept per device.
 - **F11.2** Each profile chooses its help when it is made and can change it at any time: suggested choices, quick view, reminders. Profiles from before are asked once.
 - **F11.3** Suggested choices: good picks are marked with a reason. One tap fills in a step or the whole character, keeps what was chosen, and can be undone. Works for every class, at every level, in both editions.
-- **F11.4** Quick view: a short first page of the sheet that follows the turn, conditions, hit points, what is left to spend, and distances on the map. It uses only what the player can see.
+- **F11.4** Quick view: a short first page of the sheet that follows the turn, conditions, hit points, what is left to spend, and distances on the map. It uses only what the player can see. Its ideas differ from each other and suit the moment.
+- **F11.4a** Players can keep favorites at the top of the sheet, in their own order, with or without assisted mode, and can switch the other ideas off.
 - **F11.6** A tour on every main page points at its parts one after another. It is offered once and is always behind the question mark.
 - **F11.7** The whole guide can be read and searched in the app.
 - **F11.8** The app says which version and build it is. One button copies that, with the browser, system and recent errors, but no names or content, for a report.
@@ -217,6 +220,7 @@ Smaller choices that shape the rest:
 
 ### 3.14b Shops and supplies
 - **F14b.1** The DM fills shops and free supplies from the library or with names of their own, and sets prices, stock, limits for each character, what a shop pays, and who may use it. Nothing shows until it is opened.
+- **F14b.1a** One press fills one with ordinary items. Other sets can be added and removed, nothing is added twice, and nothing magic comes in unasked.
 - **F14b.2** Money and items are never made or lost, also when two players want the last one at the same moment. The DM can undo any purchase.
 - **F14b.3** Items, coins and shops can stand on a map. What is in them reaches a player's device only when their character is beside them.
 

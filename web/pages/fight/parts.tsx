@@ -1,4 +1,5 @@
 /** Small pieces the fight and map pages share. */
+import type { Waiting } from '../../../server/summons.ts';
 import type {
   Combatant,
   Encounter,
@@ -17,6 +18,7 @@ export interface Full {
   hard: Difficulty;
   /** what players used on their own sheets, the newest first */ deeds: { at: string; text: string }[];
   suggestions: Suggestion[];
+  /** called by characters' spells, and not here yet */ calls: Waiting[];
   undo: string | null;
   shown: boolean;
   settings: TableSettings;

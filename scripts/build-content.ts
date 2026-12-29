@@ -30,6 +30,7 @@ import { itemMechanics } from '../shared/import/items.ts';
 import { applyTexts } from './library.ts';
 import { DASHES, ELSEWHERE, JOINED, REPAIRS, TYPOS } from './repairs.ts';
 import * as M from './mechanics.ts';
+import { SUMMONS } from './summons.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const root = path.join(import.meta.dirname, '..');
@@ -913,8 +914,11 @@ function build(y: Edition): Pack {
       dice,
       heals,
       buff: buff?.id,
+      summons: SUMMONS[y][s.index],
     };
   });
+  const called = new Set(spells.map((x) => x.id));
+  for (const id of Object.keys(SUMMONS[y])) if (!called.has(id)) console.warn(`  ! no such spell: ${id}`);
   if (artificer.size) console.warn(`  ! artificer spells not found: ${[...artificer].join(', ')}`);
 
   if (y === '2024')

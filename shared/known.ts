@@ -2,8 +2,18 @@
  * What well-known crafting features make, in numbers. Imported pages only describe these in words, so they are recognised
  * by name. A pack can also spell them out itself (`makes`), and then nothing is added.
  */
-import type { Action, Fit, Making, Mechanics, Option } from './types.ts';
-import { slug } from './util.ts';
+import { TOOLS } from './engine.ts';
+import {
+  type Action,
+  type Choice,
+  type Effect,
+  type Fit,
+  type Making,
+  type Mechanics,
+  type Option,
+  SKILLS,
+} from './types.ts';
+import { DAMAGE, slug } from './util.ts';
 
 /** +1, and +2 from the tenth level of the class. */
 const PLUS = 'step(classLevel, 1,1, 10,2)';
@@ -24,20 +34,18 @@ export const INFUSIONS: Record<string, Known> = {
   'arcane-propulsion-armor': {
     on: ['armor'],
     attunement: true,
-    effects: [{ type: 'bonus', target: 'speed', value: '5' }],
-    actions: [
-      act(
-        'gauntlet',
-        'Propulsion gauntlet',
-        'action',
-        'With an empty hand, in melee or thrown up to 20/60 feet. It flies back.',
-        {
-          attack: 'prof + str',
-          roll: '1d8 + {str}',
-          effect: 'damage',
-          damageType: 'force',
-        },
-      ),
+    effects: [
+      { type: 'bonus', target: 'speed', value: '5' },
+      {
+        type: 'weapon',
+        id: 'propulsion-gauntlet',
+        name: 'Propulsion gauntlet',
+        die: '8',
+        damage: 'force',
+        range: '20/60 ft',
+        properties: ['Thrown'],
+        text: 'Needs an empty hand. Thrown, it flies back right away.',
+      },
     ],
   },
   'armor-of-magical-strength': {
@@ -300,6 +308,17 @@ const FEATURES: Record<string, (resource?: string) => (Known & { id: string; nam
       ],
     },
   ],
+  'hex-warrior': () => [
+    {
+      id: 'hex',
+      name: 'Hex Warrior',
+      on: ['one-handed'],
+      count: '1',
+      until: 'long',
+      ability: 'cha',
+      text: 'You attack with it using Charisma, if that is better. It lasts until your next long rest.',
+    },
+  ],
   'steel-defender': () => [
     {
       id: 'defender',
@@ -380,42 +399,107 @@ const FEATURES: Record<string, (resource?: string) => (Known & { id: string; nam
     },
   ],
 };
-/** Options that are a weapon in themselves: the two models of an armorer's armor. */
-const best = 'max(int, str)';
-const either = 'max(int, str, dex)';
+type Weapon = Omit<Extract<Effect, { type: 'weapon' }>, 'type'>;
+const weapon = (w: Weapon): Effect => ({ type: 'weapon', ...w });
+const beast = { ability: ['str' as const], when: "active('rage')" };
+/** The weapons of an armorer's armor, by its model. */
+const MODEL_WEAPONS: Record<string, Effect> = {
+  guardian: weapon({
+    id: 'thunder-gauntlets',
+    name: 'Thunder Gauntlets',
+    die: '8',
+    damage: 'thunder',
+    ability: ['int', 'str'],
+    magic: 'armorWeapon',
+    text: 'With an empty hand. Until your next turn, whoever is hit has disadvantage on attacks against anyone but you.',
+  }),
+  infiltrator: weapon({
+    id: 'lightning-launcher',
+    name: 'Lightning Launcher',
+    die: '6',
+    damage: 'lightning',
+    ability: ['int', 'dex'],
+    ranged: true,
+    range: '90/300 ft',
+    magic: 'armorWeapon',
+    text: 'Once on each of your turns, a hit deals 1d6 more.',
+  }),
+};
+/** Features that are a weapon in themselves, by name. A name used twice is told apart by its text. */
+const WEAPONS: Record<string, { said: RegExp; are: Effect[] }> = {
+  'form-of-the-beast': {
+    said: /natural weapon/i,
+    are: [
+      weapon({
+        id: 'beast-bite',
+        name: 'Bite',
+        die: '8',
+        damage: 'piercing',
+        ...beast,
+        text: 'Once on each of your turns, regain hit points equal to your proficiency bonus when it hits, if you have less than half.',
+      }),
+      weapon({
+        id: 'beast-claws',
+        name: 'Claws',
+        die: '6',
+        damage: 'slashing',
+        ...beast,
+        text: 'Once on each of your turns, attack with a claw once more as part of the same action.',
+      }),
+      weapon({ id: 'beast-tail', name: 'Tail', die: '8', damage: 'piercing', properties: ['Reach'], ...beast }),
+    ],
+  },
+  'vampiric-bite': {
+    said: /natural weapon/i,
+    are: [
+      weapon({
+        id: 'vampiric-bite',
+        name: 'Vampiric Bite',
+        die: '4',
+        damage: 'piercing',
+        ability: ['con'],
+        text: 'You have advantage with it while you are missing half or more of your hit points.',
+      }),
+    ],
+  },
+  'psychic-blades': {
+    said: /simple melee weapon/i,
+    are: [
+      weapon({
+        id: 'psychic-blade',
+        name: 'Psychic Blade',
+        die: '6',
+        damage: 'psychic',
+        range: '60 ft',
+        properties: ['Finesse', 'Thrown'],
+        text: 'Needs a free hand. After attacking with it, you can attack with a second one as a bonus action, which deals 1d4 instead of 1d6.',
+      }),
+    ],
+  },
+  'radiant-sun-bolt': {
+    said: /ranged spell attack/i,
+    are: [
+      weapon({
+        id: 'radiant-sun-bolt',
+        name: 'Radiant Sun Bolt',
+        die: 'step(classLevel, 1,4, 5,6, 11,8, 17,10)',
+        damage: 'radiant',
+        ability: ['dex'],
+        ranged: true,
+        range: '30 ft',
+        spell: true,
+      }),
+    ],
+  },
+};
+/** What the options of an armorer's armor let them do. */
 export const MODELS: Record<string, Action[]> = {
   guardian: [
-    act(
-      'thunder-gauntlets',
-      'Thunder Gauntlets',
-      'action',
-      'A melee attack with an empty hand. Until your next turn, whoever is hit has disadvantage on attacks against anyone but you.',
-      {
-        attack: `prof + ${best} + armorWeapon`,
-        roll: `1d8 + {${best} + armorWeapon}`,
-        effect: 'damage',
-        damageType: 'thunder',
-      },
-    ),
     act('defensive-field', 'Defensive Field', 'bonus', 'Gain temporary hit points equal to your artificer level.', {
       uses: 'defensive-field',
       roll: '{classLevel}',
       effect: 'temp',
     }),
-  ],
-  infiltrator: [
-    act(
-      'lightning-launcher',
-      'Lightning Launcher',
-      'action',
-      'A ranged attack, up to 90/300 feet. Once on each of your turns, a hit deals 1d6 more.',
-      {
-        attack: `prof + ${either} + armorWeapon`,
-        roll: `1d6 + {${either} + armorWeapon}`,
-        effect: 'damage',
-        damageType: 'lightning',
-      },
-    ),
   ],
 };
 
@@ -479,17 +563,82 @@ export function infusions(set: { id: string; name: string; options: Option[] }, 
     }),
   };
 }
+/** The choices a text lists as "- **Swim.** You have …". */
+const listed = (text: string): Option[] =>
+  [...text.matchAll(/^[-•*]\s+\*\*([^*]{2,40}?)[.:]?\*\*[.:]?\s*(.+)$/gm)].map((m) => ({
+    id: slug(m[1]),
+    name: m[1],
+    text: m[2],
+  }));
+/** Choices made anew after a rest that texts only describe, by the feature's name. */
+const ASKS: Record<string, (text: string) => Partial<Choice> & { options: Option[] }> = {
+  'fiendish-resilience': (text) => ({
+    label: 'Resistance',
+    options: DAMAGE.split('|')
+      .filter((d) => d !== 'force' || !/other than force/i.test(text))
+      .map((d) => ({
+        id: d,
+        name: d[0].toUpperCase() + d.slice(1),
+        text: `You resist ${d} damage.`,
+        effects: [{ type: 'defense', kind: 'resistance', value: d }],
+      })),
+  }),
+  'whispers-of-the-dead': () => ({
+    label: 'Skill or tool from the dead',
+    options: [
+      ...Object.entries(SKILLS).map(([id, k]): Option => ({
+        id,
+        name: k.name,
+        text: 'Skill',
+        effects: [{ type: 'proficiency', kind: 'skill', value: id }],
+      })),
+      ...TOOLS.map((t): Option => ({
+        id: slug(t),
+        name: t,
+        text: 'Tool',
+        effects: [{ type: 'proficiency', kind: 'tool', value: t }],
+      })),
+    ],
+  }),
+  'bestial-soul': (text) => ({
+    label: 'Bestial Soul',
+    options: listed(text).map((o) => {
+      const way = /^(?:swim|climb)/.exec(o.id)?.[0];
+      return way ? { ...o, effects: [{ type: 'set', target: `speed.${way}`, value: 'speed' }] } : o;
+    }),
+  }),
+  'fey-step': (text) => ({
+    label: 'Season',
+    rest: 'long',
+    options: /your season/i.test(text) ? listed(text) : [],
+  }),
+};
 type Has = Mechanics & { id: string; name: string; text: string; makes?: Making[]; choices?: unknown[] };
 /** The same for a feature of a class or subclass. */
 export function withMakes<T extends Has>(f: T): T {
   if (f.makes) return f;
   const key = slug(f.name);
+  const own = WEAPONS[key];
+  if (own?.said.test(f.text) && !f.effects?.some((e) => e.type === 'weapon'))
+    return { ...f, effects: [...(f.effects ?? []), ...own.are] };
+  const ask = f.choices?.length ? undefined : ASKS[key]?.(f.text);
+  if (ask && ask.options.length > 1)
+    return { ...f, choices: [{ id: key, label: f.name, kind: 'option', count: '1', ...ask } satisfies Choice] };
+  // "choose expended spell slots to recover" is a use of its own
+  if (/slots? to recover/i.test(f.text) && !f.resources?.length)
+    return { ...f, resources: [{ id: key, name: f.name, max: '1', reset: 'long' }] };
   if (key === 'armor-model' && f.choices)
     return {
       ...f,
       choices: (f.choices as { options?: Option[] }[]).map((c) => ({
         ...c,
-        options: c.options?.map((o) => (MODELS[o.id] && !o.actions ? { ...o, actions: MODELS[o.id] } : o)),
+        options: c.options?.map((o) => ({
+          ...o,
+          ...(MODELS[o.id] && !o.actions ? { actions: MODELS[o.id] } : {}),
+          ...(MODEL_WEAPONS[o.id] && !o.effects?.some((e) => e.type === 'weapon')
+            ? { effects: [...(o.effects ?? []), MODEL_WEAPONS[o.id]] }
+            : {}),
+        })),
       })),
     };
   // how many items can be infused at once

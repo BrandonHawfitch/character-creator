@@ -140,7 +140,7 @@ function readOne(lines: string[]): { entry: Monster; notes: string[] } {
       scoreText.push(l);
       continue;
     }
-    if (f.has('challenge') || f.has('cr') || f.has('challenge rating')) {
+    if (f.has('challenge') || f.has('cr') || f.has('challenge rating') || last === 'proficiency bonus') {
       end = i;
       break;
     }

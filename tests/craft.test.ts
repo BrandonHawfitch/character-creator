@@ -276,6 +276,35 @@ describe('other things they make', () => {
     expect(sheet(c).ac.value).toBe(ac);
     expect(sheet(c).warnings.join()).not.toMatch(/Strength 13/);
   });
+  it('an armorer’s gauntlets and launcher are weapons: what adds to a weapon adds to them', () => {
+    const p = pack();
+    p.subclasses!.find((x) => x.id === 'armorer')!.features.push(
+      f(3, 'Armor Model', {
+        choices: [
+          {
+            id: 'model',
+            label: 'Model',
+            kind: 'option',
+            count: '1',
+            options: [option('guardian'), option('infiltrator')],
+          },
+        ],
+      }),
+    );
+    const lib = mergePacks('2014', [book14, p]);
+    for (const [model, name] of [
+      ['guardian', 'Thunder Gauntlets'],
+      ['infiltrator', 'Lightning Launcher'],
+    ]) {
+      const c = who(9, [], ['chain-mail'], 'armorer');
+      const slot = compute(c, lib).allSlots.find((x) => x.choice.id === 'model')!;
+      c.build.choices[slot.key] = [model];
+      const own = (x: Character) => compute(x, lib).attacks.find((a) => a.name === name)?.damage;
+      const plain = own(c);
+      expect(plain, name).toMatch(/^1d[68] \+ 4$/);
+      expect(own({ ...c, play: { ...c.play, buffs: ['enlarge-reduce'] } })).toBe(`${plain} + 1d4`);
+    }
+  });
 });
 
 describe('between characters', () => {

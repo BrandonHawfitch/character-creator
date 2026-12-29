@@ -950,3 +950,52 @@ button.small {
 .bigmod {
   font: 600 1.9rem/1 var(--display);
 }
+
+/* ---- resting ---- */
+.cameback {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.cameback li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+}
+.cameback li:first-child {
+  border-top: 0;
+}
+.cameback li > :last-child {
+  white-space: nowrap;
+}
+.restitem {
+  border-top: 1px solid var(--line);
+  padding: 0.6rem 0;
+}
+.restitem h4,
+.restitem p {
+  margin: 0 0 0.4rem;
+}
+.restitem summary small {
+  margin-left: 0.6rem;
+}
+.restitem summary {
+  min-height: 2.5rem;
+  align-content: center;
+}
+.restnote {
+  flex-wrap: nowrap;
+}
+.called .line > :first-child {
+  flex: 1 1 14rem;
+}
+.restitem .choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.restitem .choice > header {
+  display: none;
+}

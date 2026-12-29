@@ -1,5 +1,18 @@
 # Changes
 
+## 1.2.0
+
+- **Summoning.** A spell such as Summon Construct, Conjure Animals or Find Familiar lets the caster choose what comes. The DM is told and adds it with one press, beside its caster and acting right after them, and the caster plays it. Its numbers follow the caster and the spell slot, and it goes when the spell does.
+- **Resting** shows what came back and what ended, then offers what this rest lets you change: prepared spells, slots from Arcane Recovery and choices such as an armor model. A rest given by the DM leaves the same report on the sheet.
+- Some features that were only text now have their choice, such as Fiendish Resilience, Whispers of the Dead and Bestial Soul, and Hex Warrior lets a weapon attack with Charisma.
+- **Favorites.** Players keep the attacks, spells and abilities they use most at the top of their sheet, in their own order.
+- **The Quick view** suggests different kinds of things, and no longer offers what lasts all day, is out of reach, or only makes sense in an emergency.
+- **Ready-made stock** fills a shop or free supply with ordinary items in one press, or a set at a time. Players can filter a long list by kind.
+- **Enlarge, Bless, Rage and the like** now also count for unarmed strikes where they should, and for weapons that come from a feature: an armorer's gauntlets and launcher, a beast barbarian's claws, a vampiric bite, psychic blades. Reduce can be chosen too.
+- Spells that are always ready open their details like any other.
+- Stat blocks without a challenge rating keep all their traits when imported.
+- Being handed several creatures at once is one message instead of many.
+
 ## 1.1.0
 
 - **Gear has a place.** Each hand and each part of the body has its own, and only what is held or worn counts. A weapon that has to make room stays within reach.

@@ -18,6 +18,8 @@ function three(base: unknown, mine: unknown, theirs: unknown, path: string): unk
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 100);
   }
+  // their own order: the last one to arrange it is right
+  if (path === 'quick') return mine;
   // lists of names: both people's additions and removals count
   if (path === 'play.conditions' || path === 'play.buffs') {
     const b = base as string[];
@@ -28,7 +30,7 @@ function three(base: unknown, mine: unknown, theirs: unknown, path: string): unk
     ];
   }
   // things carried: what one person got or changed doesn't get in the way of the other's
-  if (path === 'inventory' || path === 'made') {
+  if (path === 'inventory' || path === 'made' || path === 'play.summons') {
     type Has = { id: string }[];
     const [b, m, t] = [base, mine, theirs].map((l) => (l ?? []) as Has).map((l) => new Map(l.map((e) => [e.id, e])));
     return [...new Set([...t.keys(), ...m.keys()])].flatMap(

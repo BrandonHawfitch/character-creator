@@ -6,9 +6,13 @@ import { signed } from '../../../shared/engine.ts';
 import { spellTime } from '../../../shared/ready.ts';
 import type { ActionTime } from '../../../shared/types.ts';
 import { ActRow, AttackRow, SpellRows, useSpells } from './actions.tsx';
+import { Called } from './called.tsx';
 import { left, useDoing } from './doing.tsx';
+import { FavoriteList } from './favorites.tsx';
+import { RestNote } from './rest.tsx';
 import { Conditions, Effects, Spend, Status } from './status.tsx';
 import { AtTable } from '../table.tsx';
+import { useHelp } from '../../help.tsx';
 import { Note, Prose, Segmented, useApp, useChar } from '../../ui.tsx';
 
 export const EX14 = [
@@ -72,11 +76,16 @@ export function Play() {
       </>
     ),
   });
+  // with a Quick view, that is where they are first chosen
+  const quickView = useHelp('quick');
   const turnUsed = (t: ActionTime) => !!p.turn && (t === 'action' || t === 'bonus' || t === 'reaction') && p.turn[t];
   return (
     <div class="stack">
       <AtTable id={c.id} />
+      <RestNote />
       <Status onSave={d.save} onRest={d.rest} />
+      <Called />
+      <FavoriteList d={d} empty={!quickView} />
       {!c.build.levels.length && c.details.notes && (
         <section class="panel stack tight" aria-label="What it can do">
           <h2>{c.name}</h2>

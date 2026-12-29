@@ -15,9 +15,10 @@ import {
   valueOf,
   worth,
 } from '../shared/supplies.ts';
+import { fill, stocks } from '../shared/stock.ts';
 import { type Character, newCharacter } from '../shared/types.ts';
 import { testApp } from './app.ts';
-import { c14 } from './helpers.ts';
+import { c14, c24 } from './helpers.ts';
 
 const purse = (p: Partial<Coins>): Coins => ({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0, ...p });
 
@@ -56,6 +57,46 @@ describe('money', () => {
     expect(unstow(more, { item: 'torch', name: 'Torch' }, 5, 'b')!.inventory).toEqual([]);
     expect(unstow(more, { item: 'torch', name: 'Torch' }, 6, 'b')).toBeNull();
     expect(stow(c, { name: 'A purse', cp: 150 }, 2, 'x').coins.gp).toBe(3);
+  });
+});
+
+describe('ready-made stock', () => {
+  for (const k of [c14, c24])
+    it(`holds the ordinary things, each once, and nothing magic (${k.edition})`, () => {
+      const sets = stocks(k);
+      const all = sets.flatMap((s) => s.items);
+      expect(new Set(all).size).toBe(all.length);
+      expect(sets.every((s) => s.items.length)).toBe(true);
+      const basic = fill(
+        sets.filter((s) => s.basic),
+        [],
+      );
+      expect(basic.length).toBeGreaterThan(130);
+      expect(basic.length).toBeLessThan(400);
+      expect(all.length).toBeLessThanOrEqual(400);
+      expect(basic.filter((i) => i.rarity || i.kind === 'magic' || i.attunement)).toEqual([]);
+      expect(all.every((i) => valueOf(i) !== undefined)).toBe(true);
+      const names = basic.map((i) => i.name).join();
+      for (const x of ['Dagger', 'Shield', 'Rope', 'Torch', 'Backpack', 'Thieves']) expect(names).toContain(x);
+      expect(names).not.toMatch(/Pistol|Warhorse|Potion|Acid/);
+      // every ordinary thing with a price is in one of them
+      const left = Object.values(k.items).filter(
+        (i) => !i.rarity && i.kind !== 'magic' && valueOf(i) !== undefined && !all.includes(i),
+      );
+      expect(left.map((i) => i.name)).toEqual([]);
+    });
+  it('adds nothing twice, and nothing above the limit', () => {
+    const sets = stocks(c14).filter((s) => s.id === 'armor');
+    const l = fill(sets, [{ item: 'shield' }], 10000);
+    expect(l.map((i) => i.id)).not.toContain('shield');
+    expect(l.map((i) => i.id)).not.toContain('plate-armor');
+    expect(l.map((i) => i.id)).toContain('chain-mail');
+    expect(
+      fill(
+        sets,
+        fill(sets, []).map((i) => ({ item: i.id })),
+      ),
+    ).toEqual([]);
   });
 });
 

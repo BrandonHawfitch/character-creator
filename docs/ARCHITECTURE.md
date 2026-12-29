@@ -28,9 +28,11 @@ data/      what people created, when started from source. Never in git
 | `combat.ts`, `actions.ts`, `gear.ts`, `spells.ts` | Play on the sheet: damage, rests, casting; what a character can do; starting equipment, getting an item, and what one would be for someone; which spells may be picked |
 | `items.ts`, `worn.ts` | One thing somebody owns, with everything put into it; which hand or part of the body it is on |
 | `making.ts`, `known.ts`, `craft.ts` | What a class can make, such as infusions: finding it, the ones known by name, and making, limiting, handing over and ending it |
-| `supplies.ts` | Shops, free supplies and money |
+| `rest.ts` | What a rest brought back, and what a character may change after it |
+| `summon.ts` | Creatures that spells bring: which may come, how many, and their numbers for this caster and slot |
+| `supplies.ts`, `stock.ts` | Shops, free supplies and money; the ready-made sets of ordinary items |
 | `ready.ts` | The spells someone can cast right now |
-| `assist/` | Help for casual players: `favorites.ts` which options are good and what they do in plain words, `suggest.ts` what to pick and filling it in, `quick.ts` what matters most right now, `remind.ts` when to say something |
+| `assist/` | Help for casual players: `favorites.ts` which options are good and what they do in plain words, `suggest.ts` what to pick and filling it in, `quick.ts` what matters most right now, and a player's favorites, `remind.ts` when to say something |
 | `progression.ts`, `terms.ts` | A class's table by level; what conditions and words such as Heavy or Finesse mean |
 | `sources.ts`, `quality.ts` | Which book and pack an entry is from; what looks missing in its text |
 | `picked.ts` | Spells once they are picked: how many count, which don't fit the rules, what the DM allows |
@@ -48,7 +50,7 @@ data/      what people created, when started from source. Never in git
 
 ## server/
 
-`index.ts` starts it from source and `desktop.ts` as a download (through `launch.ts`); both use `start.ts`, which finds a port and never lets two servers write to one folder. `app.ts` answers requests and `routes/` has one file per subject. `assets.ts` reads the app's own files, from the folder or from inside the program. `about.ts` knows the version and the latest errors, `net.ts` the addresses phones can use. `hub.ts` holds every campaign and decides who may do what in which; `campaign.ts` puts together the parts of one. `shelf.ts` keeps what campaigns share, the characters and the library, and `store.ts` is one campaign's view of it plus its encounters; every write goes to a temporary file first. `upgrade.ts` brings a data folder from an earlier version up to date, after copying it. `table.ts` runs the game and the live updates. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it; `games.ts` remembers what each one brought, so that a newer version can replace it as a whole and be undone. Every change to the library runs through its `change`, and `connected.ts` then lets characters, prepared fights and other packs follow. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
+`index.ts` starts it from source and `desktop.ts` as a download (through `launch.ts`); both use `start.ts`, which finds a port and never lets two servers write to one folder. `app.ts` answers requests and `routes/` has one file per subject. `assets.ts` reads the app's own files, from the folder or from inside the program. `about.ts` knows the version and the latest errors, `net.ts` the addresses phones can use. `hub.ts` holds every campaign and decides who may do what in which; `campaign.ts` puts together the parts of one. `shelf.ts` keeps what campaigns share, the characters and the library, and `store.ts` is one campaign's view of it plus its encounters; every write goes to a temporary file first. `upgrade.ts` brings a data folder from an earlier version up to date, after copying it. `table.ts` runs the game and the live updates. `summons.ts` follows what characters summoned into the fight and out of it again. `posts.ts`, `stage.ts`, `tourney.ts`, `kits.ts` and `handbook.ts` keep the matching files in `data/`. `game.ts` makes and adds game files, using a few methods the others have for it; `games.ts` remembers what each one brought, so that a newer version can replace it as a whole and be undone. Every change to the library runs through its `change`, and `connected.ts` then lets characters, prepared fights and other packs follow. `pictures.ts` cuts map pictures into squares, so that a player's device never holds more than its player has seen.
 
 ## web/
 
@@ -58,12 +60,12 @@ data/      what people created, when started from source. Never in git
 
 | To | Go to |
 | --- | --- |
-| Correct built-in rules | `scripts/mechanics.ts`, then `npm run content` |
+| Correct built-in rules | `scripts/mechanics.ts`, or `scripts/summons.ts` for what a spell summons, then `npm run content` |
 | Complete a built-in text | `sources/texts/` for whole texts, `scripts/repairs.ts` for small corrections, then `npm run content` |
 | Add a kind of effect | `types.ts`, `schema.ts`, `engine.ts`, the form in `web/editor/rules.tsx`, and [CONTENT-FORMAT](CONTENT-FORMAT.md) |
 | Add an action in a fight | `shared/fight/act.ts` and `schema.ts`. For the map: `shared/map/change.ts`; to let players use it, `PLAYER_OPS` there |
 | Show players something new | `shared/fight/view.ts` or `shared/map/view.ts`, with a test that what is hidden stays hidden |
-| Improve a suggestion or its wording | `shared/assist/favorites.ts` |
+| Improve a suggestion or its wording | `shared/assist/favorites.ts`; for the Quick view, `shared/assist/quick.ts` |
 | Add a reminder | `shared/assist/remind.ts`, with a test that it stays quiet otherwise |
 | Add a page | `web/pages/`, then `web/main.tsx`, and its tour in `web/tour.tsx` |
 | Release a version | `package.json`, `CHANGELOG.md`, then a tag |
@@ -74,9 +76,12 @@ data/      what people created, when started from source. Never in git
 | --- | --- |
 | `engine`, `combat`, `content`, `spells`, `item-actions`, `small-parts` | The rules, both editions, every class at every level |
 | `picks` | How many spells of which level and school each class may pick, and what is said about picks that don't fit |
-| `assist` | The order of choices; suggestions that finish every class; the quick view and reminders in each situation |
+| `assist` | The order of choices; suggestions that finish every class; the quick view, favorites and reminders in each situation |
 | `worn`, `craft` | Where gear is and what it does there; infusions, replicated items, companions and elixirs |
-| `supplies` | Shops, limits, taking back, chests on the map: money and items add up |
+| `strikes` | What adds to an attack reaches every weapon, also claws, fists and gauntlets |
+| `rest` | What a rest reports, what may be changed after which rest, and choices that take effect |
+| `summon` | Creatures from spells, their numbers, and their way from the sheet into a fight and out |
+| `supplies` | Ready-made stock, shops, limits, taking back, chests on the map: money and items add up |
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |

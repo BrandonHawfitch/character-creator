@@ -6,7 +6,7 @@ import * as K from '../../../shared/combat.ts';
 import { signed } from '../../../shared/engine.ts';
 import { ABILITY_NAMES, type Attack } from '../../../shared/types.ts';
 import { type Castable, CastDialog, useWord } from './actions.tsx';
-import { Rest } from './status.tsx';
+import { Rest } from './rest.tsx';
 import { Breakdown, Dialog, Icon, Prose, RollRow, useApp, useChar } from '../../ui.tsx';
 
 /** Whether something can be used now, or ended. */
@@ -172,6 +172,7 @@ export function useDoing(): Doing {
                     ))}
                   </tbody>
                 </table>
+                {attack.text && <p>{attack.text}</p>}
                 <button
                   onClick={() => {
                     dice(attack.damage, `${attack.name} critical damage`, true);

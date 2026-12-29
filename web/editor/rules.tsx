@@ -40,6 +40,7 @@ const TYPES: [Effect['type'], string, Any][] = [
   ['attacks', 'Extra attacks', { count: '2' }],
   ['crit', 'Wider critical range', { range: 19 }],
   ['unarmed', 'Unarmed strike', { die: '4' }],
+  ['weapon', 'A weapon of its own, like a bite', { id: 'bite', name: 'Bite', die: '6', damage: 'piercing' }],
 ];
 
 const TARGETS: [string, string][] = [
@@ -51,7 +52,8 @@ const TARGETS: [string, string][] = [
   ['attack.melee', 'Melee attack rolls'],
   ['attack.ranged', 'Ranged attack rolls'],
   ['attack.this', 'Attacks with this weapon'],
-  ['damage', 'All weapon damage'],
+  ['damage', 'Damage of every attack'],
+  ['damage.weapon', 'Weapon damage'],
   ['damage.melee', 'Melee damage'],
   ['damage.ranged', 'Ranged damage'],
   ['damage.onehanded', 'One-handed melee damage'],
@@ -294,6 +296,23 @@ function EffectForm({ e, put, content, forms }: { e: Any; put: Set_; content: Co
           <>
             <Calc label="Die size" v={e.die} set={(die) => put({ die })} hint="6 means a d6" />
             <Tick label="Can use Dexterity" v={e.dex} set={(b) => put({ dex: b || undefined })} />
+          </>
+        )}
+        {type === 'weapon' && (
+          <>
+            <Txt label="Name" v={e.name} set={(name) => put({ name: name ?? '', id: slug(name ?? '') || 'weapon' })} />
+            <Calc label="Die size" v={e.die} set={(die) => put({ die })} hint="6 means a d6" />
+            <Txt label="Damage type" v={e.damage} set={(damage) => put({ damage: damage ?? '' })} ph="piercing" />
+            <Sel
+              label="Uses"
+              v={e.ability?.[0]}
+              set={(a) => put({ ability: a ? [a] : undefined })}
+              empty="Strength, or Dexterity at range"
+              options={abil}
+            />
+            <Txt label="Range" v={e.range} set={(range) => put({ range })} ph="20/60 ft" />
+            <Tick label="Ranged" v={e.ranged} set={(b) => put({ ranged: b || undefined })} />
+            <Txt label="What else a hit does" v={e.text} set={(text) => put({ text })} />
           </>
         )}
         {'sense ability proficiency attacks crit'.split(' ').includes(type) ? null : when}

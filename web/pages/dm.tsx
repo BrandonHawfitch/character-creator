@@ -705,7 +705,8 @@ function Party() {
             {target.map((p) => p.name).join(', ')}:{' '}
             {ask === 'long'
               ? 'hit points, spell slots and most features come back.'
-              : 'features that recover on a short rest come back. Players spend Hit Dice on their own sheets.'}
+              : 'features that recover on a short rest come back. Players spend Hit Dice on their own sheets.'}{' '}
+            Each sheet then shows what came back and what can be changed.
           </p>
         </Confirm>
       )}

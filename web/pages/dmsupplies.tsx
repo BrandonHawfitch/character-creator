@@ -7,7 +7,10 @@ import { api } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { More } from '../menu.tsx';
 import { useLibrary } from '../offer.tsx';
+import { fill, stocks } from '../../shared/stock.ts';
+import { uid } from '../../shared/util.ts';
 import { ItemShelf } from '../shelf.tsx';
+import { StockDialog } from '../stock.tsx';
 import { EditionPick, startWith } from '../rules.tsx';
 import { Confirm, Dialog, Edition_, errorText, Field, go, Icon, Note, NumberInput, useApp } from '../ui.tsx';
 import { ItemView } from './library/entry.tsx';
@@ -189,10 +192,14 @@ function One({ s, act }: { s: Supply; act: Act }) {
   );
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
+  const [stocking, setStocking] = useState(false);
+  const [emptying, setEmptying] = useState(false);
   const [about, setAbout] = useState<Item>();
   const [gone, setGone] = useState(false);
   const shop = s.kind === 'shop';
   const set = (put: Partial<Supply>) => void act({ do: 'set', id: s.id, put });
+  const add = (put: Ware[]) =>
+    void act({ do: 'wares', id: s.id, put }, `Added ${put.length} ${put.length === 1 ? 'item' : 'items'}.`);
   const ware = (w: Ware) => void act({ do: 'wares', id: s.id, put: [w] });
   const people = (party.v?.people ?? []).filter((p) => p.edition === s.edition);
   const wares = s.wares.filter((w) => w.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -223,6 +230,7 @@ function One({ s, act }: { s: Supply; act: Act }) {
               'Start over: forget who took what',
               () => void act({ do: 'fresh', id: s.id }, 'Everyone can take their share again.'),
             ],
+            ...(s.wares.length ? [['Empty it', () => setEmptying(true)] as [string, () => void]] : []),
             ['Delete', () => setGone(true)],
           ]}
         />
@@ -241,7 +249,7 @@ function One({ s, act }: { s: Supply; act: Act }) {
               : 'Open now, on the players’ Items page.'
             : 'Closed: players can’t see it.'}
         </p>
-        <details open={!s.wares.length || undefined}>
+        <details>
           <summary>Name, prices and who may use it</summary>
           <div class="stack">
             <div class="edgrid">
@@ -320,13 +328,45 @@ function One({ s, act }: { s: Supply; act: Act }) {
       <section class="panel stack tight">
         <div class="row between">
           <h2>{shop ? 'For sale' : 'To take'}</h2>
-          <button class="primary" disabled={!content} onClick={() => setAdding(true)}>
-            <Icon n="plus" />
-            Add items
-          </button>
+          <span class="row">
+            {s.wares.length > 0 && (
+              <button disabled={!content} onClick={() => setStocking(true)}>
+                Ready-made stock
+              </button>
+            )}
+            <button class="primary" disabled={!content} onClick={() => setAdding(true)}>
+              <Icon n="plus" />
+              Add items
+            </button>
+          </span>
         </div>
         {error && <Note bad>{error}</Note>}
-        {!s.wares.length && <Note>Nothing in it yet.</Note>}
+        {!s.wares.length && (
+          <div class="note stack tight">
+            <p>
+              Nothing in it yet. Basic items are ordinary weapons, armor, ammunition, tools and adventuring gear, with
+              no magic.
+            </p>
+            <div class="row">
+              <button
+                class="primary"
+                disabled={!content}
+                onClick={() => {
+                  const l = fill(
+                    stocks(content!).filter((x) => x.basic),
+                    s.wares,
+                  );
+                  add(l.map((i) => ({ id: uid(), item: i.id, name: i.name.slice(0, 200) })));
+                }}
+              >
+                Fill it with basic items
+              </button>
+              <button disabled={!content} onClick={() => setStocking(true)}>
+                Choose what goes in
+              </button>
+            </div>
+          </div>
+        )}
         {s.wares.length > 9 && (
           <input
             type="search"
@@ -452,6 +492,28 @@ function One({ s, act }: { s: Supply; act: Act }) {
           onClose={() => setAdding(false)}
           onAdd={(put) => act({ do: 'wares', id: s.id, put })}
         />
+      )}
+      {stocking && content && (
+        <StockDialog
+          s={s}
+          content={content}
+          onAdd={add}
+          onRemove={(ids) => void act({ do: 'wares-off', id: s.id, ids }, `Removed ${ids.length}.`)}
+          onClose={() => setStocking(false)}
+        />
+      )}
+      {emptying && (
+        <Confirm
+          title={`Empty ${s.name}?`}
+          yes="Empty it"
+          onClose={() => setEmptying(false)}
+          onYes={() => {
+            setEmptying(false);
+            void act({ do: 'wares-off', id: s.id, ids: s.wares.map((w) => w.id) }, 'It’s empty now.');
+          }}
+        >
+          <p>All {s.wares.length} items go, with the prices and limits you set. What players took stays theirs.</p>
+        </Confirm>
       )}
       {about && content && (
         <Dialog wide title={about.name} onClose={() => setAbout(undefined)}>

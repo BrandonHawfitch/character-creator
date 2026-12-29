@@ -237,6 +237,64 @@
   width: 4.6rem;
 }
 
+/* ---- favorites */
+.favs > .row h2 {
+  margin: 0;
+}
+.favgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0 1.2rem;
+}
+.fav {
+  border-top: 1px solid var(--line);
+}
+.fav.spent .use,
+.fav.spent .rollbtn.hit {
+  opacity: 0.55;
+}
+.star {
+  flex: none;
+  color: var(--soft);
+}
+.star[aria-pressed='true'],
+.favpick [aria-pressed='true'] .icon {
+  color: var(--accent);
+}
+.star[aria-pressed='true'] path,
+.favpick [aria-pressed='true'] .icon path {
+  fill: currentcolor;
+}
+.favorder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.favorder li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.favpick {
+  display: grid;
+}
+.favpick button {
+  justify-content: start;
+  gap: 0.7rem;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+  border-top-color: var(--line);
+}
+.favpick .icon {
+  flex: none;
+  color: var(--soft);
+}
+.favpick .grow {
+  display: grid;
+}
+
 /* ---- the quick view */
 .quick .qstep + .qstep {
   border-top: 1px solid var(--line);

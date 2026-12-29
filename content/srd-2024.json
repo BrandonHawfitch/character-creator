@@ -7428,7 +7428,30 @@
    "material": "a drop of blood, a piece of flesh, and a pinch of bone dust",
    "duration": "Instantaneous",
    "text": "Choose a pile of bones or a corpse of a Medium or Small Humanoid within range. The target becomes an Undead creature: a Skeleton if you chose bones or a Zombie if you chose a corpse (see \"Monsters.\" for the stat blocks).\n\nOn each of your turns, you can take a Bonus Action to mentally command any creature you made with this spell if the creature is within 60 feet of you (if you control multiple creatures, you can command any of them at the same time, issuing the same command to each one). You decide what action the creature will take and where it will move on its next turn, or you can issue a general command, such as to guard a chamber or corridor. If you issue no commands, the creature takes the Dodge action and moves only to avoid harm. Once given an order, the creature continues to follow it until its task is complete.\n\nThe creature is under your control for 24 hours, after which it stops obeying any command you've given it. To maintain control of the creature for another 24 hours, you must cast this spell on the creature again before the current 24-hour period ends. This use of the spell reasserts your control over up to four creatures you have animated with this spell rather than animating a new creature.",
-   "higher": "You animate or reassert control over two additional Undead creatures for each spell slot level above 3. Each of the creatures must come from a different corpse or pile of bones."
+   "higher": "You animate or reassert control over two additional Undead creatures for each spell slot level above 3. Each of the creatures must come from a different corpse or pile of bones.",
+   "summons": {
+    "stays": true,
+    "from": [
+     {
+      "n": 1,
+      "of": [
+       "skeleton"
+      ],
+      "up": {
+       "n": 2
+      }
+     },
+     {
+      "n": 1,
+      "of": [
+       "zombie"
+      ],
+      "up": {
+       "n": 2
+      }
+     }
+    ]
+   }
   },
   {
    "id": "animate-objects",
@@ -7447,7 +7470,110 @@
    "duration": "Up to 1 minute",
    "concentration": true,
    "text": "Objects animate at your command. Choose a number of nonmagical objects within range that aren't being worn or carried, aren't fixed to a surface, and aren't Gargantuan. The maximum number of objects is equal to your spellcasting ability modifier; for this number, a Medium or smaller target counts as one object, a Large target counts as two, and a Huge target counts as three.\n\nEach target animates, sprouts legs, and becomes a Construct that uses the Animated Object stat block; this creature is under your control until the spell ends or until it is reduced to 0 Hit Points. Each creature you make with this spell is an ally to you and your allies. In combat, it shares your Initiative count and takes its turn immediately after yours.\n\nUntil the spell ends, you can take a Bonus Action to mentally command any creature you made with this spell if the creature is within 500 feet of you (if you control multiple creatures, you can command any of them at the same time, issuing the same command to each one). If you issue no commands, the creature takes the Dodge action and moves only to avoid harm. When the creature drops to 0 Hit Points, it reverts to its object form, and any remaining damage carries over to that form.\n\n**Animated Object.** Huge or Smaller Construct, Unaligned\n\n| Armor Class | 15 |\n| Hit Points | 10 (Medium or smaller), 20 (Large), 40 (Huge) |\n| Speed | 30 ft. |\n| Scores | Str 16 (+3), Dex 10 (+0), Con 10 (+0), Int 3 (-4), Wis 3 (-4), Cha 1 (-5) |\n| Immunities | Poison, Psychic; Charmed, Exhaustion, Frightened, Paralyzed, Poisoned |\n| Senses | Blindsight 30 ft.; Passive Perception 6 |\n| Languages | Understands the languages you know |\n\n**Actions**\n**Slam.** Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft. Hit: Force damage equal to 1d4 + 3 (Medium or smaller), 2d6 + 3 + your spellcasting ability modifier (Large), or 2d12 + 3 + your spellcasting ability modifier (Huge).",
-   "higher": "The creature's Slam damage increases by 1d4 (Medium or smaller), 1d6 (Large), or 1d12 (Huge) for each spell slot level above 5."
+   "higher": "The creature's Slam damage increases by 1d4 (Medium or smaller), 1d6 (Large), or 1d12 (Huge) for each spell slot level above 5.",
+   "summons": {
+    "from": [
+     {
+      "n": 1,
+      "share": 1,
+      "block": {
+       "id": "animated-object-medium",
+       "name": "Animated Object (Medium or smaller)",
+       "size": "Medium",
+       "type": "construct",
+       "ac": 15,
+       "hp": 10,
+       "speed": "30 ft.",
+       "scores": {
+        "str": 16,
+        "dex": 10,
+        "con": 10,
+        "int": 3,
+        "wis": 3,
+        "cha": 1
+       },
+       "cr": 0,
+       "xp": 0,
+       "immune": "Poison, Psychic",
+       "conditionImmune": "Charmed, Exhaustion, Frightened, Paralyzed, Poisoned",
+       "senses": "Blindsight 30 ft.; Passive Perception 6",
+       "languages": "Understands the languages you know",
+       "actions": [
+        {
+         "name": "Slam",
+         "text": "Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft. Hit: 1d4 + 1d4 for each spell slot level above 5 + 3 Force damage."
+        }
+       ]
+      }
+     },
+     {
+      "n": 1,
+      "share": 2,
+      "block": {
+       "id": "animated-object-large",
+       "name": "Animated Object (Large)",
+       "size": "Large",
+       "type": "construct",
+       "ac": 15,
+       "hp": 20,
+       "speed": "30 ft.",
+       "scores": {
+        "str": 16,
+        "dex": 10,
+        "con": 10,
+        "int": 3,
+        "wis": 3,
+        "cha": 1
+       },
+       "cr": 0,
+       "xp": 0,
+       "immune": "Poison, Psychic",
+       "conditionImmune": "Charmed, Exhaustion, Frightened, Paralyzed, Poisoned",
+       "senses": "Blindsight 30 ft.; Passive Perception 6",
+       "languages": "Understands the languages you know",
+       "actions": [
+        {
+         "name": "Slam",
+         "text": "Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft. Hit: 2d6 + 1d6 for each spell slot level above 5 + 3 + your spellcasting ability modifier Force damage."
+        }
+       ]
+      }
+     },
+     {
+      "n": 1,
+      "share": 3,
+      "block": {
+       "id": "animated-object-huge",
+       "name": "Animated Object (Huge)",
+       "size": "Huge",
+       "type": "construct",
+       "ac": 15,
+       "hp": 40,
+       "speed": "30 ft.",
+       "scores": {
+        "str": 16,
+        "dex": 10,
+        "con": 10,
+        "int": 3,
+        "wis": 3,
+        "cha": 1
+       },
+       "cr": 0,
+       "xp": 0,
+       "immune": "Poison, Psychic",
+       "conditionImmune": "Charmed, Exhaustion, Frightened, Paralyzed, Poisoned",
+       "senses": "Blindsight 30 ft.; Passive Perception 6",
+       "languages": "Understands the languages you know",
+       "actions": [
+        {
+         "name": "Slam",
+         "text": "Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft. Hit: 2d12 + 1d12 for each spell slot level above 5 + 3 + your spellcasting ability modifier Force damage."
+        }
+       ]
+      }
+     }
+    ]
+   }
   },
   {
    "id": "antilife-shell",
@@ -7539,6 +7665,57 @@
    "damageType": "force",
    "dice": {
     "5": "5d8"
+   },
+   "summons": {
+    "from": [
+     {
+      "n": 1,
+      "hp": "caster",
+      "block": {
+       "id": "arcane-hand",
+       "name": "Arcane Hand",
+       "size": "Large",
+       "type": "force",
+       "ac": 20,
+       "hp": 1,
+       "speed": "60 ft.",
+       "scores": {
+        "str": 26,
+        "dex": 10,
+        "con": 10,
+        "int": 1,
+        "wis": 10,
+        "cha": 1
+       },
+       "cr": 0,
+       "xp": 0,
+       "traits": [
+        {
+         "name": "At Your Command",
+         "text": "When you cast the spell, and with a bonus action on your later turns, you move the hand up to 60 feet and use one of its actions. It doesn’t fill its space."
+        }
+       ],
+       "actions": [
+        {
+         "name": "Clenched Fist",
+         "text": "Melee Spell Attack: your spell attack modifier to hit, reach 5 ft., one target. Hit: 5d8 + 2d8 for each spell slot level above 5 force damage."
+        },
+        {
+         "name": "Forceful Hand",
+         "text": "The hand pushes a creature within 5 feet of it, as the spell describes."
+        },
+        {
+         "name": "Grasping Hand",
+         "text": "The hand grapples a Huge or smaller creature within 5 feet of it, as the spell describes. While it holds the target, you can use a bonus action to crush it for 4d6 + 2d6 for each spell slot level above 5 + your spellcasting ability modifier bludgeoning damage."
+        },
+        {
+         "name": "Interposing Hand",
+         "text": "The hand stands between you and a creature you choose and gives you half cover against it, as the spell describes."
+        }
+       ]
+      }
+     }
+    ]
    }
   },
   {
@@ -8642,7 +8819,50 @@
    "material": "one 150+ GP black onyx stone, for each corpse",
    "duration": "Instantaneous",
    "text": "You can cast this spell only at night. Choose up to three corpses of Medium or Small Humanoids within range. Each one becomes a Ghoul under your control (see \"Monsters\" for its stat block).\n\nAs a Bonus Action on each of your turns, you can mentally command any creature you animated with this spell if the creature is within 120 feet of you (if you control multiple creatures, you can command any of them at the same time, issuing the same command to them). You decide what action the creature will take and where it will move on its next turn, or you can issue a general command, such as to guard a particular place. If you issue no commands, the creature takes the Dodge action and moves only to avoid harm. Once given an order, the creature continues to follow the order until its task is complete.\n\nThe creature is under your control for 24 hours, after which it stops obeying any command you've given it. To maintain control of the creature for another 24 hours, you must cast this spell on the creature before the current 24-hour period ends. This use of the spell reasserts your control over up to three creatures you have animated with this spell rather than animating new ones.",
-   "higher": "If you use a level 7 spell slot, you can animate or reassert control over four Ghouls. If you use a level 8 spell slot, you can animate or reassert control over five Ghouls or two Ghasts or Wights. If you use a level 9 spell slot, you can animate or reassert control over six Ghouls, three Ghasts or Wights, or two Mummies. See \"Monsters\" for these stat blocks."
+   "higher": "If you use a level 7 spell slot, you can animate or reassert control over four Ghouls. If you use a level 8 spell slot, you can animate or reassert control over five Ghouls or two Ghasts or Wights. If you use a level 9 spell slot, you can animate or reassert control over six Ghouls, three Ghasts or Wights, or two Mummies. See \"Monsters\" for these stat blocks.",
+   "summons": {
+    "stays": true,
+    "from": [
+     {
+      "n": 3,
+      "of": [
+       "ghoul"
+      ],
+      "at": {
+       "7": 4,
+       "8": 5,
+       "9": 6
+      }
+     },
+     {
+      "n": 2,
+      "of": [
+       "ghast"
+      ],
+      "slot": 8,
+      "at": {
+       "9": 3
+      }
+     },
+     {
+      "n": 2,
+      "of": [
+       "wight"
+      ],
+      "slot": 8,
+      "at": {
+       "9": 3
+      }
+     },
+     {
+      "n": 2,
+      "of": [
+       "mummy"
+      ],
+      "slot": 9
+     }
+    ]
+   }
   },
   {
    "id": "creation",
@@ -9560,7 +9780,22 @@
    "material": "burning incense worth 10+ GP, which the spell consumes",
    "duration": "Instantaneous",
    "ritual": true,
-   "text": "You gain the service of a familiar, a spirit that takes an animal form you choose: Bat, Cat, Frog, Hawk, Lizard, Octopus, Owl, Rat, Raven, Spider, Weasel, or another Beast that has a Challenge Rating of 0. Appearing in an unoccupied space within range, the familiar has the statistics of the chosen form (see \"Monsters\"), though it is a Celestial, Fey, or Fiend (your choice) instead of a Beast. Your familiar acts independently of you, but it obeys your commands.\n\nTelepathic Connection. While your familiar is within 100 feet of you, you can communicate with it telepathically. Additionally, as a Bonus Action, you can see through the familiar's eyes and hear what it hears until the start of your next turn, gaining the benefits of any special senses it has.\n\nFinally, when you cast a spell with a range of touch, your familiar can deliver the touch. Your familiar must be within 100 feet of you, and it must take a Reaction to deliver the touch when you cast the spell.\n\nCombat. The familiar is an ally to you and your allies. It rolls its own Initiative and acts on its own turn. A familiar can't attack, but it can take other actions as normal.\n\nDisappearance of the Familiar. When the familiar drops to 0 Hit Points, it disappears. It reappears after you cast this spell again. As a Magic action, you can temporarily dismiss the familiar to a pocket dimension. Alternatively, you can dismiss it forever. As a Magic action while it is temporarily dismissed, you can cause it to reappear in an unoccupied space within 30 feet of you. Whenever the familiar drops to 0 Hit Points or disappears into the pocket dimension, it leaves behind in its space anything it was wearing or carrying.\n\nOne Familiar Only. You can't have more than one familiar at a time. If you cast this spell while you have a familiar, you instead cause it to adopt a new eligible form."
+   "text": "You gain the service of a familiar, a spirit that takes an animal form you choose: Bat, Cat, Frog, Hawk, Lizard, Octopus, Owl, Rat, Raven, Spider, Weasel, or another Beast that has a Challenge Rating of 0. Appearing in an unoccupied space within range, the familiar has the statistics of the chosen form (see \"Monsters\"), though it is a Celestial, Fey, or Fiend (your choice) instead of a Beast. Your familiar acts independently of you, but it obeys your commands.\n\nTelepathic Connection. While your familiar is within 100 feet of you, you can communicate with it telepathically. Additionally, as a Bonus Action, you can see through the familiar's eyes and hear what it hears until the start of your next turn, gaining the benefits of any special senses it has.\n\nFinally, when you cast a spell with a range of touch, your familiar can deliver the touch. Your familiar must be within 100 feet of you, and it must take a Reaction to deliver the touch when you cast the spell.\n\nCombat. The familiar is an ally to you and your allies. It rolls its own Initiative and acts on its own turn. A familiar can't attack, but it can take other actions as normal.\n\nDisappearance of the Familiar. When the familiar drops to 0 Hit Points, it disappears. It reappears after you cast this spell again. As a Magic action, you can temporarily dismiss the familiar to a pocket dimension. Alternatively, you can dismiss it forever. As a Magic action while it is temporarily dismissed, you can cause it to reappear in an unoccupied space within 30 feet of you. Whenever the familiar drops to 0 Hit Points or disappears into the pocket dimension, it leaves behind in its space anything it was wearing or carrying.\n\nOne Familiar Only. You can't have more than one familiar at a time. If you cast this spell while you have a familiar, you instead cause it to adopt a new eligible form.",
+   "summons": {
+    "own": true,
+    "stays": true,
+    "one": true,
+    "meek": "It is a spirit in the form of an animal. It can’t attack, but it can take other actions.",
+    "from": [
+     {
+      "n": 1,
+      "types": [
+       "beast"
+      ],
+      "cr": 0
+     }
+    ]
+   }
   },
   {
    "id": "find-steed",
@@ -11742,7 +11977,18 @@
    "components": "V, S",
    "duration": "1 hour",
    "ritual": true,
-   "text": "A Large, quasi-real, horselike creature appears on the ground in an unoccupied space of your choice within range. You decide the creature's appearance, and it is equipped with a saddle, bit, and bridle. Any of the equipment created by the spell vanishes in a puff of smoke if it is carried more than 10 feet away from the steed.\n\nFor the duration, you or a creature you choose can ride the steed. The steed uses the Riding Horse stat block (see \"Monsters\"), except it has a Speed of 100 feet and can travel 13 miles in an hour. When the spell ends, the steed gradually fades, giving the rider 1 minute to dismount. The spell ends early if the steed takes any damage."
+   "text": "A Large, quasi-real, horselike creature appears on the ground in an unoccupied space of your choice within range. You decide the creature's appearance, and it is equipped with a saddle, bit, and bridle. Any of the equipment created by the spell vanishes in a puff of smoke if it is carried more than 10 feet away from the steed.\n\nFor the duration, you or a creature you choose can ride the steed. The steed uses the Riding Horse stat block (see \"Monsters\"), except it has a Speed of 100 feet and can travel 13 miles in an hour. When the spell ends, the steed gradually fades, giving the rider 1 minute to dismount. The spell ends early if the steed takes any damage.",
+   "summons": {
+    "speed": "100 ft.",
+    "from": [
+     {
+      "n": 1,
+      "of": [
+       "riding-horse"
+      ]
+     }
+    ]
+   }
   },
   {
    "id": "planar-ally",
@@ -11756,7 +12002,22 @@
    "range": "60 feet",
    "components": "V, S",
    "duration": "Instantaneous",
-   "text": "You beseech an otherworldly entity for aid. The being must be known to you: a god, a demon prince, or some other being of cosmic power. That entity sends a Celestial, an Elemental, or a Fiend loyal to it to aid you, making the creature appear in an unoccupied space within range. If you know a specific creature's name, you can speak that name when you cast this spell to request that creature, though you might get a different creature anyway (GM's choice).\n\nWhen the creature appears, it is under no compulsion to behave a particular way. You can ask it to perform a service in exchange for payment, but it isn't obliged to do so. The requested task could range from simple (fly us across the chasm, or help us fight a battle) to complex (spy on our enemies, or protect us during our foray into the dungeon). You must be able to communicate with the creature to bargain for its services.\n\nPayment can take a variety of forms. A Celestial might require a sizable donation of gold or magic items to an allied temple, while a Fiend might demand a living sacrifice or a gift of treasure. Some creatures might exchange their service for a quest undertaken by you.\n\nA task that can be measured in minutes requires a payment worth 100 GP per minute. A task measured in hours requires 1,000 GP per hour. And a task measured in days (up to 10 days) requires 10,000 GP per day. The GM can adjust these payments based on the circumstances under which you cast the spell. If the task is aligned with the creature's ethos, the payment might be halved or even waived. Nonhazardous tasks typically require only half the suggested payment, while especially dangerous tasks might require a greater gift. Creatures rarely accept tasks that seem suicidal.\n\nAfter the creature completes the task, or when the agreed-upon duration of service expires, the creature returns to its home plane after reporting back to you if possible. If you are unable to agree on a price for the creature's service, the creature immediately returns to its home plane."
+   "text": "You beseech an otherworldly entity for aid. The being must be known to you: a god, a demon prince, or some other being of cosmic power. That entity sends a Celestial, an Elemental, or a Fiend loyal to it to aid you, making the creature appear in an unoccupied space within range. If you know a specific creature's name, you can speak that name when you cast this spell to request that creature, though you might get a different creature anyway (GM's choice).\n\nWhen the creature appears, it is under no compulsion to behave a particular way. You can ask it to perform a service in exchange for payment, but it isn't obliged to do so. The requested task could range from simple (fly us across the chasm, or help us fight a battle) to complex (spy on our enemies, or protect us during our foray into the dungeon). You must be able to communicate with the creature to bargain for its services.\n\nPayment can take a variety of forms. A Celestial might require a sizable donation of gold or magic items to an allied temple, while a Fiend might demand a living sacrifice or a gift of treasure. Some creatures might exchange their service for a quest undertaken by you.\n\nA task that can be measured in minutes requires a payment worth 100 GP per minute. A task measured in hours requires 1,000 GP per hour. And a task measured in days (up to 10 days) requires 10,000 GP per day. The GM can adjust these payments based on the circumstances under which you cast the spell. If the task is aligned with the creature's ethos, the payment might be halved or even waived. Nonhazardous tasks typically require only half the suggested payment, while especially dangerous tasks might require a greater gift. Creatures rarely accept tasks that seem suicidal.\n\nAfter the creature completes the task, or when the agreed-upon duration of service expires, the creature returns to its home plane after reporting back to you if possible. If you are unable to agree on a price for the creature's service, the creature immediately returns to its home plane.",
+   "summons": {
+    "own": true,
+    "stays": true,
+    "dm": true,
+    "from": [
+     {
+      "n": 1,
+      "types": [
+       "celestial",
+       "elemental",
+       "fiend"
+      ]
+     }
+    ]
+   }
   },
   {
    "id": "planar-binding",
@@ -13502,7 +13763,39 @@
    "material": "a bit of string and of wood",
    "duration": "1 hour",
    "ritual": true,
-   "text": "This spell creates an Invisible, mindless, shapeless, Medium force that performs simple tasks at your command until the spell ends. The servant springs into existence in an unoccupied space on the ground within range. It has AC 10, 1 Hit Point, and a Strength of 2, and it can't attack. If it drops to 0 Hit Points, the spell ends.\n\nOnce on each of your turns as a Bonus Action, you can mentally command the servant to move up to 15 feet and interact with an object. The servant can perform simple tasks that a human could do, such as fetching things, cleaning, mending, folding clothes, lighting fires, serving food, and pouring drinks. Once you give the command, the servant performs the task to the best of its ability until it completes the task, then waits for your next command.\n\nIf you command the servant to perform a task that would move it more than 60 feet away from you, the spell ends."
+   "text": "This spell creates an Invisible, mindless, shapeless, Medium force that performs simple tasks at your command until the spell ends. The servant springs into existence in an unoccupied space on the ground within range. It has AC 10, 1 Hit Point, and a Strength of 2, and it can't attack. If it drops to 0 Hit Points, the spell ends.\n\nOnce on each of your turns as a Bonus Action, you can mentally command the servant to move up to 15 feet and interact with an object. The servant can perform simple tasks that a human could do, such as fetching things, cleaning, mending, folding clothes, lighting fires, serving food, and pouring drinks. Once you give the command, the servant performs the task to the best of its ability until it completes the task, then waits for your next command.\n\nIf you command the servant to perform a task that would move it more than 60 feet away from you, the spell ends.",
+   "summons": {
+    "from": [
+     {
+      "n": 1,
+      "block": {
+       "id": "unseen-servant",
+       "name": "Unseen Servant",
+       "size": "Medium",
+       "type": "force",
+       "ac": 10,
+       "hp": 1,
+       "speed": "15 ft.",
+       "scores": {
+        "str": 2,
+        "dex": 10,
+        "con": 10,
+        "int": 1,
+        "wis": 10,
+        "cha": 1
+       },
+       "cr": 0,
+       "xp": 0,
+       "traits": [
+        {
+         "name": "Servant",
+         "text": "It is invisible, has no mind of its own and can’t attack. Once on each of your turns you can use a bonus action to move it and have it handle an object. The spell ends if it has to go more than 60 feet away from you."
+        }
+       ]
+      }
+     }
+    ]
+   }
   },
   {
    "id": "vampiric-touch",
@@ -38488,12 +38781,17 @@
   {
    "id": "enlarge-reduce",
    "name": "Enlarge",
-   "text": "+1d4 weapon damage, advantage on Strength checks and saves.",
+   "text": "+1d4 damage with weapons and unarmed strikes, advantage on Strength checks and saves.",
    "concentration": true,
    "effects": [
     {
      "type": "bonus",
      "target": "damage.weapon",
+     "value": "'1d4'"
+    },
+    {
+     "type": "bonus",
+     "target": "damage.unarmed",
      "value": "'1d4'"
     },
     {
@@ -38503,6 +38801,33 @@
     {
      "type": "advantage",
      "on": "save.str"
+    }
+   ]
+  },
+  {
+   "id": "reduced",
+   "name": "Reduce",
+   "text": "−1d4 damage with weapons and unarmed strikes (at least 1), disadvantage on Strength checks and saves.",
+   "effects": [
+    {
+     "type": "bonus",
+     "target": "damage.weapon",
+     "value": "'-1d4'"
+    },
+    {
+     "type": "bonus",
+     "target": "damage.unarmed",
+     "value": "'-1d4'"
+    },
+    {
+     "type": "advantage",
+     "on": "check.str",
+     "dis": true
+    },
+    {
+     "type": "advantage",
+     "on": "save.str",
+     "dis": true
     }
    ]
   },

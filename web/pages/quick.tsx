@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { standardActions } from '../../shared/actions.ts';
-import { around, type Can, quick } from '../../shared/assist/quick.ts';
+import { around, type Can, pinned, quick } from '../../shared/assist/quick.ts';
 import * as K from '../../shared/combat.ts';
 import { signed } from '../../shared/engine.ts';
 import { CONDITION } from '../../shared/terms.ts';
@@ -10,72 +10,13 @@ import { ABILITIES, ABILITY_NAMES, SKILLS } from '../../shared/types.ts';
 import { Icon, Note, useApp, useChar } from '../ui.tsx';
 import { useTable } from '../live.ts';
 import { useMap } from './map.tsx';
-import { AttackRow } from './play/actions.tsx';
-import { type Doing, useDoing } from './play/doing.tsx';
+import { useDoing } from './play/doing.tsx';
+import { FavoriteList } from './play/favorites.tsx';
+import { DoIt, Row } from './play/idea.tsx';
 import { Hp } from './play/status.tsx';
+import { Called } from './play/called.tsx';
+import { RestNote } from './play/rest.tsx';
 import { AtTable } from './table.tsx';
-
-/** One button for whatever it is. */
-export function DoIt({
-  x,
-  d,
-  main,
-  name,
-}: {
-  x: Can;
-  d: Pick<Doing, 'cast' | 'act' | 'strike'>;
-  main?: boolean;
-  name?: boolean;
-}) {
-  const [word, go] = x.spell
-    ? ['Cast', () => d.cast(x.spell!)]
-    : x.act
-      ? [x.act.spell ? 'Cast' : x.act.buff ? 'Start' : 'Use', () => d.act(x.act!)]
-      : ['Attack', () => d.strike(x.attack!)];
-  return (
-    <button class={main ? 'primary' : 'use'} aria-label={`${word} ${x.name}`} onClick={go}>
-      {word}
-      {name && ` ${x.name}`}
-    </button>
-  );
-}
-
-function Row({ x, d }: { x: Can; d: Doing }) {
-  const { c, sheet } = useChar();
-  if (x.attack)
-    return (
-      <div class="qrow atk_">
-        <AttackRow a={x.attack} onInfo={() => d.explain(x.attack!)} onHit={() => d.strike(x.attack!)} />
-        <small>{x.why}</small>
-      </div>
-    );
-  const u = (x.act ?? x.spell?.from)?.uses;
-  const slot = x.spell?.spell.level ? K.castingOptions(c, sheet, x.spell.spell).find((o) => o.left > 0) : undefined;
-  const cost =
-    u && u.max < 99
-      ? `${u.left} of ${u.max} left`
-      : slot
-        ? `Uses a level ${slot.slot} slot, ${slot.left} left`
-        : x.spell?.spell.level
-          ? x.spell.note
-          : '';
-  return (
-    <div class="qrow">
-      <span class="grow">
-        <button
-          class="rowname"
-          aria-label={`${x.name}. Read it`}
-          onClick={() => (x.spell ? d.cast(x.spell) : d.read(x.act!))}
-        >
-          <b>{x.name}</b>
-        </button>
-        <span class="why">{x.why}</span>
-        {cost && <small>{cost}</small>}
-      </span>
-      <DoIt x={x} d={d} />
-    </div>
-  );
-}
 
 export function QuickView() {
   const { c, sheet, content, update } = useChar();
@@ -84,7 +25,17 @@ export function QuickView() {
   const t = useTable().v;
   const m = useMap().v;
   const a = useMemo(() => around(c.id, t, m?.map), [c.id, t, m]);
-  const q = useMemo(() => quick(c, sheet, content, a), [c, sheet, content, a]);
+  const all = useMemo(() => quick(c, sheet, content, a), [c, sheet, content, a]);
+  // what they keep at hand isn't suggested once more; and if they like, nothing else is
+  const rest = (l: Can[], here = !c.quick?.only) => (here ? l.filter((x) => !pinned(c, x.key)) : []);
+  const q = {
+    ...all,
+    action: rest(all.action),
+    bonus: rest(all.bonus),
+    reaction: rest(all.reaction),
+    extra: rest(all.extra),
+    heal: rest(all.heal),
+  };
   const turn = c.play.turn;
   const now = q.state;
   const flip = (k: 'action' | 'bonus' | 'reaction') =>
@@ -122,7 +73,7 @@ export function QuickView() {
           <p class="soft">{about}</p>
         )}
         {(used ? keep : list).map((x) => (
-          <Row key={x.key} x={x} d={d} />
+          <Row key={x.key} x={x} d={d} pin />
         ))}
         {!used && more}
       </section>
@@ -153,7 +104,7 @@ export function QuickView() {
         <section class="qstep">
           <h3>Costs no action</h3>
           {q.extra.map((x) => (
-            <Row key={x.key} x={x} d={d} />
+            <Row key={x.key} x={x} d={d} pin />
           ))}
         </section>
       )}
@@ -176,7 +127,7 @@ export function QuickView() {
     <section class="panel stack tight">
       <h2>{q.hp < q.max ? 'Get healed' : 'Help a friend up'}</h2>
       {q.heal.map((x) => (
-        <Row key={x.key} x={x} d={d} />
+        <Row key={x.key} x={x} d={d} pin />
       ))}
     </section>
   );
@@ -279,6 +230,8 @@ export function QuickView() {
   return (
     <div class="stack quick">
       <AtTable id={c.id} />
+      <RestNote />
+      <Called />
       <Hp onSave={d.save} small />
       {now === 'down' && (
         <Note>
@@ -288,6 +241,7 @@ export function QuickView() {
       )}
       {now === 'stuck' && <Note bad>You can’t act right now. Tell your friends, so they can help you.</Note>}
       {troubles}
+      {now !== 'down' && now !== 'stuck' && <FavoriteList d={d} a={a} />}
       {q.low && now !== 'down' && heal}
       {now === 'turn' && (
         <section class="panel stack">
@@ -340,7 +294,8 @@ export function QuickView() {
       {remember}
       {now !== 'free' && rolls}
       <p class="soft">
-        Only the best ideas are here. <a href={`#/c/${c.id}/play`}>Play</a> has everything you can do.
+        {c.quick?.only ? 'Only your favorites are here.' : 'Only a few good ideas are here.'}{' '}
+        <a href={`#/c/${c.id}/play`}>Play</a> has everything you can do.
       </p>
       {d.dialogs}
     </div>

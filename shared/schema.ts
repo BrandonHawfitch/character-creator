@@ -76,6 +76,21 @@ const effect = z.discriminatedUnion('type', [
     unarmedOnly: z.boolean().optional(),
     when: formula.optional(),
   }),
+  z.object({
+    type: z.literal('weapon'),
+    id,
+    name,
+    die: formula,
+    damage: name,
+    ability: z.array(ability).max(6).optional(),
+    ranged: z.boolean().optional(),
+    range: name.optional(),
+    properties: z.array(name).max(12).optional(),
+    magic: formula.optional(),
+    spell: z.boolean().optional(),
+    text: text.optional(),
+    when: formula.optional(),
+  }),
 ]);
 const effects = z.array(effect).max(100).optional();
 const resource = z.object({
@@ -147,6 +162,7 @@ const making = z.object({
   bonus: formula.optional(),
   attunement: z.literal(true).optional(),
   endless: z.literal(true).optional(),
+  ability: ability.optional(),
   count: formula.optional(),
   until: z.literal('long').optional(),
   uses: id.optional(),
@@ -174,6 +190,7 @@ const choice: z.ZodType = z.lazy(() =>
     from: z.union([z.string().max(200), z.array(z.string().max(200)).max(1000)]).optional(),
     options: z.array(option).max(500).optional(),
     amount: z.number().int().optional(),
+    rest: z.enum(['short', 'long']).optional(),
     grant: z.enum(['full', 'expertise']).optional(),
     spellLevel: z.number().int().min(0).max(9).optional(),
     maxSpellLevel: formula.optional(),
@@ -296,6 +313,38 @@ export const monster = z.object({
   image: picture,
 });
 
+const yes = z.literal(true).optional();
+const worth = z.number().int().min(-100).max(100);
+const summons = z.object({
+  from: z
+    .array(
+      z.object({
+        label: name.optional(),
+        n: z.number().int().min(1).max(50),
+        of: z.array(id).max(100).optional(),
+        types: z.array(name).max(20).optional(),
+        cr: z.number().min(0).max(40).optional(),
+        block: monster.optional(),
+        hp: z.literal('caster').optional(),
+        slot: z.number().int().min(0).max(9).optional(),
+        until: z.number().int().min(0).max(9).optional(),
+        up: z.object({ n: count.optional(), cr: count.optional() }).optional(),
+        share: z.number().int().min(1).max(10).optional(),
+        at: z.record(z.string().max(2), z.number().int().min(1).max(50)).optional(),
+      }),
+    )
+    .min(1)
+    .max(30)
+    .optional(),
+  own: yes,
+  stays: yes,
+  one: yes,
+  wild: yes,
+  dm: yes,
+  meek: z.string().max(1000).optional(),
+  speed: name.optional(),
+});
+
 const LISTS = {
   classes: z.object({
     ...entry,
@@ -375,6 +424,7 @@ const LISTS = {
     dice: z.record(z.string(), z.string().max(100)).optional(),
     heals: z.boolean().optional(),
     buff: id.optional(),
+    summons: summons.optional(),
   }),
   items: z.object({
     ...entry,
@@ -400,6 +450,7 @@ const LISTS = {
         range: name.optional(),
         properties: strings,
         mastery: name.optional(),
+        ability: ability.optional(),
       })
       .optional(),
     armor: z
@@ -498,6 +549,7 @@ const characterSchema = z.object({
     gear: z.object({ ids: strs, gold: z.number(), class: id.optional(), background: id.optional() }).optional(),
     gearOpen: z.literal(true).optional(),
   }),
+  quick: z.object({ pins: z.array(z.string().max(700)).max(40), only: z.literal(true).optional() }).optional(),
   inventory: z
     .array(
       z.object({
@@ -555,6 +607,36 @@ const characterSchema = z.object({
     inspiration: z.boolean(),
     buffs: strs,
     turn: z.object({ round: count, action: z.boolean(), bonus: z.boolean(), reaction: z.boolean() }).nullable(),
+    rest: z
+      .object({
+        kind: z.enum(['short', 'long']),
+        back: z.array(z.object({ name, from: count, to: count })).max(200),
+        gone: z.array(name).max(200),
+      })
+      .optional(),
+    summons: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(80),
+          spell: id,
+          name,
+          slot: z.number().int().min(0).max(9),
+          n: z.number().int().min(1).max(50),
+          lost: count.optional(),
+          kind: name.optional(),
+          from: z.number().int().min(0).max(30).optional(),
+          monster: id.optional(),
+          with: z.object({ attack: worth, dc: worth, mod: worth, prof: worth, hp: count }),
+          held: yes,
+          stays: yes,
+          own: yes,
+          wild: yes,
+          dm: yes,
+          loose: yes,
+        }),
+      )
+      .max(50)
+      .optional(),
     log: z.array(z.object({ at: z.string().max(40), text: z.string().max(1000) })).max(200),
   }),
 });
@@ -615,6 +697,7 @@ const combatantIs = z.object({
   notes: text.optional(),
   image: picture,
   players: z.array(cid).max(30).optional(),
+  summon: z.object({ by: cid, id: cid, follows: yes, loose: yes }).optional(),
   counts: z.record(cid, whole).optional(),
   scored: count.optional(),
   held: count.optional(),
@@ -1025,6 +1108,7 @@ const encounterSchema = z.object({
   more: z.number().min(0).max(10_000).optional(),
   limit: turnTime.optional(),
   audience: audience.optional(),
+  passed: z.array(cid).max(100).optional(),
   tallies: z
     .array(tally.extend({ value: whole }))
     .max(30)

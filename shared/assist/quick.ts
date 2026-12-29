@@ -2,7 +2,7 @@
  * The quick view: from everything a character can do, the few things that matter right now, best first.
  * It only knows what the player may know: what is around comes from their own turn order and map.
  */
-import { type PlayAction, playActions } from '../actions.ts';
+import { type PlayAction, playActions, type Standard, standardActions, TIME_NAMES } from '../actions.ts';
 import { BREAKS, castingOptions, CONDITIONS, currentHp, spellDice } from '../combat.ts';
 import type { Health, PlayerView } from '../fight/index.ts';
 import type { MapView } from '../map/index.ts';
@@ -77,6 +77,8 @@ export interface Can {
   attack?: Attack;
   act?: PlayAction;
   spell?: Castable;
+  std?: Standard;
+  /** why it can't be done now; only for what someone chose to keep at hand */ off?: string;
 }
 export interface Way {
   text: string;
@@ -101,9 +103,9 @@ export interface Quick {
 /** Spells that do nothing by the numbers but win fights all the same. */
 const IN_FIGHT =
   /^(?:misty-step|dimension-door|invisibility|greater-invisibility|mirror-image|shield|counterspell|bless|haste|sanctuary|fog-cloud|wall-of-|silence|darkness|armor-of-agathys|hex|hunters-mark|absorb-elements|blur|heroism|spirit-guardians|forcecage|expeditious-retreat|banishment|power-word-|time-stop|divine-smite)/;
-/** These ask for a save too, but nobody means to use them on the spot. */
+/** These ask for a save too, but nobody means to use them on the spot; or they last all day, so they are cast before a fight. */
 const NOT_NOW =
-  /^(?:plane-shift|teleport|find-|detect-|glyph-of|symbol|alarm|scrying|zone-of-truth|imprisonment|geas|planar-)/;
+  /^(?:aid$|death-ward|mage-armor|longstrider|freedom-of-movement|protection-from-poison|nondetection|foresight|mind-blank|plane-shift|teleport|find-|detect-|glyph-of|symbol|alarm|scrying|zone-of-truth|imprisonment|geas|planar-)/;
 const forFight = (s: Spell) =>
   !/minute|hour/i.test(s.time) &&
   !NOT_NOW.test(s.id) &&
@@ -143,6 +145,28 @@ export function gist(a: PlayAction): string {
   return s.length > 110 ? `${s.slice(0, 107).replace(/\s+\S*$/, '')}…` : s;
 }
 export const usable = (a: PlayAction) => !a.uses || a.uses.max >= 99 || a.uses.left >= a.uses.cost;
+/** Only worth a turn when things have gone wrong, by the name of the ability. */
+const UNDEAD =
+  /skelet|zombie|ghoul|ghast|ghost|wight|wraith|specter|spectre|vampir|mumm|lich|shadow|undead|banshee|revenant|crawling claw|bone|corpse/i;
+const IN_NEED: [RegExp, (c: Character, low: boolean, a?: Around) => boolean][] = [
+  [/^divine intervention/i, (_, low) => low],
+  [/^cleansing touch/i, (c) => c.play.conditions.length > 0],
+  // a player only knows what the name of a foe tells them
+  [/turn (?:the )?(?:undead|unholy)|destroy undead/i, (_c, _low, a) => !!a?.foes.some((f) => UNDEAD.test(f.name))],
+];
+/** The part a spell plays, so that three ideas aren't three times the same one. */
+type Part = 'many' | 'one' | 'help' | 'stop';
+export function partOf(s: Spell): Part {
+  if (s.dice || s.attack)
+    return /\b(?:each|every|any) (?:other )?creatures?\b|\bcreatures? (?:of your choice )?(?:in|within) (?:the|that|a)\b/i.test(
+      s.text,
+    ) && !/^touch$/i.test(s.range)
+      ? 'many'
+      : 'one';
+  return s.buff || HELPS.test(s.id) ? 'help' : 'stop';
+}
+const HELPS =
+  /^(?:invisibility|greater-invisibility|mirror-image|sanctuary|heroism|holy-aura|polymorph|dimension-door|misty-step|blur|fly|enhance-ability|protection-from-|death-ward|expeditious-retreat|fire-shield|globe-of|time-stop)/;
 const waits = (a: PlayAction) => known(ACTS, a.name) === '';
 const HEALS = /\b(?:regain|restore|heal)s?\b[^.]*\bhit points?\b|\bhit points? (?:regained|restored)\b/i;
 export const isHeal = (a: PlayAction) =>
@@ -164,7 +188,8 @@ export function reachOf(x: Can): number {
 }
 const melee = (a: Attack) => (a.properties.some((p) => /^reach/i.test(p)) ? 10 : 5);
 /** Shoots only: no use up close. */
-const shoots = (a: Attack) => a.properties.some((p) => /^ammunition/i.test(p));
+const shoots = (a: Attack) =>
+  a.properties.some((p) => /^ammunition/i.test(p)) || (!!a.range && !a.properties.some((p) => /^thrown/i.test(p)));
 
 /** Everything that fits, before cutting it down: also what the reminders draw on. */
 export interface All {
@@ -172,12 +197,12 @@ export interface All {
   acts: Can[];
   spells: Can[];
 }
-export function everything(c: Character, sheet: Sheet, content: Content, a?: Around): All {
+export function everything(c: Character, sheet: Sheet, content: Content, a?: Around, keep = false): All {
   const near = a?.foes[0]?.feet;
   const acts = playActions(c, sheet);
   const chance = (bonus: number) => Math.min(0.95, Math.max(0.05, (bonus + 6) / 20));
   const attacks = sheet.attacks
-    .filter((x) => x.ammo !== null)
+    .filter((x) => keep || x.ammo !== null)
     .map((x): Can => {
       const each = Math.max(0, average(x.damage)) * chance(x.toHit.value);
       let n = each * (x.properties.some((p) => /^loading/i.test(p)) ? 1 : sheet.attacksPerAction);
@@ -207,29 +232,42 @@ export function everything(c: Character, sheet: Sheet, content: Content, a?: Aro
           why = `${foe} is too far away`;
         }
       }
-      return { key: `atk:${x.id}`, name: x.name, time: 'action', n, why, attack: x };
+      return {
+        key: `atk:${x.id}`,
+        name: x.name,
+        time: 'action',
+        n,
+        why,
+        attack: x,
+        ...(x.ammo === null ? { off: 'No ammunition left' } : {}),
+      };
     })
     .sort((x, y) => y.n - x.n);
   const spells = readySpells(c, sheet, content)
-    .filter((x) => !x.ritualOnly && !sheet.noCasting)
+    .filter((x) => keep || (!x.ritualOnly && !sheet.noCasting))
     .flatMap((x): Can[] => {
       const s = x.spell;
       const slots = castingOptions(c, sheet, s);
       const slot = slots.find((o) => o.left > 0);
       // some get a spell from their species without having any slots; what it costs then is in its words
-      if (x.from ? !usable(x.from) : s.level && !slot && !(x.granted && !slots.length)) return [];
+      const spent = x.from ? !usable(x.from) : s.level && !slot && !(x.granted && !slots.length) && !x.ritualOnly;
+      if (spent && !keep) return [];
       const k = sheet.casters.find((y) => y.id === x.classId);
       const [worth, said] = spellWorth(s);
       const dice = spellDice(s, slot?.slot ?? Math.max(1, s.level), sheet.level, k ? sheet.mods[k.ability] : 0);
       // cantrips compare with weapons; what costs a slot goes by how good a spell it is
       const beams = s.id === 'eldritch-blast' ? Math.ceil((sheet.level + 1) / 6) : 1;
-      const n = s.level
-        ? worth + s.level * 0.8 - (s.concentration && c.play.concentration ? 6 : 0)
+      let n = s.level
+        ? worth + spellNow(s, slot ?? x.from?.uses, a) - (s.concentration && c.play.concentration ? 6 : 0)
         : dice
           ? average(dice) *
             (/^\d/.test(dice) && dice.startsWith(`${beams}d`) ? 1 : beams) *
             (s.attack ? chance(k?.attack.value ?? 5) : 0.6)
           : 0.1;
+      // nobody is close enough for it, not even after moving there
+      const reach = reachOf({ key: '', name: '', time: 'action', n: 0, why: '', spell: x });
+      const far = near !== undefined && partOf(s) !== 'help' && reach > 0 && near - reach > (a!.left ?? 0);
+      if (far) n *= 0.3;
       return [
         {
           key: `spell:${s.id}`,
@@ -238,26 +276,111 @@ export function everything(c: Character, sheet: Sheet, content: Content, a?: Aro
           n,
           why:
             [
+              far && `${a!.foes[0].name} is too far away`,
               said || (dice ? `${dice}${s.damageType ? ` ${s.damageType.toLowerCase()}` : ''}` : ''),
               s.level && s.concentration && c.play.concentration && `Ends ${c.play.concentration.name}`,
             ]
               .filter(Boolean)
               .join('. ') || s.range,
           spell: x,
+          ...(sheet.noCasting && !x.from
+            ? { off: sheet.noCasting }
+            : spent
+              ? { off: 'Nothing left to cast it with' }
+              : {}),
         },
       ];
     });
   const list = acts
-    .filter((x) => usable(x) && !x.on)
+    .filter((x) => keep || (usable(x) && !x.on))
     .map((x): Can => {
       const said = x.effect === 'heal' && x.roll ? `Heals ${x.roll}` : gist(x);
       const n =
-        (x.buff ? 5 : x.attack !== undefined || (x.roll && x.effect !== 'heal') ? 4 : x.save ? 3.5 : 1.5) +
-        (x.uses && x.uses.max < 99 ? 0.7 : 0);
-      return { key: `act:${x.key}`, name: x.name, time: x.time, n, why: said, act: x };
+        (x.buff
+          ? 5
+          : x.attack !== undefined || (x.roll && x.effect !== 'heal')
+            ? 4
+            : x.save
+              ? 3.5
+              : known(ACTS, x.name)
+                ? 3
+                : 0.5) + (x.uses && x.uses.max < 99 ? 0.7 : 0);
+      return {
+        key: `act:${x.key}`,
+        name: x.name,
+        time: x.time,
+        n,
+        why: said,
+        act: x,
+        ...(usable(x) || x.on ? {} : { off: 'Used up' }),
+      };
     });
   return { attacks, acts: list, spells };
 }
+
+/** How much a spell is worth now, beside how good it is: better ones first, but not the last big one on the first goblin. */
+function spellNow(s: Spell, have?: { slot?: number; left: number }, a?: Around): number {
+  const part = partOf(s);
+  const foes = a?.fight ? a.foes.length : undefined;
+  return (
+    Math.min(s.level, 5) * 0.4 -
+    (s.level >= 6 ? 2.5 : 0) -
+    (s.level >= 4 && s.level < 6 && have?.left === 1 ? 1 : 0) +
+    (part === 'many' && foes !== undefined ? (foes >= 3 ? 2 : foes === 1 ? -3 : 0) : 0) -
+    (part === 'help' && a?.fight && !a.friends.length && !/self/i.test(s.range) ? 4 : 0)
+  );
+}
+
+// ---------------------------------------------------------------- what they keep at hand
+
+/** Everything that can be kept at hand, whether or not it can be done right now. */
+export function choosable(c: Character, sheet: Sheet, content: Content, a?: Around): Can[] {
+  const all = everything(c, sheet, content, a, true);
+  return [
+    ...all.attacks,
+    ...all.acts,
+    ...all.spells.sort((x, y) => x.spell!.spell.level - y.spell!.spell.level || x.name.localeCompare(y.name)),
+    ...standardActions(c.edition, sheet)
+      .filter((x) => x.name !== 'Attack')
+      .map((x): Can => ({ key: `std:${x.name}`, name: x.name, time: x.time, n: 0, why: x.text, std: x })),
+  ];
+}
+/** What they chose, in their order. What they no longer have is left out, and comes back when they have it again. */
+export function favorites(
+  c: Character,
+  sheet: Sheet,
+  content: Content,
+  a?: Around,
+  all = choosable(c, sheet, content, a),
+): Can[] {
+  const by = new Map(all.map((x) => [x.key, x]));
+  return (c.quick?.pins ?? []).flatMap((k) => by.get(k) ?? []);
+}
+export const MOST_PINS = 24;
+export const pinned = (c: Character, key: string) => !!c.quick?.pins.includes(key);
+const kept = (c: Character, pins: string[], only = c.quick?.only): Character => {
+  const { quick: _, ...rest } = c;
+  return pins.length ? { ...rest, quick: { pins, ...(only ? { only } : {}) } } : rest;
+};
+export const togglePin = (c: Character, key: string): Character =>
+  pinned(c, key)
+    ? kept(
+        c,
+        c.quick!.pins.filter((x) => x !== key),
+      )
+    : (c.quick?.pins.length ?? 0) >= MOST_PINS
+      ? c
+      : kept(c, [...(c.quick?.pins ?? []), key]);
+/** Moves one up or down past the next one that is shown. */
+export function movePin(c: Character, key: string, by: 1 | -1, shown: string[]): Character {
+  const to = shown[shown.indexOf(key) + by];
+  if (!to || !shown.includes(key)) return c;
+  const pins = c.quick!.pins.filter((x) => x !== key);
+  pins.splice(pins.indexOf(to) + (by > 0 ? 1 : 0), 0, key);
+  return kept(c, pins);
+}
+export const onlyPins = (c: Character, only: boolean): Character => kept(c, c.quick?.pins ?? [], only || undefined);
+export const whenOf = (x: Can) => (x.time === 'special' ? '' : x.time === 'free' ? 'No action' : TIME_NAMES[x.time]);
 
 // ---------------------------------------------------------------- getting rid of a condition
 
@@ -365,10 +488,21 @@ export function quick(
   const healing = new Set(heals.map((x) => x.key));
   const best = all.attacks[0];
   const other = all.attacks.find((x) => best && !!x.attack!.range !== !!best.attack!.range && x.n > best.n * 0.25);
-  const magic = all.spells.filter((x) => forFight(x.spell!.spell) && !healing.has(x.key) && !x.spell!.spell.heals);
+  const magic = all.spells.filter(({ key, spell }) => {
+    const s = spell!.spell;
+    return (
+      forFight(s) &&
+      !healing.has(key) &&
+      !s.heals &&
+      // it is running already, or would end what they are keeping up
+      !(s.buff && c.play.buffs.includes(s.buff)) &&
+      !(s.concentration && c.play.concentration)
+    );
+  });
   // what only ends a condition you don't have is noise
   const idle = (x: Can) =>
     waits(x.act!) ||
+    IN_NEED.some(([re, now]) => re.test(x.name) && !now(c, hp <= max / 2 || friend?.health === 'down', a)) ||
     (!x.act!.roll &&
       !x.act!.buff &&
       !x.act!.save &&
@@ -386,8 +520,21 @@ export function quick(
     .filter((x): x is Can => !!x && (x !== other || !cantrip || other!.n > cantrip.n * 0.6))
     .filter((x, _, l) => x.n >= Math.max(...l.map((y) => y.n)) * 0.3)
     .sort((x, y) => y.n - x.n);
-  const each = (l: Can[]) => new Set(l.map((x) => x.name)).size;
-  const bonus = [...can('bonus').map((x) => ({ ...x, n: x.n + 4 })), ...magic.filter((x) => x.time === 'bonus')];
+  // one of each kind first: something for many, for one, to help and to stop someone
+  const mix = (l: Can[], n: number): Can[] => {
+    const best = pick(l, l.length, 2);
+    const firsts = best.filter(
+      (x, i) => best.findIndex((y) => partOf(y.spell!.spell) === partOf(x.spell!.spell)) === i,
+    );
+    return [...firsts, ...best.filter((x) => !firsts.includes(x))].slice(0, n).sort((x, y) => y.n - x.n);
+  };
+  // a feature nobody knows, that only says something about an action, is no idea for a turn
+  const bonus = [
+    ...can('bonus')
+      .filter((x) => x.n > 2)
+      .map((x) => ({ ...x, n: x.n + 4 })),
+    ...magic.filter((x) => x.time === 'bonus'),
+  ];
   const reaction = [
     ...can('reaction').map((x) => ({ ...x, n: x.n + 5 })),
     ...magic.filter((x) => x.time === 'reaction'),
@@ -402,15 +549,15 @@ export function quick(
       ? []
       : [
           ...main,
-          ...pick(
+          ...mix(
             magic.filter((x) => x.time === 'action' && x.spell!.spell.level > 0),
-            each(main) > 1 ? 3 : 4,
+            3,
           ),
-          ...pick(can('action'), 2),
+          ...pick(can('action'), 2, 2),
         ],
     bonus: stuck ? [] : pick(bonus, 3),
     reaction: stuck ? [] : pick(reaction, 3),
-    extra: stuck ? [] : pick(can('free'), 2),
+    extra: stuck ? [] : pick(can('free'), 2, 2),
     remember: stuck ? [] : riders(sheet),
     heal: stuck
       ? []

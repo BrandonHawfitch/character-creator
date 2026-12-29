@@ -1,9 +1,23 @@
 /** Help for people who don't know the game well: suggested choices, the quick view, and reminders. */
 import { describe, expect, it } from 'vitest';
-import { around, type Around, endsCondition, everything, gist, quick } from '../shared/assist/quick.ts';
+import {
+  around,
+  type Around,
+  choosable,
+  endsCondition,
+  everything,
+  favorites,
+  gist,
+  MOST_PINS,
+  movePin,
+  onlyPins,
+  quick,
+  togglePin,
+} from '../shared/assist/quick.ts';
 import { choose, rank, remind, type Said, settle, still, wasOf } from '../shared/assist/remind.ts';
 import { classInMind, fill, fillAll, scoresOpen, spellsFor, suggest } from '../shared/assist/suggest.ts';
 import { playActions } from '../shared/actions.ts';
+import { checkCharacter } from '../shared/schema.ts';
 import * as K from '../shared/combat.ts';
 import { compute, mergePacks, prune } from '../shared/engine.ts';
 import { type Character, type Content, type Edition, newCharacter } from '../shared/types.ts';
@@ -222,6 +236,25 @@ describe('the quick view', () => {
       'Ogre, 5 ft; Goblin, 30 ft',
     );
   });
+  it('mixes what it suggests, and leaves out what isn’t for this moment', () => {
+    for (const cls of ['cleric', 'wizard', 'druid', 'bard', 'sorcerer']) {
+      const { c, s, k } = made('2014', cls, 11);
+      const q = quick(play(c, { turn }), s, k, fight());
+      const names = q.action.map((x) => x.name);
+      expect(names.join(), cls).not.toMatch(/Divine Intervention|Mage Armor|Death Ward|^Aid|,Aid/);
+      expect(q.action.filter((x) => x.spell?.spell.level).length, cls).toBeLessThan(4);
+      expect(names, cls).not.toContain('Channel Divinity: Turn Undead');
+    }
+    const { c, s, k } = made('2014', 'cleric', 5);
+    const bones = quick(play(c, { turn }), s, k, fight({ foes: [{ ...foe, name: 'Skeleton 2' }] }));
+    expect(bones.action.map((x) => x.name)).toContain('Channel Divinity: Turn Undead');
+  });
+  it('doesn’t suggest a second spell to concentrate on, or one that is running', () => {
+    const { c, s, k } = made('2014', 'cleric', 9);
+    const held = play(c, { turn, concentration: { spell: 'bless', name: 'Bless', level: 1 } as any });
+    const q = quick(held, s, k, fight());
+    expect([...q.action, ...q.bonus].filter((x) => x.spell?.spell.concentration)).toEqual([]);
+  });
   it('makes an archer step away from someone beside them', () => {
     const { c, s, k } = made('2014', 'ranger', 5);
     const bow = (feet: number) =>
@@ -271,6 +304,30 @@ describe('the quick view', () => {
     expect(
       quick(play(c, { conditions: ['Stunned', 'Prone'] }), s, k).conditions.every((x) => x.ways.every((w) => !w.can)),
     ).toBe(true);
+  });
+  it('keeps a player’s own favorites, in their order, also when they are used up', () => {
+    const { c, s, k } = made('2014', 'cleric', 5);
+    const keys = choosable(c, s, k).map((x) => x.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    const spell = choosable(c, s, k).find((x) => x.spell && x.spell.spell.level === 1)!.key;
+    const names = (x: Character) => favorites(x, s, k).map((y) => y.key);
+    let x = togglePin(togglePin(togglePin(c, 'std:Dodge'), spell), keys[0]);
+    expect(names(x)).toEqual(['std:Dodge', spell, keys[0]]);
+    x = movePin(x, spell, -1, names(x));
+    expect(names(x)).toEqual([spell, 'std:Dodge', keys[0]]);
+    expect(movePin(x, spell, -1, names(x))).toEqual(x);
+    // no slots left: still there, but it can't be cast
+    const spent = play(x, { slotsUsed: Object.fromEntries(s.slots.map((n, i) => [i + 1, n])) });
+    expect(favorites(spent, s, k)[0]).toMatchObject({ key: spell, off: expect.any(String) });
+    // something that is gone leaves no hole, and is remembered
+    const lost = { ...x, quick: { pins: ['spell:gone', ...x.quick!.pins] } };
+    expect(names(lost)).toEqual([spell, 'std:Dodge', keys[0]]);
+    expect(names(movePin(lost, spell, 1, names(lost)))).toEqual(['std:Dodge', spell, keys[0]]);
+    // only favorites, saved as it is, and nothing left behind when the last one goes
+    expect(checkCharacter(onlyPins(x, true)).quick).toEqual({ pins: x.quick!.pins, only: true });
+    expect(names(x).reduce(togglePin, x)).not.toHaveProperty('quick');
+    const many = Array.from({ length: MOST_PINS + 5 }, (_, i) => `spell:${i}`).reduce(togglePin, c);
+    expect(many.quick!.pins.length).toBe(MOST_PINS);
   });
   it('tells ending a condition from causing one', () => {
     expect(

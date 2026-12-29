@@ -303,6 +303,14 @@ export function relink(c: Character, before: Content, after: Content, mv = moves
           }),
         }
       : {}),
+    ...(c.quick
+      ? {
+          quick: {
+            ...c.quick,
+            pins: c.quick.pins.map((x) => (x.startsWith('spell:') ? `spell:${goes(mv, 'spells', x.slice(6))}` : x)),
+          },
+        }
+      : {}),
     spells: byClass(
       Object.fromEntries(
         Object.entries(c.spells).map(([k, v]) => [k, { known: spells(v.known), prepared: spells(v.prepared) }]),
@@ -312,6 +320,15 @@ export function relink(c: Character, before: Content, after: Content, mv = moves
       ...c.play,
       hitDiceUsed: byClass(c.play.hitDiceUsed),
       concentration: held && { ...held, spell: goes(mv, 'spells', held.spell) },
+      ...(c.play.summons
+        ? {
+            summons: c.play.summons.map((x) => ({
+              ...x,
+              spell: goes(mv, 'spells', x.spell),
+              ...(x.monster ? { monster: goes(mv, 'monsters', x.monster) } : {}),
+            })),
+          }
+        : {}),
     },
   };
   return same(next, c) ? c : (JSON.parse(JSON.stringify(next)) as Character);
@@ -341,6 +358,7 @@ export function usesOf(c: Character, content: Content, sheet: Sheet = compute(c,
     }
   for (const s of Object.values(c.spells)) for (const id of [...s.known, ...s.prepared]) add('spells', id);
   add('spells', c.play.concentration?.spell);
+  for (const x of c.play.summons ?? []) add('spells', x.spell);
   for (const x of c.inventory) {
     add('items', x.item);
     add('items', x.base);

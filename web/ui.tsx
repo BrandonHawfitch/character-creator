@@ -139,6 +139,7 @@ const ICONS: Record<string, string> = {
   gear: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM8 14.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z',
   warn: 'M12 4l9 16H3zM12 10v4M12 17v.5',
   edit: 'M4 20l1-5L16 4l4 4L9 19z',
+  star: 'M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z',
   up: 'M12 19V5M6 11l6-6 6 6',
   d20: 'M12 2.500 20.500 7v10L12 21.500 3.500 17V7zM12 7l5 8.500H7zM12 2.500V7M3.500 7 12 7l8.500 0M3.500 17l3.500-1.500M20.500 17 17 15.500M12 21.500l-5-6M12 21.500l5-6',
 };
@@ -677,6 +678,7 @@ export function PickList({
   chosen,
   count,
   onChange,
+  open: unfolded,
   label,
   empty,
   why = {},
@@ -685,12 +687,14 @@ export function PickList({
   chosen: string[];
   count: number;
   onChange: (ids: string[]) => void;
+  /** show every option, also when it is decided */
+  open?: boolean;
   label: string;
   empty?: string;
   /** what is suggested, with the reason: shown first */ why?: Record<string, string>;
 }) {
   const [q, setQ] = useState('');
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(!!unfolded);
   const [open, setOpen] = useState<string | null>(null);
   const done = count === 1 && chosen.length === 1 && !all;
   const shown = useMemo(() => {
@@ -710,7 +714,7 @@ export function PickList({
     if (chosen.includes(id)) onChange(chosen.filter((x) => x !== id));
     else if (count === 1) {
       onChange([id]);
-      setAll(false);
+      setAll(!!unfolded);
       setQ('');
     } else if (chosen.length < count) onChange([...chosen, id]);
   };

@@ -58,8 +58,14 @@ export function resolveItem(entry: InventoryEntry, content: Content): Item | und
       ...join(was, kind ? { ...making, actions: kind.actions } : making),
       ...(plus ? { bonus: (was.bonus ?? 0) + plus } : {}),
       ...(making.attunement ? { attunement: true } : {}),
-      ...(making.endless && was.weapon
-        ? { weapon: { ...was.weapon, properties: was.weapon.properties.filter((p) => !NO_AMMO.test(p)) } }
+      ...(was.weapon && (making.endless || making.ability)
+        ? {
+            weapon: {
+              ...was.weapon,
+              ...(making.endless ? { properties: was.weapon.properties.filter((p) => !NO_AMMO.test(p)) } : {}),
+              ...(making.ability ? { ability: making.ability } : {}),
+            },
+          }
         : {}),
       text: [was.text, `**${at.name}${kind ? `: ${kind.name}` : ''}.** ${said}`].filter(Boolean).join('\n\n'),
     };

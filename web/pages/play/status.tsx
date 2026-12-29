@@ -1,14 +1,13 @@
 /** Hit points, spell slots, uses, conditions, effects and rests. */
 import { useState } from 'preact/hooks';
 import * as K from '../../../shared/combat.ts';
-import { signed } from '../../../shared/engine.ts';
 import { describeEffect } from '../../../shared/import/effects.ts';
 
 import { EX14 } from './index.tsx';
 import { useFightFor } from '../table.tsx';
 import { Term } from '../../tips.tsx';
 import { CONDITION } from '../../../shared/terms.ts';
-import { Dialog, Icon, Note, useApp, useChar } from '../../ui.tsx';
+import { Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 const Pips = ({
   max,
@@ -497,67 +496,5 @@ export function Conditions() {
         <span data-tip="inspiration">{c.edition === '2024' ? 'Heroic Inspiration' : 'Inspiration'}</span>
       </label>
     </section>
-  );
-}
-
-export function Rest({ onClose }: { onClose: () => void }) {
-  const { c, sheet, update } = useChar();
-  const { dice, say } = useApp();
-  const pools = [...new Set(sheet.classes.map((x) => x.hitDie))].map((d) => {
-    const max = sheet.classes.filter((x) => x.hitDie === d).reduce((n, x) => n + x.level, 0);
-    return { d, max, left: max - (c.play.hitDiceUsed[`d${d}`] ?? 0) };
-  });
-  const hp = K.currentHp(c, sheet);
-  return (
-    <Dialog title="Rest" onClose={onClose}>
-      <h3>
-        <Term>Short rest</Term>
-      </h3>
-      <p>
-        Spend Hit Dice to heal, then finish. HP: <b>{hp}</b> of {sheet.hp.value}
-      </p>
-      {pools.map((p) => (
-        <div class="row between" key={p.d}>
-          <span>
-            <b>{p.left}</b> of {p.max} d{p.d} left
-          </span>
-          <button
-            disabled={!p.left || hp >= sheet.hp.value}
-            onClick={() => {
-              const r = dice(`1d${p.d}`, 'Hit Die');
-              update((x) => K.spendHitDie(x, sheet, p.d, r.total));
-            }}
-          >
-            Roll d{p.d} {signed(sheet.mods.con)}
-          </button>
-        </div>
-      ))}
-      <button
-        onClick={() => {
-          update((x) => K.shortRest(x, sheet));
-          say('Short rest finished.');
-          onClose();
-        }}
-      >
-        Finish short rest
-      </button>
-      <h3>
-        <Term>Long rest</Term>
-      </h3>
-      <p>
-        Restores all HP, spell slots and long-rest resources, {c.edition === '2024' ? 'all' : 'half'} your Hit Dice, and
-        one level of exhaustion.
-      </p>
-      <button
-        class="primary"
-        onClick={() => {
-          update((x) => K.longRest(x, sheet));
-          say('Long rest finished.');
-          onClose();
-        }}
-      >
-        Take a long rest
-      </button>
-    </Dialog>
   );
 }
