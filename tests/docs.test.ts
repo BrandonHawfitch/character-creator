@@ -48,6 +48,7 @@ it('the guide only names buttons and pages that exist', () => {
     'Playing',
     'Resting',
     'Summoning',
+    'Bringing a character from another sheet',
     'When a player summons something',
     'Making magic items',
     'At the table',

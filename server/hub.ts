@@ -81,6 +81,14 @@ export class Hub {
     }
     this.loose = openCampaign(this, path.join(dir, 'unassigned'));
     this.refreshLoose();
+    // those who may bring such a character in hear of it as well
+    const { onCharacter } = this.loose.store;
+    this.loose.store.onCharacter = (c, gone) => {
+      onCharacter(c, gone);
+      for (const a of this.campaigns.values())
+        if (a.info!.members[c.ownerId])
+          a.table.tell('character', { id: c.id, rev: c.rev }, (l) => l.me?.role === 'dm' && l.me.id !== c.ownerId);
+    };
     // a campaign that is gone doesn't take its characters with it, unless its file is only damaged
     if (!this.problems.length)
       for (const c of [...shelf.characters.values()])
@@ -101,6 +109,25 @@ export class Hub {
   mayManage = (me: Profile, a: App) => !!me.host || a.info?.members[me.id] === 'dm';
   /** Seeing and changing a character: whoever plays them, and the DMs of the campaign they are in. */
   mayTouch = (me: Profile, c: Character) => c.ownerId === me.id || this.roleIn(c.campaign, me.id) === 'dm';
+  /** Bringing a character into a campaign: also the DM of one its player is in, while it is in none. */
+  mayBring = (me: Profile, c: Character) =>
+    this.mayTouch(me, c) || (!c.campaign && this.dmOf(me.id).some((a) => a.info!.members[c.ownerId]));
+  /** Who plays in each campaign somebody runs. */
+  playersOf = (me: Profile) =>
+    Object.fromEntries(
+      this.dmOf(me.id).map((a) => {
+        const { id, members } = a.info!;
+        return [id, Object.keys(members).filter((x) => members[x] === 'player')];
+      }),
+    );
+  /** Profiles that aren't in any campaign that is still going. */
+  nowhere = () =>
+    this.auth
+      .list()
+      .filter((p) => !this.going(p.id).length)
+      .map((p) => p.id);
+  private going = (who: string) =>
+    [...this.campaigns.values()].filter((a) => a.info!.members[who] && !a.info!.archived);
   /** Setting a new PIN for someone, or removing them: the host, or a DM when all they are in is that DM's. */
   mayReset(me: Profile, who: Profile) {
     if (me.host) return true;
@@ -201,9 +228,10 @@ export class Hub {
     }));
     this.told();
   }
-  /** null: they leave it. Their characters go with them. */
+  /** null: they leave it, and their characters go with them. For their first campaign, those they have come along. */
   async setMember(a: App, who: string, to: Profile['role'] | null) {
     if (!this.auth.list().some((p) => p.id === who)) throw no(404, 'No such profile.');
+    const first = to && !a.info!.members[who] && !this.going(who).length;
     await this.edit(a, (i) => {
       const members = { ...i.members };
       if (to) members[who] = to;
@@ -213,6 +241,9 @@ export class Hub {
       return { ...i, members };
     });
     if (!to) for (const c of [...a.store.characters.values()]) if (c.ownerId === who) await this.moveOut(c.id);
+    if (first)
+      for (const c of [...this.loose.store.characters.values()])
+        if (c.ownerId === who) await this.moveIn(c.id, a.info!.id);
     this.told();
   }
   /** A profile that is gone is in no campaign any more. */
@@ -284,14 +315,19 @@ export class Hub {
 
   // ---- characters
   private moveOut = (c: string) => this.shelf.changeCharacter(c, ({ campaign: _, ...x }) => x, true);
+  private moveIn = (c: string, to: string) => this.shelf.changeCharacter(c, (x) => ({ ...x, campaign: to }), true);
   async moveCharacter(me: Profile, c: Character, to: string | undefined) {
     if (c.campaign === to) return;
     if (!to) return void (await this.moveOut(c.id));
     const role = this.roleIn(to, me.id);
     const { name } = this.get(to).info!;
     if (!role) throw no(403, `You aren’t in ${name}.`);
-    if (!this.roleIn(to, c.ownerId)) throw no(400, `Whoever plays ${c.name || 'this character'} isn’t in ${name}.`);
-    await this.shelf.changeCharacter(c.id, (x) => ({ ...x, campaign: to }), true);
+    if (!this.roleIn(to, c.ownerId)) {
+      if (role !== 'dm') throw no(400, `Whoever plays ${c.name || 'this character'} isn’t in ${name}.`);
+      // the DM of both: the player comes with their character
+      await this.setMember(this.get(to), c.ownerId, 'player');
+    }
+    await this.moveIn(c.id, to);
   }
 
   // ---- the library

@@ -34,6 +34,7 @@ import {
 } from '../ui.tsx';
 import { CheckPicks } from '../check.tsx';
 import { useHelp } from '../help.tsx';
+import { SheetCheck } from '../sheetfile.tsx';
 import { FillIn, Idea, Rearrange } from '../suggest.tsx';
 import { AboutItem, ItemBrowser, ItemFacts } from '../gear.tsx';
 import { Inventory } from './items/index.tsx';
@@ -677,6 +678,7 @@ function Review({ e, left, names }: { e: Editing; left: { step: Step; text: stri
           />
         </Field>
       </div>
+      <SheetCheck c={c} sheet={sheet} />
       <FillIn part="all" />
       {left.length > 0 && (
         <div class="panel">

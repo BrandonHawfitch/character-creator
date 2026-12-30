@@ -62,6 +62,7 @@ Smaller choices that shape the rest:
 ### 3.1a Campaigns
 - **F1a.1** Make, open, change, finish and delete campaigns. Everything on screen belongs to the open one, whose name is always at the top.
 - **F1a.2** Joining: by the DM's QR code or link, from the list if the DM allows it, or by being added.
+- **F1a.7** A DM sees everyone who joined, with or without a character, and people who are in no campaign. Characters made before joining come along, and a DM can bring in a player's character that is in no campaign.
 - **F1a.3** Two groups can play in two campaigns at the same moment without noticing each other.
 - **F1a.4** Nobody learns anything about a campaign they aren't in, except its name and description if it can be joined.
 - **F1a.5** Data from before campaigns existed moves into one campaign by itself, after a complete copy is made.
@@ -72,6 +73,7 @@ Smaller choices that shape the rest:
 - **F2.3** For many characters: search, filter by campaign, player, rules and tag, four orders, cards or a compact list.
 - **F2.4** Tag and put away characters, move them to another campaign or player, one at a time or several together. Deleted ones can be restored in the app.
 - **F2.2** Deleted characters go to a trash folder on disk, not straight to oblivion.
+- **F2.5** A character can be read from a sheet made with something else: a PDF with form fields or text, or a Word, text, Markdown or HTML file. It opens at the review, which shows every number that differs from the sheet, what is missing, what the library doesn't have, what was left out, and what was guessed. Nothing is dropped silently.
 
 ### 3.3 Creation
 - **F3.1** Guided steps: edition, species, abilities, background, class, spells, equipment, review. Steps can be revisited in any order. Within the class, choices stand in the order they are gained, the subclass at its own level.

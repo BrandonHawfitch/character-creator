@@ -31,6 +31,8 @@ A character is in one campaign, or in none. The list shows those of the open cam
 
 - With more than a few, you can search, filter by player, rules or tag, change the order, and switch between cards and a list.
 - The three dots beside a character hold the rest: **Tags…**, **Duplicate**, **Move to a campaign…**, **Give to someone…**, **Export**, **Put away** and **Delete…**.
+- As a DM you also see **Players without a character here**, and above the list who and what isn't in the campaign yet: **Add player** for someone who only has a profile, **Bring in** for a player's character that is in no campaign. When someone joins their first campaign, the characters they already have come along.
+- **Take out of this campaign** keeps the character with its player, in no campaign. **Move to a campaign…** can bring the player along, if you are the DM there.
 - **Choose several** does most of that for many at once.
 - Characters you **put away** are out of the list but not gone. **Deleted characters**, at the end, brings back deleted ones.
 
@@ -48,6 +50,18 @@ It is also asked how well you know the game. **Help me along** switches on the [
 - Wherever you choose equipment, each item shows its damage or AC, what it would be for you, and words such as Heavy or Finesse. Hover over a word or tap it to read what it means, or press the round **i** for everything about the item. Lists of weapons can be narrowed to, for example, only light ones.
 - Starting equipment can be taken once, and handed back to choose again.
 - **Level up** asks only for what the new level brings.
+
+**Bringing a character from another sheet.** Press **Import** on the characters page and choose a sheet that was filled in on a computer: the official fillable PDFs, a PDF from D&D Beyond, another PDF whose text can be selected, or a Word, text, Markdown or web page file. If the sheet could be for either version of the rules, you are asked. The character opens at **Review**, with a list of what to check:
+
+- **Different numbers** shows the sheet's number beside the one worked out here. Usually a choice or an item is missing, and the numbers agree once that is put in. The **Use** button takes the sheet's number instead, as an override.
+- **On the sheet, but nothing here gives it**, such as a language or a tool.
+- **Missing from the sheet**: what it doesn't say, or what couldn't be read.
+- **Not in the library**: a homebrew class or background, for example. Ask your DM to import it, then choose it. Items the library doesn't have are kept by name.
+- **Left out or changed**: what didn't fit the rules, such as a spell of another class.
+- **What was worked out from the numbers**: most sheets give final scores, not how they came about.
+- **What else the sheet says** keeps its other words, and **Add to notes** saves them with the character.
+
+Press **Done checking** when you're finished; the list and the sheet's own words are then gone. Scans, photos and protected PDFs can't be read, and neither can sheets in other languages.
 
 ### Help for casual players
 

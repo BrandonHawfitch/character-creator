@@ -170,9 +170,10 @@ A character file stores decisions, manual overrides and what changed at the tabl
 | `spells` | Spells known and prepared, by class |
 | `quick` | Their favorites: `pins` in order (`atk:`, `spell:`, `act:` or `std:` and an id), and `only` to see nothing else in the Quick view |
 | `overrides` | Values set by hand, such as `{ "ac": 21 }` |
+| `imported` | Only until someone is done checking a character read from another sheet: the sheet's numbers in `says`, `notes` about it, and its other words in `rest` |
 | `play` | Hit points, slots and uses spent, conditions, concentration, turn |
 
-**Export** on the characters page saves this file, and **Import character files** reads one or more of them back.
+**Export** on the characters page saves this file, and **Import** reads one or more of them back. **Import** also reads sheets made with something else: see the [guide](GUIDE.md#for-players).
 
 ## Encounter
 

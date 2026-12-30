@@ -2,7 +2,14 @@
 import { currentHp } from '../../shared/combat.ts';
 import { compute } from '../../shared/engine.ts';
 import { checkRoster } from '../../shared/schema.ts';
-import { PACK_LISTS, type Character, type Pack, type PackRow, type RosterRow } from '../../shared/types.ts';
+import {
+  PACK_LISTS,
+  type Character,
+  type Pack,
+  type PackRow,
+  type Roster,
+  type RosterRow,
+} from '../../shared/types.ts';
 import { usesOf } from '../../shared/connect.ts';
 import { asCopy } from '../../shared/craft.ts';
 import type { App } from '../campaign.ts';
@@ -152,10 +159,20 @@ export const roster: Route = async ({ m, me, ok, json, parts }, { hub, info }) =
   const { shelf } = hub;
   const may = (c: Character) => hub.mayTouch(me, c);
   if (!id && m === 'GET') {
-    const rows = [...shelf.characters.values()].filter(may).map((c) => rowOf(hub, c));
+    const rows = [...shelf.characters.values()]
+      .filter((c) => hub.mayBring(me, c))
+      .map((c): RosterRow => (may(c) ? rowOf(hub, c) : { ...rowOf(hub, c), outside: true }));
+    const players = hub.playersOf(me);
+    const nowhere = hub.mayRun(me) ? hub.nowhere().filter((x) => x !== me.id) : [];
     const names = Object.fromEntries(hub.auth.list().map((p) => [p.id, p.name]));
-    const owners = new Set(rows.map((r) => r.owner));
-    return ok({ rows, names: Object.fromEntries(Object.entries(names).filter(([k]) => owners.has(k))) });
+    const seen = new Set([...rows.map((r) => r.owner), ...Object.values(players).flat(), ...nowhere]);
+    const got: Roster = {
+      rows,
+      names: Object.fromEntries(Object.entries(names).filter(([k]) => seen.has(k))),
+      players,
+      nowhere,
+    };
+    return ok(got);
   }
   if (id === 'bin' && m === 'GET')
     return ok(
@@ -183,7 +200,8 @@ export const roster: Route = async ({ m, me, ok, json, parts }, { hub, info }) =
   const b = checkRoster(await json());
   const list = [...new Set(b.ids)].map((x) => {
     const c = shelf.characters.get(x);
-    if (!c || !may(c)) throw no(404, 'That character doesn’t exist, or isn’t yours.');
+    if (!c || !(b.do === 'move' ? hub.mayBring(me, c) : may(c)))
+      throw no(404, 'That character doesn’t exist, or isn’t yours.');
     return c;
   });
   if (id === 'files') return ok(list.map(({ campaign: _, ...c }) => c));

@@ -18,6 +18,7 @@ import { game } from './routes/game.ts';
 import { helper } from './routes/helper.ts';
 import { importing } from './routes/importing.ts';
 import { library } from './routes/library.ts';
+import { sheets } from './routes/sheets.ts';
 import { shown } from './routes/shown.ts';
 import { Shelf } from './shelf.ts';
 import { upgrade } from './upgrade.ts';
@@ -36,7 +37,7 @@ const TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-const ROUTES: Route[] = [campaigns, roster, game, characters, library, importing];
+const ROUTES: Route[] = [campaigns, roster, game, characters, sheets, library, importing];
 
 export function createApp(opts: {
   data: string;

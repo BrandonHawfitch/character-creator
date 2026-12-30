@@ -280,7 +280,6 @@ describe('characters across campaigns', () => {
     // and only goes where its player is
     await call('PUT', `campaigns/${two}/members/${ann.id}`, { role: null }, bob.cookie);
     expect((await act(ann, { ids: [sol], do: 'move', to: two })).status).toBe(403);
-    expect((await act(dee, { ids: [sol], do: 'move', to: two })).status).toBe(400);
     expect(get(sol).campaign).toBe(one);
   });
   it('a link to one in another campaign says which', async () => {

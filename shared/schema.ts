@@ -592,6 +592,19 @@ const characterSchema = z.object({
   campaign: z.string().max(80).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   archived: z.literal(true).optional(),
+  imported: z
+    .object({
+      from: name,
+      at: z.string().max(40),
+      says: z.record(z.string().max(300), z.number()),
+      marks: strs.optional(),
+      knows: strs,
+      notes: z
+        .array(z.object({ kind: z.enum(['missing', 'unknown', 'left', 'guess']), text: z.string().max(2000) }))
+        .max(200),
+      rest: z.array(z.object({ label: name, text })).max(200),
+    })
+    .optional(),
   overrides: z.record(z.string().max(300), z.number().min(-1000).max(10_000)),
   play: z.object({
     hp: z.number().int().min(0).max(10_000).nullable(),

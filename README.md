@@ -8,7 +8,7 @@
 
 | | |
 | --- | --- |
-| **Characters** | Led through step by step, levels 1 to 20, for the 2014 and the 2024 rules. Every number shows how it came about |
+| **Characters** | Led through step by step, levels 1 to 20, for the 2014 and the 2024 rules. Every number shows how it came about. Reads sheets filled in elsewhere |
 | **Play** | What you can do right now, sorted by action, with what you have left. Optional help for people who play once a year |
 | **Fights** | Initiative, conditions, concentration and stat blocks. Damage lands on the player's own sheet |
 | **Maps** | Walls, doors, light and fog of war. Each player sees only what their character sees |
@@ -120,6 +120,7 @@ Places worth opening first:
 | [`shared/map/sight.ts`](shared/map/sight.ts) | Line of sight, light and darkvision on a grid |
 | [`shared/import/`](shared/import/index.ts) | Turning a web page into a playable class: from HTML to blocks, entries and rules, with a report of what it couldn't read |
 | [`shared/picked.ts`](shared/picked.ts) | Which spells each class may pick, and what happens to old picks when a rule is corrected |
+| [`shared/sheetfile/`](shared/sheetfile/make.ts) | Turning somebody's PDF character sheet into choices, and saying what doesn't add up |
 | [`shared/merge.ts`](shared/merge.ts) | Two people changing one character at the same moment |
 | [`server/hub.ts`](server/hub.ts) | Several campaigns in one process, kept apart |
 | [`scripts/package/index.ts`](scripts/package/index.ts) | One file that runs without installing anything |

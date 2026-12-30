@@ -754,6 +754,20 @@ export interface Character {
   tags?: string[];
   /** put away: kept, but not at the table and not in the way */
   archived?: true;
+  /** read from a sheet made elsewhere, until somebody has checked it */
+  imported?: Imported;
+}
+/** What a sheet from elsewhere said, to hold against what the app works out. See sheetfile/. */
+export interface Imported {
+  /** the file's name */ from: string;
+  at: string;
+  /** its numbers, by the names overrides have: "ac", "hp", "score.str", "skill.stealth"; and "prof" */
+  says: Record<string, number>;
+  /** the skills and saves it marks as proficient; left out when it marks none */ marks?: string[];
+  /** languages and tools */ knows: string[];
+  notes: { kind: 'missing' | 'unknown' | 'left' | 'guess'; text: string }[];
+  /** its own words where there was no other place for them */
+  rest: { label: string; text: string }[];
 }
 
 export interface Play {
@@ -884,6 +898,13 @@ export interface RosterRow {
   ac?: number;
   created: string;
   updated: string;
+  /** somebody else's, in no campaign: whoever asks may bring it into theirs, and nothing more */ outside?: true;
+}
+export interface Roster {
+  rows: RosterRow[];
+  names: Record<string, string>;
+  /** for a DM: who plays in each campaign they run */ players: Record<string, string[]>;
+  /** for whoever runs campaigns: the profiles that are in none */ nowhere: string[];
 }
 /** A campaign as the list shows it to one person. */
 export interface CampaignCard {

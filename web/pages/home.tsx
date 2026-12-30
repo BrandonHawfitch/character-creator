@@ -1,7 +1,15 @@
 /** Everyone's own characters, and for a DM those in their campaigns: finding, sorting and looking after them. */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { HELP, newCharacter, type Character, type Edition, type Help, type RosterRow } from '../../shared/types.ts';
-import { readFiles } from '../../shared/util.ts';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import {
+  HELP,
+  newCharacter,
+  type CampaignCard,
+  type Character,
+  type Edition,
+  type Help,
+  type Roster,
+  type RosterRow,
+} from '../../shared/types.ts';
 import { api, flushAll, forget } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { dots, More } from '../menu.tsx';
@@ -19,6 +27,7 @@ import {
   useApp,
   useTitle,
 } from '../ui.tsx';
+import { ImportCharacters } from '../sheetfile.tsx';
 import { Dot, Sample } from './campaigns.tsx';
 
 type Sort = 'recent' | 'name' | 'level' | 'made';
@@ -50,7 +59,7 @@ const n_ = (n: number) => `${n} character${n === 1 ? '' : 's'}`;
 
 export function Home({ tour }: { tour: () => void }) {
   const { me, say, campaigns, campaign, enter, mayRun } = useApp();
-  const got = useFresh<{ rows: RosterRow[]; names: Record<string, string> }>(
+  const got = useFresh<Roster>(
     async () => {
       await flushAll();
       return api('GET', 'roster');
@@ -58,7 +67,7 @@ export function Home({ tour }: { tour: () => void }) {
     (w) => w === 'character' || w === 'content' || w === 'people',
     `${campaign}`,
   );
-  const rows = got.v?.rows ?? [];
+  const rows = useMemo(() => got.v?.rows.filter((r) => !r.outside) ?? [], [got.v]);
   const nameOf = (id: string) => got.v?.names[id] ?? 'Someone';
   const [v, setV] = useState<View>(() => ({
     q: '',
@@ -79,7 +88,6 @@ export function Home({ tour }: { tour: () => void }) {
   const [making, setMaking] = useState(false);
   const [bin, setBin] = useState(false);
   const [ask, setAsk] = useState<{ what: 'delete' | 'tag' | 'move' | 'give'; rows: RosterRow[] } | null>(null);
-  const file = useRef<HTMLInputElement>(null);
   useTitle('Characters');
 
   const act = async (f: () => Promise<unknown>, done: string) => {
@@ -138,6 +146,7 @@ export function Home({ tour }: { tour: () => void }) {
   const narrowed = !!(v.q || v.who || v.rules || v.tag);
   const tools = rows.length >= MANY || narrowed;
   const chosen = picked ? rows.filter((r) => picked.has(r.id)) : [];
+  const here = campaigns.find((c) => c.id === campaign);
   const placeName = (id?: string) => campaigns.find((c) => c.id === id)?.name;
 
   const open = (r: RosterRow) => `#/c/${r.id}/${r.done ? 'play' : 'build/species'}`;
@@ -161,6 +170,14 @@ export function Home({ tour }: { tour: () => void }) {
       ['Tags…', () => setAsk({ what: 'tag', rows: [r] })],
       ...(campaigns.some((c) => c.role && c.id !== r.campaign) || r.campaign
         ? [['Move to a campaign…', () => setAsk({ what: 'move', rows: [r] })] as [string, () => void]]
+        : []),
+      ...(r.campaign
+        ? [
+            [
+              'Take out of this campaign',
+              () => void change('move', [r], `${r.name || 'The character'} is in no campaign now.`, { to: null }),
+            ] as [string, () => void],
+          ]
         : []),
       ...(dm ? [['Give to someone…', () => setAsk({ what: 'give', rows: [r] })] as [string, () => void]] : []),
       r.archived
@@ -262,6 +279,10 @@ export function Home({ tour }: { tour: () => void }) {
     .map((o) => ({ o, l: now.filter((r) => r.owner === o) }))
     .filter((g) => g.l.length)
     .sort((a, b) => nameOf(a.o).localeCompare(nameOf(b.o)));
+  const none =
+    narrowed || !campaign || where === 'none'
+      ? []
+      : (got.v?.players[campaign] ?? []).filter((p) => !rows.some((r) => r.owner === p && r.campaign === campaign));
   const elsewhere = where === 'all' ? 0 : rows.length - inPlace.length;
 
   return (
@@ -269,32 +290,13 @@ export function Home({ tour }: { tour: () => void }) {
       <div class="pagehead">
         <h1>Characters</h1>
         <div class="row">
-          <button onClick={() => file.current?.click()}>Import</button>
+          <ImportCharacters onDone={got.again}>Import</ImportCharacters>
           <button class="primary" onClick={() => setMaking(true)}>
             <Icon n="plus" />
             New character
           </button>
         </div>
       </div>
-      <input
-        ref={file}
-        type="file"
-        accept=".json,application/json"
-        aria-label="Import character files"
-        multiple
-        hidden
-        onChange={(e) => {
-          const files = [...(e.currentTarget.files ?? [])];
-          e.currentTarget.value = '';
-          if (files.length)
-            void act(async () => {
-              const wrong =
-                'isn’t a Loreforge character. Classes, spells and other content are imported in the Workshop.';
-              for (const c of await readFiles(files, 'loreforge.character', wrong))
-                await api('POST', 'characters', { ...c, ownerId: me.id });
-            }, 'Imported.');
-        }}
-      />
       {got.error && !got.v ? <Note bad>{errorText(got.error)}</Note> : null}
       {!me.help && <Offer />}
       {!got.v && !got.error && <p>Loading…</p>}
@@ -312,12 +314,32 @@ export function Home({ tour }: { tour: () => void }) {
           )}
         </Note>
       )}
+      {got.v && here && !narrowed && (
+        <Waiting
+          at={here}
+          v={got.v}
+          rows={rows}
+          bring={(r) =>
+            void change('move', [r], `${r.name || 'The character'} is in ${here.name} now.`, { to: here.id })
+          }
+          add={(id) =>
+            void act(
+              () => api('PUT', `campaigns/${here.id}/members/${id}`, { role: 'player' }),
+              `${nameOf(id)} is in ${here.name} now.`,
+            )
+          }
+        />
+      )}
       {got.v && !rows.length && (
         <div class="panel stack tight" style={{ justifyItems: 'start' }}>
           <h2>No characters yet</h2>
           <p>
             You’ll be walked through race or species, abilities, background, class and gear. It takes about ten minutes,
             and you can stop at any point.
+          </p>
+          <p>
+            Already have one on another sheet? <b>Import</b> reads a PDF, Word or text file that was filled in on a
+            computer, and shows you what to check.
           </p>
           <div class="row">
             <button class="primary" onClick={() => setMaking(true)}>
@@ -450,6 +472,12 @@ export function Home({ tour }: { tour: () => void }) {
           {show(g.l)}
         </section>
       ))}
+      {none.length > 0 && (
+        <section style={{ marginTop: '2rem' }}>
+          <h2 style={{ marginBottom: '.8rem' }}>Players without a character here</h2>
+          <p>{none.map(nameOf).join(', ')}</p>
+        </section>
+      )}
       {away.length > 0 && (
         <details class="away" open={narrowed || undefined}>
           <summary>Put away ({away.length})</summary>
@@ -495,6 +523,66 @@ export function Home({ tour }: { tour: () => void }) {
       {ask?.what === 'move' && <Move rows={ask.rows} onClose={() => setAsk(null)} change={change} />}
       {ask?.what === 'give' && <Give r={ask.rows[0]} onClose={() => setAsk(null)} change={change} />}
     </div>
+  );
+}
+/** Characters and people that could be in the open campaign and aren't, each with a button that brings them in. */
+function Waiting({
+  at,
+  v,
+  rows,
+  bring,
+  add,
+}: {
+  at: CampaignCard;
+  v: Roster;
+  rows: RosterRow[];
+  bring: (r: RosterRow) => void;
+  add: (id: string) => void;
+}) {
+  const { me } = useApp();
+  const dm = at.role === 'dm';
+  const mine = rows.some((r) => r.owner === me.id && r.campaign === at.id);
+  const list = [
+    // one's own spare ones aren't news to someone who has a character here
+    ...rows.filter((r) => r.owner === me.id && !r.campaign && !r.archived && !dm && !mine),
+    ...v.rows.filter((r) => dm && r.outside && !r.archived && v.players[at.id]?.includes(r.owner)),
+  ];
+  const people = dm ? v.nowhere : [];
+  if (!list.length && !people.length) return null;
+  return (
+    <section class="panel stack tight" style={{ marginBottom: '1.5rem' }}>
+      <h2>Not in {at.name} yet</h2>
+      <div>
+        {people.map((id) => (
+          <div class="line" key={id}>
+            <span class="grow">
+              <b>{v.names[id]}</b>
+              <br />
+              <small>Has a profile, but is in no campaign. Their characters come along.</small>
+            </span>
+            <button aria-label={`Add ${v.names[id]}`} onClick={() => add(id)}>
+              Add player
+            </button>
+          </div>
+        ))}
+        {list.map((r) => (
+          <div class="line" key={r.id}>
+            <span class="grow">
+              <b>{r.name || 'Unnamed'}</b>
+              <br />
+              <small>
+                {[r.owner !== me.id && v.names[r.owner], r.classes || 'No class yet', `${r.edition} rules`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
+            <button aria-label={`Bring in ${r.name || 'Unnamed'}`} onClick={() => bring(r)}>
+              Bring in
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 type Change = (what: string, list: RosterRow[], done: string, more?: object) => Promise<boolean>;

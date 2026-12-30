@@ -1,5 +1,10 @@
 # Changes
 
+## 1.3.0
+
+- **Characters from other sheets.** **Import** on the characters page reads a sheet that was filled in on a computer: the official fillable PDFs for both rules, PDFs from D&D Beyond, other PDFs with text, and Word, text, Markdown and web page files. The character opens at the review, which lists numbers that differ, what is missing, what the library doesn't have and what was guessed.
+- **Joining and moving.** Characters a player made before joining their first campaign now come along; until now they stayed outside, where the DM couldn't see them. The characters page also shows a DM players without a character, people who are in no campaign, and characters to bring in. A DM can take a character out and put it back, and moving one to another of their campaigns brings its player.
+
 ## 1.2.0
 
 - **Summoning.** A spell such as Summon Construct, Conjure Animals or Find Familiar lets the caster choose what comes. The DM is told and adds it with one press, beside its caster and acting right after them, and the caster plays it. Its numbers follow the caster and the spell slot, and it goes when the spell does.
