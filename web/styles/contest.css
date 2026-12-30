@@ -472,3 +472,32 @@
     white-space: nowrap;
   }
 }
+.amount {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.amount legend {
+  font-weight: 700;
+  padding: 0;
+}
+.amount .chip {
+  min-width: 3.2rem;
+  min-height: 48px;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+.betnow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+}
+.betnow.differs {
+  border-left-color: var(--bad);
+}

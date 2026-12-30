@@ -351,16 +351,40 @@ export interface Standard {
   name: string;
   time: ActionTime;
   text: string;
+  /** done with one of the attacks of the Attack action */ attack?: boolean;
+  /** rolled for it */ check?: string;
+  /** what the target has to beat */ dc?: number;
 }
 /** What everyone can do, in short. */
 export function standardActions(edition: Edition, s: Sheet): Standard[] {
   const y = edition === '2024';
   const off = s.attacks.find((a) => a.second);
+  const dc = 8 + s.mods.str + s.prof;
+  const big = 'It can be at most one size larger than you.';
+  const versus = 'Roll Athletics against its Athletics or Acrobatics, whichever it prefers.';
+  const saves = `Instead of dealing damage with an unarmed strike, it makes a Strength or Dexterity save, DC ${dc}.`;
+  const how = (what: string) =>
+    y ? `${saves} If it fails, ${what} ${big}` : `Takes the place of one attack. ${versus} If you win, ${what} ${big}`;
+  const roll = y ? { dc } : { check: 'athletics' };
   return [
     {
       name: 'Attack',
       time: 'action',
       text: `Make ${s.attacksPerAction > 1 ? `${s.attacksPerAction} attacks` : 'one attack'} with a weapon or unarmed strike.${y ? ' You can equip or unequip one weapon with each.' : ' You can also grapple or shove with one of them.'}`,
+    },
+    {
+      name: 'Shove',
+      time: 'action',
+      attack: true,
+      ...roll,
+      text: how('you push it 5 feet away or knock it prone, as you choose.'),
+    },
+    {
+      name: 'Grapple',
+      time: 'action',
+      attack: true,
+      ...roll,
+      text: how('it is grappled: its speed is 0 while you hold it. You need a free hand.'),
     },
     { name: 'Dash', time: 'action', text: `Move up to ${s.speed.value} more feet this turn.` },
     { name: 'Disengage', time: 'action', text: 'Moving away doesn’t provoke opportunity attacks this turn.' },

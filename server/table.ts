@@ -34,6 +34,7 @@ import { inHand, NoMove } from '../shared/map/index.ts';
 import { compute } from '../shared/engine.ts';
 import {
   feetBetween,
+  flightOf,
   mapShown,
   movesNow,
   PLAYER_OPS,
@@ -55,7 +56,7 @@ import { HttpError } from './http.ts';
 import type { Pictures } from './pictures.ts';
 import { newId, writeJson } from './shelf.ts';
 import type { Store } from './store.ts';
-import { bodyFor, callsOf, choices, entering, readable, strays, waiting } from './summons.ts';
+import { bodyFor, callsOf, choices, entering, lapsed, readable, strays, waiting } from './summons.ts';
 
 interface Saved {
   settings: TableSettings;
@@ -124,6 +125,11 @@ const MAP_NAMES: Record<string, string> = {
   brush: 'fog',
   forget: 'fog',
   step: 'movement',
+  lay: 'the area',
+  unlay: 'the area',
+  rise: 'movement',
+  leap: 'the jump',
+  blink: 'the teleport',
   back: 'movement',
   dash: 'dash',
   door: 'door',
@@ -211,11 +217,14 @@ export class Table {
   partyChanged: () => void = () => {};
   /** what each character is known to have called, so that only something new is news */
   private calls = new Map<string, Set<string>>();
-  /** The characters at the table, as the players may see each other. */
-  partyView() {
+  /** The characters at the table, as this player, or everyone at the shared screen, may see them. */
+  partyView(me?: Profile) {
     const all = this.playing().sort((a, b) => a.name.localeCompare(b.name));
     const e = newEncounter('party', '', '2014');
-    return playerView(
+    const at = this.shown();
+    // rivals in the open encounter are as discreet here as they are there
+    const there = at && me?.role !== 'dm' ? playerView(at, this.cast(at), this.saved.settings, me?.id).combatants : [];
+    const list = playerView(
       {
         ...e,
         ...(this.shown()?.ffa ? { ffa: true } : {}),
@@ -237,6 +246,12 @@ export class Table {
       Object.fromEntries(all.map((p) => [p.id, p])),
       this.saved.settings,
     ).combatants;
+    return list.map((c) => {
+      const x = there.find((y) => y.character === c.id);
+      if (!x) return c;
+      const { hp: _, health: __, ...rest } = c;
+      return { ...rest, ...(x.hp ? { hp: x.hp } : {}), ...(x.health ? { health: x.health } : {}) };
+    });
   }
   constructor(store: Store, dir: string, pictures: Pictures) {
     this.pictures = pictures;
@@ -301,7 +316,10 @@ export class Table {
         );
       }
     for (const e of this.store.encounters.values())
-      if (e.combatants.some((k) => k.summon?.by === c.id) && strays(e, this.sheet))
+      if (
+        (e.combatants.some((k) => k.summon?.by === c.id) && strays(e, this.sheet)) ||
+        (e.combatants.some((k) => k.character === c.id) && lapsed(e, this.sheet).length)
+      )
         void this.store
           .lock(`f/${e.id}`, async () => {
             const was = this.store.encounters.get(e.id);
@@ -313,14 +331,20 @@ export class Table {
   private sheet = (id: string) => this.store.characters.get(id);
   /** The encounter without whatever its characters no longer have called. Only while holding its lock. */
   private async settled(e: Encounter, notes: string[] = []): Promise<Encounter> {
-    const op = strays(e, this.sheet);
-    if (!op) return e;
+    const ops: Op[] = [strays(e, this.sheet) ?? [], lapsed(e, this.sheet)].flat();
+    if (!ops.length) return e;
     const w = this.world(e.combatants.flatMap((c) => c.character ?? []));
-    const out = act({ ...e, checks: checksOf(e, w.people) }, op, w);
-    notes.push(...out.notes);
-    const next = await this.store.putEncounter(out.e);
+    let now = e;
+    const chars: ReturnType<typeof act>['chars'] = [];
+    for (const op of ops) {
+      const out = act({ ...now, checks: checksOf(now, w.people) }, op, w);
+      notes.push(...out.notes);
+      chars.push(...out.chars);
+      now = out.e;
+    }
+    const next = await this.store.putEncounter(now);
     // when that ends the fight, the sheets stop counting turns too
-    for (const x of out.chars) await this.changePerson(x.id, x.f);
+    for (const x of chars) await this.changePerson(x.id, x.f);
     return next;
   }
   /** What this character has called: its stat block, and where it is in the encounter players see. */
@@ -371,6 +395,21 @@ export class Table {
     const others = [...this.store.encounters.values()].filter((o) => o.id !== id);
     const player = this.runs(c.ownerId) ? undefined : c.ownerId;
     return this.run(id, entering(this.fight(id), others, c, x, body, player));
+  }
+  /** On a strict map, what only a spell or a feature allows is up to the DM. */
+  private plainOnly(op: MapOp, m: BattleMap, c: Combatant) {
+    const flies = flightOf(c, c.character ? this.person(c.character) : undefined);
+    const no =
+      op.m === 'blink'
+        ? 'teleport'
+        : op.m === 'step' && op.through
+          ? 'pass through things'
+          : op.m === 'leap' && op.far
+            ? 'jump farther than usual'
+            : op.m === 'rise' && op.by > 0 && !m.tokens[c.id]?.height && !flies
+              ? 'fly'
+              : '';
+    if (no) throw new HttpError(409, `On this map, ask the DM to ${no === 'fly' ? 'let you fly' : `have you ${no}`}.`);
   }
   private save() {
     return this.store.lock('table', () => writeJson(this.file, this.saved));
@@ -1135,6 +1174,7 @@ export class Table {
           const moves = movesNow(now, now.map);
           if (moves === 'locked') throw new HttpError(409, 'The DM has paused movement.');
           if (moves === 'turns' && now.active !== id) throw new HttpError(409, 'It isn’t your turn.');
+          if (now.map.strict) this.plainOnly(op.map, now.map, c);
         },
         true,
       );

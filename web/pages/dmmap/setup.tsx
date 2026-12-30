@@ -113,6 +113,12 @@ export function Setup({
             />
           </Field>
           {check(
+            !!m.strict,
+            'Only you teleport people or let them through walls',
+            'Off: players do it themselves, for a spell or a feature. The log says who did.',
+            (strict) => ({ m: 'set', put: { strict } }),
+          )}
+          {check(
             m.memory,
             'Explored places stay on the map',
             'Dimmed, and without anyone who is there now.',

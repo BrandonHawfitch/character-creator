@@ -257,6 +257,9 @@ export interface Person {
   init: number;
   adv: boolean;
   speed: number;
+  /** other ways to get about, in feet */ fly?: number;
+  swim?: number;
+  /** their Strength score, for jumping */ str?: number;
   conditions: string[];
   exhaustion: number;
   concentration: string | null;
@@ -298,6 +301,9 @@ export function personOf(c: Character, s: Sheet): Person {
     init: s.initiative.value,
     adv: s.advantages.some((a) => a.on === 'initiative' && !a.dis) || always((s.initiative as { adv?: string[] }).adv),
     speed: s.speed.value,
+    ...(s.speeds.fly ? { fly: s.speeds.fly } : {}),
+    ...(s.speeds.swim ? { swim: s.speeds.swim } : {}),
+    str: s.scores.str.value,
     conditions: c.play.conditions,
     exhaustion: c.play.exhaustion,
     concentration: c.play.concentration?.name ?? null,

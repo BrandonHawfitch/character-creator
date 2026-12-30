@@ -715,7 +715,7 @@ function Party() {
 }
 
 const HP_WAYS = [
-  ['words', 'In words: healthy, hurt, bloodied, critical, down'],
+  ['words', 'In words: healthy, hurt, bloodied, down'],
   ['taken', 'Damage taken so far'],
   ['exact', 'Exact hit points'],
   ['none', 'Nothing'],

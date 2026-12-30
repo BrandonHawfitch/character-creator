@@ -150,8 +150,13 @@ export function playerView(
     (!c.hidden && (e.running || s.early || !!c.character || mapShown(e)) && (!sees || sees(c) || isPlace(e, c)));
   // someone who has left the group no longer tells you exactly how they are
   const team = (c: Combatant) => (e.map ? teamOf(e.map, c) : '');
+  // the shared screen is for everyone, so it is exact only while they are all on one side
+  const teams = new Set(e.combatants.flatMap((c) => (c.character ? [team(c)] : [])));
+  const together = teams.size === 1 && !teams.has('');
   const allied = (c: Combatant) =>
-    own(c) || (!e.ffa && (!mapShown(e) || !me)) || e.combatants.some((x) => own(x) && !!team(x) && team(x) === team(c));
+    own(c) ||
+    (!e.ffa && (me ? !mapShown(e) : !e.map || (together && !!c.character))) ||
+    e.combatants.some((x) => own(x) && !!team(x) && team(x) === team(c));
   // whoever will run a creature may read it before it comes in
   const outside = (c: Combatant) => (e.running && !!c.out) || inReserve(e, c);
   const seen = e.combatants.filter((c) => show(c) && !(outside(c) && !(own(c) && c.block)));
@@ -248,7 +253,7 @@ export function playerView(
           : how === 'taken'
             ? { hp: hp >= max ? '0' : `−${max - hp}` }
             : how === 'words'
-              ? { health: healthOf(hp, max) }
+              ? { health: allied(c) || healthOf(hp, max) !== 'critical' ? healthOf(hp, max) : 'bloodied' }
               : {}),
         ...(p && (mine || c.showAc) ? { ac: p.ac } : (mine || c.showAc) && c.block ? { ac: c.block.ac } : {}),
         ...(mine && c.block

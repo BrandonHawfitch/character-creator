@@ -150,6 +150,9 @@ Smaller choices that shape the rest:
 - **F11.3** Suggested choices: good picks are marked with a reason. One tap fills in a step or the whole character, keeps what was chosen, and can be undone. Works for every class, at every level, in both editions.
 - **F11.4** Quick view: a short first page of the sheet that follows the turn, conditions, hit points, what is left to spend, and distances on the map. It uses only what the player can see. Its ideas differ from each other and suit the moment.
 - **F11.4a** Players can keep favorites at the top of the sheet, in their own order, with or without assisted mode, and can switch the other ideas off.
+- **F11.4b** Anything that can be a favorite has its star beside it, wherever it is listed.
+- **F11.4c** Ability scores and saving throws are at the top of the sheet. Resting is one press away on every page of it; levelling up is in a menu. Panels fold and stay folded.
+- **F11.4d** Uses of features and items can be put back by hand, one at a time or all.
 - **F11.6** A tour on every main page points at its parts one after another. It is offered once and is always behind the question mark.
 - **F11.7** The whole guide can be read and searched in the app.
 - **F11.8** The app says which version and build it is. One button copies that, with the browser, system and recent errors, but no names or content, for a report.
@@ -171,6 +174,10 @@ Smaller choices that shape the rest:
 - **F13.3** The DM can show or hide any square for everyone, a group or one person. Separately from that, they can see the map exactly as any of them does, with the reason a square is seen or not.
 - **F13.4** The DM sets alliances during play, and sight changes at once.
 - **F13.5** Players move only with the arrow pad, never by touching the map: freely while exploring; in a fight on their turn, within their speed, with the feet left always shown. A step can be undone until it reveals something. The DM can move anyone, and pause or free movement.
+- **F13.5a** Besides walking, players can jump, fly up and down, teleport and pass through things. Feet are counted, a step can be undone, the log says what was done, and the DM can keep teleporting and passing through to themselves on a map.
+- **F13.5b** Players can see the range and area of a spell or attack on the map before using it, and put an area there that slows or blocks sight. It ends with their concentration.
+- **F13.5c** Players can put the controls away to look at the map, and tap anything they can see to read about it.
+- **F13.5d** Exact hit points are shown to allies only, on every screen. A DM who plays a character has a tab in which they see and do only what a player can.
 - **F13.6** What a player may not see never leaves the server, including the map's picture, names and the turn order.
 - **F13.7** Players join with a QR code or a six-letter code, choosing a profile and character.
 - **F13.8** The DM can show a map without a fight. Players then explore it together, without turns or counted feet, and the DM can pause movement. What players do while exploring is not taken back by the DM's undo.

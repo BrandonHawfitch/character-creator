@@ -78,7 +78,7 @@
   border-bottom: 0;
 }
 .act .rowname {
-  min-height: 28px;
+  min-height: 36px;
 }
 @media (max-width: 899px) {
   .act .rowname {
@@ -375,4 +375,25 @@
   gap: 0.8rem;
   color: var(--ink);
   text-decoration: none;
+}
+.spellcell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.spellcell .spellbtn {
+  border: 0;
+}
+.spellcell .star {
+  border: 0;
+  background: none;
+}
+.act .star {
+  border: 0;
+  background: none;
+}
+.fold.grp > summary h4 {
+  padding: 0;
 }

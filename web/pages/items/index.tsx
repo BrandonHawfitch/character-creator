@@ -1,4 +1,5 @@
 /** What you carry: what's in use and why it matters, attunement, then everything else by kind. */
+import * as K from '../../../shared/combat.ts';
 import { useMemo, useState } from 'preact/hooks';
 import { playActions } from '../../../shared/actions.ts';
 import { doAction } from '../../../shared/combat.ts';
@@ -229,9 +230,10 @@ function ItemDialog({
   attune: () => void;
   onClose: () => void;
 }) {
-  const { content, sheet, update } = useChar();
+  const { c, content, sheet, update } = useChar();
   const { say } = useApp();
   const { put } = useWear();
+  const spent = sheet.resources.filter((r) => r.id.startsWith(`${e.id}/`) && c.play.resourcesUsed[r.id]);
   const raw = content.items[e.item ?? ''];
   const it = resolveItem(e, content);
   const set = (p: Partial<InventoryEntry>, key = '') =>
@@ -281,6 +283,31 @@ function ItemDialog({
             ))}
           </select>
         </Field>
+      )}
+      {spent.length > 0 && (
+        <div class="row">
+          <span>
+            {spent
+              .map((r) => `${r.name}: ${Math.max(0, r.max - (c.play.resourcesUsed[r.id] ?? 0))} of ${r.max} left`)
+              .join('. ')}
+            .
+          </span>
+          <button
+            onClick={() => {
+              update((x) =>
+                K.resetUses(
+                  x,
+                  sheet,
+                  spent.map((r) => r.id),
+                ),
+              );
+              say(`${name} is back to full.`);
+            }}
+          >
+            <Icon n="undo" />
+            Reset its uses
+          </button>
+        </div>
       )}
       {it && <ItemView i={it} content={content} />}
       <Give e={e} onDone={onClose} />

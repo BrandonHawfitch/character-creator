@@ -1,7 +1,7 @@
 /** What a player’s device is sent of the map: only what they may see. */
 import type { Combatant, Encounter, Health } from '../fight/index.ts';
 import type { Loot } from '../supplies.ts';
-import { floorAt, type Thing } from './layers.ts';
+import { type Area, floorAt, type Thing } from './layers.ts';
 import {
   at,
   type BattleMap,
@@ -15,7 +15,7 @@ import {
   type WallKind,
   whereIs,
 } from './grid.ts';
-import { allowance, campOf, fallen, feetLeft, inHand, speedOf } from './moving.ts';
+import { allowance, campOf, fallen, feetLeft, flightOf, inHand, jumpOf, speedOf, walkerOf } from './moving.ts';
 import type { Sight } from './sight.ts';
 import type { Edition } from '../types.ts';
 
@@ -51,6 +51,10 @@ interface SeenArea {
   color: string;
   at: number[];
   smoke?: boolean;
+  slow?: boolean;
+  /** put here by one of this player's own */ mine?: string;
+  text?: string;
+  /** what being here is worth, in words */ gives?: string;
 }
 
 export interface SeenThing {
@@ -64,6 +68,7 @@ export interface SeenThing {
   fixed?: boolean;
   grab?: boolean;
   heals?: string;
+  text?: string;
   /** there is something in it, or to buy */ full?: boolean;
   /** only for someone beside it */ items?: Loot[];
   /** the shop or supply here, for someone beside it */ supply?: string;
@@ -87,6 +92,13 @@ export interface Mine {
   invisible?: boolean;
   /** invisible, but someone in sight noticed where they are */ noticed?: boolean;
   /** has tried to snatch something this turn */ tried?: boolean;
+  /** flying speed of their own */ fly?: number;
+  swim?: boolean;
+  /** how far they jump, with ten feet of run-up, from standing, and up */ jump: {
+    run: number;
+    stand: number;
+    high: number;
+  };
   /** why they can't move now */ why?: string;
 }
 
@@ -96,6 +108,8 @@ export interface MapView {
   edition: Edition;
   moves: Moves;
   /** no fight is on: feet and turns don't count */ exploring?: boolean;
+  /** no teleporting or passing through things without the DM */ strict?: boolean;
+  ceiling?: number;
   diagonals: BattleMap['diagonals'];
   /** the picture, sent square by square as squares are seen */
   image?: string;
@@ -160,11 +174,35 @@ export function viewMap(
   const visible = new Set(
     e.combatants.filter((c) => m.tokens[c.id] && (mine.includes(c.id) || sees(c))).map((c) => c.id),
   );
+  // only for counters everyone can see
+  const worth = (a: Area) => {
+    const t = a.gives && e.tallies?.find((x) => x.id === a.gives!.counter && x.show === 'all');
+    if (!t) return {};
+    const { alone, shared, start } = a.gives!;
+    const when = start ? 'start' : 'end';
+    return {
+      gives: `${t.name}: ${alone} if you ${when} your turn here alone, ${shared || 'nothing'} with a rival here too.`,
+    };
+  };
   const areas = (m.areas ?? [])
     .filter((a) => !a.hidden)
     .flatMap((a): SeenArea[] => {
       const l = a.at.filter((i) => level[i]);
-      return l.length ? [{ id: a.id, name: a.name, color: a.color, at: l, ...(a.smoke ? { smoke: true } : {}) }] : [];
+      return l.length
+        ? [
+            {
+              id: a.id,
+              name: a.name,
+              color: a.color,
+              at: l,
+              ...(a.smoke ? { smoke: true } : {}),
+              ...(a.slow ? { slow: true } : {}),
+              ...(a.text ? { text: a.text } : {}),
+              ...(a.by && mine.includes(a.by) ? { mine: a.by } : {}),
+              ...worth(a),
+            },
+          ]
+        : [];
     });
   // what is inside shows only from beside it
   const within = (t: Thing) =>
@@ -187,6 +225,7 @@ export function viewMap(
             ...(t.fixed ? { fixed: true } : {}),
             ...(t.grab ? { grab: true } : {}),
             ...(t.heals ? { heals: t.heals } : {}),
+            ...(t.text ? { text: t.text } : {}),
             ...(t.items?.length || t.supply ? { full: true } : {}),
             ...(within(t) ? { ...(t.items ? { items: t.items } : {}), ...(t.supply ? { supply: t.supply } : {}) } : {}),
           },
@@ -207,6 +246,8 @@ export function viewMap(
     edition: e.edition,
     moves,
     ...(e.running ? {} : { exploring: true }),
+    ...(m.strict ? { strict: true } : {}),
+    ...(m.ceiling !== undefined ? { ceiling: m.ceiling } : {}),
     diagonals: m.diagonals,
     ...(m.image ? { image: m.image.id } : {}),
     squares: level.reduce((t, v) => t + v, ''),
@@ -237,7 +278,7 @@ export function viewMap(
       const t = m.tokens[id];
       if (!c || !t) return [];
       const p = c.character ? people[c.character] : undefined;
-      const speed = speedOf(c, p);
+      const speed = speedOf(c, p, t);
       const turn = e.active === id;
       const why =
         moves === 'locked'
@@ -263,6 +304,9 @@ export function viewMap(
           dash: t.dash ?? 0,
           diag: t.diag ?? 0,
           prone: hasTag(c, p, 'Prone'),
+          jump: jumpOf(c, p),
+          ...(flightOf(c, p) ? { fly: flightOf(c, p) } : {}),
+          ...(walkerOf(e, c, t, p).swims ? { swim: true } : {}),
           back: !!t.path?.length,
           turn,
           ...(t.stealth ? { hiding: t.stealth } : {}),

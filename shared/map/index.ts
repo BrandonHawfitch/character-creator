@@ -7,3 +7,4 @@ export * from './kept.ts';
 export * from './view.ts';
 export * from './layers.ts';
 export * from './rooms.ts';
+export * from './aim.ts';

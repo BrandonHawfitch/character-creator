@@ -22,6 +22,7 @@ import {
   type Slot,
   type Spell,
 } from '../shared/types.ts';
+import { Fold } from './fold.tsx';
 import { useHelp } from './help.tsx';
 import { Chips, Dialog, Icon, Note, NumberInput, PickList, Prose, Segmented, Suggested, useApp } from './ui.tsx';
 
@@ -735,7 +736,8 @@ export function SpellPicker({ k, e, start = 'all' }: { k: Caster; e: Editing; st
     </span>
   );
   const top = shown.slice(0, 400);
-  let last = -1;
+  // the first level there is still something to choose from
+  const firstOpen = k.cantrips > n.cantrips ? 0 : n.spells < k.count ? 1 : -1;
   const row = (s: Spell, because?: string) => {
     const auto = granted.has(s.id) && !has(s);
     const on = mine.known.includes(s.id);
@@ -951,18 +953,40 @@ export function SpellPicker({ k, e, start = 'all' }: { k: Caster; e: Editing; st
           some.
         </Note>
       )}
-      <ul>
-        {top.map((s) => {
-          const head = s.level !== last;
-          last = s.level;
-          return (
-            <li key={s.id}>
-              {head && <h4 style={{ margin: '1rem 0 .3rem' }}>{levelName(s.level)}</h4>}
-              {row(s)}
-            </li>
-          );
-        })}
-      </ul>
+      {[...new Set(top.map((s) => s.level))].map((l) => {
+        const here = top.filter((s) => s.level === l);
+        const got = here.filter(has).length;
+        const ul = (
+          <ul>
+            {here.map((s) => (
+              <li key={s.id}>{row(s)}</li>
+            ))}
+          </ul>
+        );
+        // someone who searches wants to see what was found; a long list starts folded
+        return q || level !== '' || top.length <= 30 ? (
+          <section key={l}>
+            <h4 style={{ margin: '1rem 0 .3rem' }}>{levelName(l)}</h4>
+            {ul}
+          </section>
+        ) : (
+          <Fold
+            key={`${l} ${only}`}
+            id={`learn ${k.id} ${l}`}
+            class="spellfold"
+            open={l === firstOpen}
+            title={<h4>{levelName(l)}</h4>}
+            note={
+              <small>
+                {got > 0 && <b>{got} chosen, </b>}
+                {here.length} to choose from
+              </small>
+            }
+          >
+            {ul}
+          </Fold>
+        );
+      })}
       {list.length > 0 && !shown.length && <Note>No spells match those filters.</Note>}
       {open && (
         <Dialog title={open.name} onClose={() => setOpen(null)}>

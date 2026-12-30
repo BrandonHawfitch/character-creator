@@ -49,7 +49,7 @@ It is also asked how well you know the game. **Help me along** switches on the [
 - A class shows its whole table, level by level. A subclass, species, background, feat or spell opens with everything it does.
 - Wherever you choose equipment, each item shows its damage or AC, what it would be for you, and words such as Heavy or Finesse. Hover over a word or tap it to read what it means, or press the round **i** for everything about the item. Lists of weapons can be narrowed to, for example, only light ones.
 - Starting equipment can be taken once, and handed back to choose again.
-- **Level up** asks only for what the new level brings.
+- **Level up** is behind the three dots at the top of the sheet, with **Edit choices**. It asks only for what the new level brings.
 
 **Bringing a character from another sheet.** Press **Import** on the characters page and choose a sheet that was filled in on a computer: the official fillable PDFs, a PDF from D&D Beyond, another PDF whose text can be selected, or a Word, text, Markdown or web page file. If the sheet could be for either version of the rules, you are asked. The character opens at **Review**, with a list of what to check:
 
@@ -78,13 +78,19 @@ Three kinds of help, each with its own switch in **Settings**. None of them ever
 
 The advice goes by what you can see yourself. It never gives away a hidden creature or a monster's hit points. It is a rule of thumb, and **Play** still has everything you can do.
 
+**Ability scores** and saving throws. They stand at the top of your sheet; tap one to roll it. **Skills** has the rest. Panels fold away when you press their heading, and stay the way you left them.
+
 **Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
 
-**Favorites** are your own short list of attacks, spells and abilities, at the top of **Play** and of the Quick view. Press **Choose favorites to keep up here** and tap the star beside whatever you use often, then put them in the order you like. Anything used up stays in its place and says so.
+**Shove** and **Grapple** stand with your attacks. The **Spells** tab has your spell slots beside each level: tap one to use it or get it back.
+
+**Uses.** Tap the squares beside a feature or an item under **What you have left** to use it or get one use back. **Reset all of these** fills everything up, and **Reset its uses**, in the details of one thing, only that.
+
+**Favorites** are your own short list of attacks, spells and abilities, at the top of **Play** and of the Quick view. Tap the star beside any attack, spell or ability, wherever you see it, or press **Choose favorites to keep up here** to pick several and put them in the order you like. Anything used up stays in its place and says so.
 
 **Effects.** Enlarge, Rage, Bless and the like count on every attack they apply to, also fists, claws and an armorer's gauntlets, while they are listed under **Effects on you**. Press an attack to see where each number comes from. When someone else casts one on you, switch it on there yourself. For the other half of Enlarge/Reduce, choose **Reduce**.
 
-**Resting.** Press **Rest** and choose. It says beforehand what a short or long rest would bring back. Afterwards you see what did come back and what ended, and below that **What you can change now**: prepared spells, spell slots from Arcane Recovery, an armor model, a weapon to master, or whatever else your features let you choose again. Change what you like, or just press **Done**. When the DM gives everyone a rest, the same report waits on your sheet. A few features only the text knows about are listed as a reminder.
+**Resting.** Press **Rest**, at the top of every page of the sheet, and choose. It says beforehand what a short or long rest would bring back. Afterwards you see what did come back and what ended, and below that **What you can change now**: prepared spells, spell slots from Arcane Recovery, an armor model, a weapon to master, or whatever else your features let you choose again. Change what you like, or just press **Done**. When the DM gives everyone a rest, the same report waits on your sheet. A few features only the text knows about are listed as a reminder.
 
 **Summoning.** Cast a spell such as Summon Construct, Conjure Animals or Find Familiar and choose what comes. During a fight or on a map, the DM is told and adds it; from then on you play it. **Summoned**, on the same tab, lists what you called. **What it can do** has its numbers, worked out for you and the spell slot, and **Send away** ends it. It is gone when it drops to 0 hit points, and for most spells when you stop concentrating.
 
@@ -102,6 +108,15 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
 
 - **Table** is what the DM is showing everyone. Beside it are the turn order, where you roll initiative and end your turn, and the party.
 - **Map** shows what your character sees. Drag or pinch to look around; that never moves you. The arrow pad does: freely while exploring, and in a fight on your turn, with the feet you have left beside it. You can take steps back until one reveals something.
+- **Map only** puts the controls away to look at the whole map. They come back with **Show the controls**, and by themselves when your turn starts.
+- **Jump, fly…** has the other ways to move:
+  - **Jump** in a straight line over a gap, rough ground or a friend. How far depends on your Strength and on whether you moved 10 feet first.
+  - **Fly** goes up and down. In the air, the ground doesn't slow you and you pass over whoever is below.
+  - **Teleport** takes you to any square you can see within the distance you set, and uses no movement. Spend the spell or feature on your sheet.
+  - **Pass through things** lets you walk through walls and creatures until the end of your turn, for when you are ethereal, say.
+  - The app doesn't check that you have a spell for it, but the log tells the DM. The feet are counted, and **Undo step** takes it back.
+- **Ranges** shows how far your spells and attacks reach and what they would cover. Tap the map to aim, and it names who is caught. **Show on the map**, in a spell's or attack's details, does the same. **Put it on the map** leaves an area there for everyone, such as a Web that slows whoever walks in or a Fog Cloud nobody sees through. It goes when you stop concentrating, or when you tap it and take it off.
+- **Tap anything** to read about it: an area and what it gives, an object, the ground, or someone and their conditions.
 - **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door.
 - **My actions**, on the map, opens your character sheet, where everything you can do has a button under **Play**. Attacks and spells roll there, and once you use something the DM sees it.
 - **Look at** a chest, a pile or a shop beside you to see what is in it, and take or buy from it.
@@ -109,7 +124,7 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
 - The **book** opens the **Handbook**: rules and notes the DM shared, with a search over all of them.
 - The **envelope** holds everything the DM sent you, and is where you write to them.
 
-**When you're out of a fight,** you may still have a say. If the DM lets the audience take part, your **Table** and **Map** pages show what you can choose from. Pick one, and who or where it's for. You can change your mind until the DM makes one of them happen. The DM can also hand you a creature to play, whether you're out or not. It needs no character sheet: what it can do is on your **Table** and **Map** pages, with buttons to roll its attacks and to tick off what it has used. On its turn, move it with the arrow pad and end the turn.
+**When you're out of a fight,** you may still have a say. If the DM lets the audience take part, a card says **You can still take part** on whatever page you are, each round until you chose. Your **Table** and **Map** pages show it too. Pick one, and who or where it's for. You can change your mind until the DM makes one of them happen. The DM can also hand you a creature to play, whether you're out or not. It needs no character sheet: what it can do is on your **Table** and **Map** pages, with buttons to roll its attacks and to tick off what it has used. On its turn, move it with the arrow pad and end the turn.
 
 ## Running a game
 
@@ -120,7 +135,7 @@ Only DMs of the open campaign see the **DM screen**.
 - **Maps:** maps that stand on their own, for exploring without a fight.
 - **Shops:** things to buy, or to take for free. See [below](#shops-and-supplies).
 - **Table:** what everyone is shown, on a big screen and on their own devices. See [below](#the-table-and-who-sees-what).
-- **Table settings:** what players may see.
+- **Table settings:** what players may see. Exact hit points are only ever for allies; about everyone else, players learn at most healthy, hurt, bloodied or down, and the shared table says no more than that unless all characters are on one side.
 - **Handbook** (the book at the top of every page): documents for players. See [below](#the-handbook).
 
 Characters in a fight are the real ones: damage shows on the player's own sheet, and the other way round. Players follow along under **Table**, where they can roll initiative, end their turn and suggest damage. A character starts concentrating by casting the spell on their own sheet.
@@ -176,19 +191,19 @@ On your own map an unseen creature is faint, with a dashed ring. Select it to op
 - **Time for a character's turn**, under **Table settings**, counts down for everyone and warns at 10 seconds. It never ends a turn by itself, and monsters have no limit. Click the clock in a fight, or **More > Time for a turn…**, to change it at any moment for that fight, or to give one turn longer. **+30 s** does that with one press.
 - **Knock out** takes someone out of the fight and off the map with at least 1 hit point, and notes their place. It is offered when a character drops to 0 in a free-for-all, and is otherwise under **More**. They can go on watching: everything you haven't hidden, or only what everyone still in can see (**Table settings**).
 - **Finished**, under **More**, is for a race: whoever gets there leaves the fight with the best place that is left, and takes along what they carry.
-- **More > The audience…** lets those who are out take part. Write down what they can choose from, such as a healing crate, a gust or a spotlight, or keep the three that are there. Each says whether it is for a creature or a square, and can put a condition on one or an object on the other. Once a round they choose on their phones, and a bar in the fight shows you what they want, the most wanted first. Press one to do it: the crate lands, the condition goes on, and everyone is told. What it does beyond that is up to you.
+- **More > The audience…** lets those who are out take part. Write down what they can choose from, such as a healing crate, a gust or a spotlight, or keep the three that are there. Each says whether it is for a creature or a square, and can put a condition on one or an object on the other. Once a round they choose on their phones, and a bar in the fight shows you what they want, the most wanted first. If someone is out and there is no audience yet, that bar offers **Let them take part**. Press one to do it: the crate lands, the condition goes on, and everyone is told. What it does beyond that is up to you.
 - **Played by** hands a creature to a player, or to several who share it. It is there when you add the creature, and later when you select it. They read what it can do, move it on their own map on its turn, use its powers and end its turn, and suggest its damage, which you accept as usual. It needs no character sheet and never appears among the characters.
 - **In reserve** keeps creatures ready without having them in the fight. Tick it when you add one, or choose **Keep in reserve** under **More** once it is selected. They wait below the turn order until you press **Bring in**. A player who runs one can read it while it waits. **Ready for another fight** heals creatures and gives them back what they used.
 - **Always acts on this initiative**, under **Add > Quick**, is for a lair, a trap or the place itself. It is never rolled and goes last in a tie. Players see its name in the turn order unless you hide it.
 - **Point at a square**, on the map's **Move** tab, shows a ring for a few seconds: to everyone, to those selected, or to characters within 30 or 60 ft.
-- **Height in feet** is under **On the map** once someone is selected. It counts for distances, and someone high enough passes over others and rough ground. **Setup > Rules on this map** has a limit.
+- **Height in feet** is under **On the map** once someone is selected. It counts for distances, and someone high enough passes over others and rough ground. **Setup > Rules on this map** has a limit. **Only you teleport people or let them through walls**, there too, keeps those ways of moving to yourself.
 - **Counters**, under **More** in a fight, count anything: one number for each character, or one for everyone. You choose who sees them. Select someone and press **Count** to change theirs.
 - **Add > From parts** puts a creature together from a parts list, such as a golem from a frame, a core and a weapon. Import the list once, send all the parts to players' phones as a handout, then choose what they built and how well, and who runs it. It joins the fight with its hit points, AC, speed and attacks, and that player sees them on their **Table** and **Map** pages. The file is described in [CONTENT-FORMAT](CONTENT-FORMAT.md).
 - **New event**, on the **Party** page, brings back everything that works once per event. Hit points and conditions only if you tick them.
 
 **The Areas tab** on the DM's map has four more tools:
 
-- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way.
+- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way, and **Difficult terrain** slows whoever walks there. **What players read when they tap it** is for whatever they should know; objects have it too.
 - **Falling floor** splits the map into tiles. A tile turns red as a warning, and falls later. Choose how big the tiles are and how they turn red, then lay the floor.
   - **Which tiles turn red?** **Edges first** eats the map from the outside, **Random tiles** picks them by chance, **Edges and random** does both, and with **Only my picks** nothing turns red by itself. Set how many random tiles, and every how many rounds the outer ring.
   - **When do red tiles fall?** With **Each round**, red tiles fall as a round begins and the next ones turn red. With **When I say**, you press the buttons.
@@ -209,7 +224,7 @@ On your own map an unseen creature is faint, with a dashed ring. Select it to op
 **DM screen > Tournament** runs an evening of several games. Choose who takes part, then add rounds or paste a whole program. Players see nothing until you tick **Open for players**; of a round marked **Secret** they are told only that there is one more, until you reveal it.
 
 1. **The game.** Open the vote. Each vote is a ticket, and **Draw** picks one of them while everyone watches. If all agree, it is certain. Or choose a game yourself.
-2. **Bets.** Players bet on who comes 1st or in the top 3, or on a team (which pays more the more teams there are), and can wager against each other.
+2. **Bets.** Players tap how many to bet, then confirm, and read back what is in. They bet on who comes 1st or in the top 3, or on a team (which pays more the more teams there are), and can wager against each other.
 3. **The result.** Give places by hand or fill them in from a fight. Points, bets and wagers are settled together. **Correct it** works everything out again.
 
 Players have their own page under **Table > Tournament** with their points, tokens, secret pick and history. Nobody else sees their tokens, votes or bets, except DMs. **Show on the table** puts the vote, the draw and the standings there. Points, prices and payouts are under **More > Rules and payouts**. There you also choose what the tokens to bet are called, and what players call the round they secretly pick to count double. Either can be left out: untick both and it is only votes and points. Everything is kept in `data/tournament.json`.
@@ -223,6 +238,7 @@ A new document is only yours. **Share** it with everyone, or with some players, 
 ### The table, and who sees what
 
 - **The DM** sees and controls everything. **What players see** shows the table, or any player's own device as they see it. It is only to look at: nothing done there changes anything.
+- **A DM who plays a character too** presses **Play my character**, in the menu under their name. It opens a second tab where they are a player: they see only what their character sees, and move and act like anyone else. The first tab stays the DM's.
 - **The table** is one shared view that the DM controls. The big screen and every player's **Table** page show the same thing.
 - **A player's own device** also has what is theirs: their sheet, the turn order with their own actions, the party, their own map and their inbox.
 

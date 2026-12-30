@@ -44,6 +44,7 @@ export interface Body {
 export interface Walker extends Body {
   crawling?: boolean;
   diag?: number;
+  /** water doesn't slow them */ swims?: boolean;
 }
 
 export interface Step {
@@ -77,14 +78,23 @@ const above = (a: Body, b: Body) =>
 export const sharing = (w: Body, others: Body[]) =>
   others.find((o) => o.id !== w.id && !o.down && touch(w, o) && !above(w, o));
 
-/** One step, by the rules for moving on a grid. */
+const roughs = new WeakMap<object, Set<number>>();
+/** Squares that an area makes difficult. */
+const roughOf = (g: Pick<Grid, 'areas'>) => {
+  if (!g.areas?.some((a) => a.slow)) return undefined;
+  let s = roughs.get(g.areas);
+  if (!s) roughs.set(g.areas, (s = new Set(g.areas.flatMap((a) => (a.slow ? a.at : [])))));
+  return s;
+};
+
+/** One step, by the rules for moving on a grid. Through: walls and creatures don't stop them, thanks to a spell or a feature. */
 export function stepTo(
   g: Grid,
   w: Walker,
   dx: number,
   dy: number,
   others: Body[],
-  o: { edition: Edition; diagonals: BattleMap['diagonals'] },
+  o: { edition: Edition; diagonals: BattleMap['diagonals']; through?: boolean },
 ): Step {
   const no = (why: string): Step => ({ ok: false, cost: 0, why });
   const p = planOf(g);
@@ -96,7 +106,7 @@ export function stepTo(
     squaresOf(to, w.size).every(([x, y]) => (g.fell ? g.fell[at(g, x, y)] === 'o' : floorAt(g, x, y) === 'o'))
   )
     return no('The floor is gone there.');
-  for (const [x, y] of squaresOf(w, w.size)) {
+  for (const [x, y] of o.through ? [] : squaresOf(w, w.size)) {
     if (rock(p, x + dx, y + dy)) return no('Something solid is in the way.');
     if (!dx || !dy) {
       if (side(p, x, y, dx, dy) & 2) {
@@ -118,9 +128,14 @@ export function stepTo(
       return no('You can’t cut that corner.');
   }
   const here = others.filter((b) => b.id !== w.id && touch(to, b) && !above(to, b));
-  if (here.some((b) => against(b, w) && !b.down && Math.abs(b.size - w.size) < 2)) return no('An enemy is in the way.');
+  if (!o.through && here.some((b) => against(b, w) && !b.down && Math.abs(b.size - w.size) < 2))
+    return no('An enemy is in the way.');
   const slow =
-    (!w.height && squaresOf(to, w.size).some(([x, y]) => 'dw'.includes(g.ground[at(g, x, y)]))) ||
+    (!w.height &&
+      squaresOf(to, w.size).some(([x, y]) => {
+        const k = g.ground[at(g, x, y)];
+        return k === 'd' || (k === 'w' && !w.swims) || roughOf(g)?.has(at(g, x, y));
+      })) ||
     here.some((b) => o.edition === '2014' || against(b, w));
   const base = dx && dy && o.diagonals === 'alternate' && (w.diag ?? 0) % 2 === 1 ? 10 : 5;
   return {
@@ -128,6 +143,60 @@ export function stepTo(
     cost: base * (1 + Number(slow) + Number(!!w.crawling)),
     ...(here.some((b) => !b.down) ? { shared: true } : {}),
   };
+}
+
+const distance = (dx: number, dy: number, diagonals: BattleMap['diagonals']) => {
+  const [a, b] = [Math.abs(dx), Math.abs(dy)];
+  return 5 * (Math.max(a, b) + (diagonals === 'alternate' ? Math.floor(Math.min(a, b) / 2) : 0));
+};
+/** Whether they fit there: on the map, with something to stand on, and nobody in the way. */
+function room(g: Grid, w: Body, others: Body[]): string | undefined {
+  if (w.x < 0 || w.y < 0 || w.x + w.size > g.cols || w.y + w.size > g.rows) return 'That’s off the map.';
+  const p = planOf(g);
+  const l = squaresOf(w, w.size);
+  if (l.some(([x, y]) => rock(p, x, y))) return 'Something solid is in the way.';
+  if (!w.height && l.every(([x, y]) => (g.fell ? g.fell[at(g, x, y)] === 'o' : floorAt(g, x, y) === 'o')))
+    return 'The floor is gone there.';
+  return sharing(w, others) ? 'Someone is in that space.' : undefined;
+}
+/** A long jump in a straight line: over gaps, rough ground and friends, but not through walls or enemies. */
+export function leapTo(
+  g: Grid,
+  w: Walker,
+  to: [number, number],
+  others: Body[],
+  o: { edition: Edition; diagonals: BattleMap['diagonals']; feet: number },
+): Step {
+  const no = (why: string): Step => ({ ok: false, cost: 0, why });
+  if (w.height) return no('You’re already in the air.');
+  if (w.crawling) return no('Stand up first.');
+  const [dx, dy] = [to[0] - w.x, to[1] - w.y];
+  if (!dx && !dy) return no('Choose another square.');
+  const cost = distance(dx, dy, o.diagonals);
+  if (cost > o.feet) return no(`That’s ${cost} feet, and you can jump ${o.feet}.`);
+  const why = room(g, { ...w, x: to[0], y: to[1] }, others);
+  if (why) return no(why);
+  // in the air, the ground doesn't matter
+  const air: Grid = { cols: g.cols, rows: g.rows, walls: g.walls, ground: g.ground.replace(/[^#]/g, '.') };
+  const n = Math.max(Math.abs(dx), Math.abs(dy));
+  let at_ = { x: w.x, y: w.y };
+  for (let i = 1; i <= n; i++) {
+    const x = w.x + Math.round((dx * i) / n);
+    const y = w.y + Math.round((dy * i) / n);
+    const s = stepTo(air, { ...w, ...at_ }, x - at_.x, y - at_.y, others, o);
+    if (!s.ok) return no(s.why!);
+    at_ = { x, y };
+  }
+  return { ok: true, cost };
+}
+/** From one square to another without anything between them mattering. */
+export function blinkTo(g: Grid, w: Body, to: [number, number], others: Body[], feet?: number): Step {
+  const no = (why: string): Step => ({ ok: false, cost: 0, why });
+  if (to[0] === w.x && to[1] === w.y) return no('Choose another square.');
+  const far = 5 * Math.max(Math.abs(to[0] - w.x), Math.abs(to[1] - w.y));
+  if (feet !== undefined && far > feet) return no(`That’s ${far} feet away, and you can teleport ${feet}.`);
+  const why = room(g, { ...w, x: to[0], y: to[1] }, others);
+  return why ? no(why) : { ok: true, cost: 0 };
 }
 
 /** Doors someone could reach from where they stand. */
@@ -153,7 +222,7 @@ export function reach(
   w: Walker,
   feet: number,
   others: Body[],
-  o: { edition: Edition; diagonals: BattleMap['diagonals'] },
+  o: { edition: Edition; diagonals: BattleMap['diagonals']; through?: boolean },
 ): Map<number, number> {
   const best = new Map<string, number>();
   const out = new Map<number, number>();
@@ -182,8 +251,35 @@ export function reach(
   return out;
 }
 
-export const speedOf = (c: Combatant, p?: Person) =>
-  p ? p.speed : Math.max(0, ...[...(c.block?.speed ?? '').matchAll(/(\d+)\s*(?:ft|feet)/gi)].map((m) => Number(m[1])));
+/** In the air, a flying speed counts, if they have one. */
+export const speedOf = (c: Combatant, p?: Person, t?: Pick<Token, 'height'>) =>
+  p
+    ? p.speed && t?.height
+      ? Math.max(p.speed, p.fly ?? 0)
+      : p.speed
+    : Math.max(0, ...[...(c.block?.speed ?? '').matchAll(/(\d+)\s*(?:ft|feet)/gi)].map((m) => Number(m[1])));
+
+/** The flying speed someone has of their own, if any. */
+export const flightOf = (c: Combatant, p?: Person): number =>
+  p ? (p.fly ?? 0) : Number(/fly\D{0,3}(\d+)/i.exec(c.block?.speed ?? '')?.[1] ?? 0);
+const swims = (c: Combatant, p?: Person) => (p ? !!p.swim : /swim/i.test(c.block?.speed ?? ''));
+/** How far someone jumps: with ten feet of run-up, from standing, and up. */
+export const jumpOf = (c: Combatant, p?: Person) => {
+  const str = p ? (p.str ?? 10) : (c.block?.scores.str ?? 10);
+  const five = (n: number) => Math.max(5, Math.floor(n / 5) * 5);
+  return { run: five(str), stand: five(str / 2), high: Math.max(0, 3 + Math.floor((str - 10) / 2)) };
+};
+export const walkerOf = (s: Scene, c: Combatant, t: Token, p?: Person): Walker => ({
+  id: c.id,
+  x: t.x,
+  y: t.y,
+  size: sizeOf(c, t),
+  foe: c.side === 'foe',
+  height: t.height,
+  camp: campOf(s, c),
+  diag: t.diag,
+  ...(swims(c, p) ? { swims: true } : {}),
+});
 
 export const allowance = (t: Token, speed: number) => speed * (1 + (t.dash ?? 0)) + (speed ? (t.extra ?? 0) : 0);
 

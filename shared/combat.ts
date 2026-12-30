@@ -257,6 +257,16 @@ export function useResource(c: Character, s: Sheet, id: string, delta: number): 
   );
 }
 
+/** Gives back every use of these, whatever would normally bring them back. Without a list: of everything. */
+export function resetUses(c: Character, s: Sheet, ids?: string[]): Character {
+  const list = s.resources.filter((r) => (!ids || ids.includes(r.id)) && (c.play.resourcesUsed[r.id] ?? 0) > 0);
+  if (!list.length) return c;
+  return play(
+    c,
+    { resourcesUsed: { ...c.play.resourcesUsed, ...Object.fromEntries(list.map((r) => [r.id, 0])) } },
+    `Reset by hand: ${list.map((r) => r.name).join(', ')}.`,
+  );
+}
 export function toggleBuff(c: Character, s: Sheet, content: Content, id: string): { c: Character; note?: string } {
   const b = s.buffs.find((x) => x.id === id) ?? content.buffs[id];
   if (!b) return { c };

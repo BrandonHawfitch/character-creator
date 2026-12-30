@@ -183,10 +183,9 @@ const initials = (n: string) => {
   return w.length > 1 ? (w[0][0] + (/^\d+$/.test(last) ? last : last[0])).toUpperCase().slice(0, 3) : n.slice(0, 2);
 };
 const fillOf = (p: Piece) => p.color ?? (p.foe ? '#9c3a2c' : p.mine ? '#1f6a8c' : '#3a7a56');
-const LEFT: Record<string, number> = { healthy: 1, hurt: 0.7, bloodied: 0.35, critical: 0.15, down: 0 };
 const share = (p: Piece) => {
   const m = /^(-?\d+)(?:\+\d+)?\/(\d+)$/.exec(p.hp ?? '');
-  return m ? Math.max(0, Math.min(1, Number(m[1]) / Math.max(1, Number(m[2])))) : p.health ? LEFT[p.health] : 1;
+  return m ? Math.max(0, Math.min(1, Number(m[1]) / Math.max(1, Number(m[2])))) : 1;
 };
 
 interface Cam {
@@ -784,6 +783,20 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
         g.fillRect(px - bw / 2 - 1, py + R - bh - 1, bw + 2, bh + 2);
         g.fillStyle = life <= 0.5 ? '#ff6a4d' : '#7ad48c';
         g.fillRect(px - bw / 2, py + R - bh, bw * life, bh);
+      }
+      // how others are doing is only a word, so it is only a mark: never a bar that could be measured
+      else if (!p.hp && (p.health === 'bloodied' || p.health === 'critical') && z > 12) {
+        const d = Math.max(4, z / 9);
+        const [hx, hy] = [px - R * 0.72, py - R * 0.55];
+        g.beginPath();
+        g.moveTo(hx, hy - d * 1.5);
+        g.quadraticCurveTo(hx + d * 1.3, hy, hx, hy + d);
+        g.quadraticCurveTo(hx - d * 1.3, hy, hx, hy - d * 1.5);
+        g.fillStyle = '#e2321f';
+        g.fill();
+        g.strokeStyle = '#fff';
+        g.lineWidth = Math.max(1.2, z / 30);
+        g.stroke();
       }
       if (p.tags.length && z > 18) {
         const d = Math.max(7, z / 6);

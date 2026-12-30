@@ -3,7 +3,7 @@ import { spotsFor } from '../../../shared/worn.ts';
 import { useWear } from '../items/worn.tsx';
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
-import type { PlayAction } from '../../../shared/actions.ts';
+import type { PlayAction, Standard } from '../../../shared/actions.ts';
 import { type Castable, readySpells } from '../../../shared/ready.ts';
 import * as K from '../../../shared/combat.ts';
 import { mod, resolveItem, signed } from '../../../shared/engine.ts';
@@ -14,6 +14,11 @@ import { plainText, Term } from '../../tips.tsx';
 import { called, summonsOf } from '../../../shared/summon.ts';
 import { uid } from '../../../shared/util.ts';
 import { type Choice, WhichOne } from './called.tsx';
+import { Star } from './star.tsx';
+import { aimOfSpell } from '../../../shared/map/index.ts';
+import { OnMap } from '../mapaim.tsx';
+import { SlotPips } from './status.tsx';
+import { Fold } from '../../fold.tsx';
 import { Dialog, Field, Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 export type { Castable };
@@ -37,7 +42,17 @@ export const useWord = (a: PlayAction) =>
               : `Use, roll ${a.roll}`
             : 'Use';
 
-export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void; onHit: () => void }) {
+export function AttackRow({
+  a,
+  onInfo,
+  onHit,
+  star,
+}: {
+  a: Attack;
+  onInfo: () => void;
+  onHit: () => void;
+  /** with a star to keep it at hand */ star?: boolean;
+}) {
   const { dice } = useApp();
   const { c, content } = useChar();
   const { put } = useWear();
@@ -96,6 +111,7 @@ export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void;
         </small>
       </div>
       <div class="actbtns">
+        {star && <Star k={`atk:${a.id}`} name={a.name} />}
         {(m || a.adv || a.dis) && (
           <span
             class="flag"
@@ -119,6 +135,43 @@ export function AttackRow({ a, onInfo, onHit }: { a: Attack; onInfo: () => void;
           <small>Damage</small>
           {a.damage}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Something anyone can do with one of their attacks. */
+export function BasicRow({ b, onOpen }: { b: Standard; onOpen: () => void }) {
+  const { roll } = useApp();
+  const { sheet } = useChar();
+  const stat = b.check ? sheet.skills[b.check] : undefined;
+  return (
+    <div class="act">
+      <div class="actname">
+        <button class="rowname" onClick={onOpen} data-tip={b.text} data-tip-more aria-label={`${b.name}. Read it`}>
+          <b>{b.name}</b>
+        </button>
+        <small>
+          Instead of an attack.{' '}
+          {b.dc ? `Strength or Dexterity save DC ${b.dc}` : 'Your Athletics against its Athletics or Acrobatics'}
+        </small>
+      </div>
+      <div class="actbtns">
+        <Star k={`std:${b.name}`} name={b.name} />
+        {stat ? (
+          <button
+            class="rollbtn hit"
+            aria-label={`${b.name}: roll Athletics, ${signed(stat.value)}`}
+            onClick={() => roll(stat, `${b.name}: Athletics`)}
+          >
+            <small>Roll</small>
+            {signed(stat.value)}
+          </button>
+        ) : (
+          <button class="use" aria-label={`${b.name}. Read it`} onClick={onOpen}>
+            Use
+          </button>
+        )}
       </div>
     </div>
   );
@@ -183,6 +236,7 @@ export function ActRow({
         )}
       </div>
       <div class="actbtns">
+        <Star k={`act:${a.key}`} name={a.name} />
         {a.attack !== undefined && !a.on && (
           <button
             class="rollbtn hit"
@@ -201,13 +255,78 @@ export function ActRow({
   );
 }
 
-export function SpellRows({ list, onCast }: { list: Castable[]; onCast: (x: Castable) => void }) {
+export function SpellRows({
+  list,
+  onCast,
+  folds,
+}: {
+  list: Castable[];
+  onCast: (x: Castable) => void;
+  /** each level folds away, with its slots beside it */ folds?: boolean;
+}) {
   const { c, sheet } = useChar();
   return (
     <>
       {[...new Set(list.map((x) => x.spell.level))].map((l) => {
         const free = l ? (sheet.slots[l - 1] ?? 0) - (c.play.slotsUsed[l] ?? 0) : 0;
-        return (
+        const here = list.filter((x) => x.spell.level === l);
+        const grid = (
+          <div class="spellgrid">
+            {here.map((x) => {
+              const s = x.spell;
+              const k = sheet.casters.find((y) => y.id === x.classId);
+              const d = K.spellDice(s, Math.max(1, s.level), sheet.level, k ? sheet.mods[k.ability] : 0);
+              return (
+                <div class="spellcell" key={s.id}>
+                  <button
+                    class="spellbtn"
+                    onClick={() => onCast(x)}
+                    data-tip={plainText(s.text)}
+                    data-tip-title={s.name}
+                    data-tip-more
+                    aria-label={`Cast ${s.name}`}
+                  >
+                    <b>{s.name}</b>
+                    <small>
+                      {[
+                        s.range,
+                        d && `${d}${s.damageType ? ` ${s.damageType.toLowerCase()}` : s.heals ? ' healing' : ''}`,
+                        s.save && `${s.save.slice(0, 3)} save`,
+                        s.concentration && 'conc.',
+                        x.ritualOnly ? 'ritual only' : s.ritual && 'ritual',
+                        x.note,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
+                  </button>
+                  <Star k={`spell:${s.id}`} name={s.name} />
+                </div>
+              );
+            })}
+          </div>
+        );
+        return folds ? (
+          <Fold
+            key={l}
+            id={`spells ${l}`}
+            class="spellfold"
+            title={
+              <h4>
+                {levelName(l)} <small>{here.length}</small>
+              </h4>
+            }
+            note={
+              l > 0 && (
+                <span class="slots_" onClick={(e) => e.preventDefault()}>
+                  <SlotPips level={l} />
+                </span>
+              )
+            }
+          >
+            {grid}
+          </Fold>
+        ) : (
           <div class="spelllv" key={l}>
             <h5>
               {levelName(l)}
@@ -218,40 +337,7 @@ export function SpellRows({ list, onCast }: { list: Castable[]; onCast: (x: Cast
                 </small>
               )}
             </h5>
-            <div class="spellgrid">
-              {list
-                .filter((x) => x.spell.level === l)
-                .map((x) => {
-                  const s = x.spell;
-                  const k = sheet.casters.find((y) => y.id === x.classId);
-                  const d = K.spellDice(s, Math.max(1, s.level), sheet.level, k ? sheet.mods[k.ability] : 0);
-                  return (
-                    <button
-                      class="spellbtn"
-                      key={s.id}
-                      onClick={() => onCast(x)}
-                      data-tip={plainText(s.text)}
-                      data-tip-title={s.name}
-                      data-tip-more
-                      aria-label={`Cast ${s.name}`}
-                    >
-                      <b>{s.name}</b>
-                      <small>
-                        {[
-                          s.range,
-                          d && `${d}${s.damageType ? ` ${s.damageType.toLowerCase()}` : s.heals ? ' healing' : ''}`,
-                          s.save && `${s.save.slice(0, 3)} save`,
-                          s.concentration && 'conc.',
-                          x.ritualOnly ? 'ritual only' : s.ritual && 'ritual',
-                          x.note,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    </button>
-                  );
-                })}
-            </div>
+            {grid}
           </div>
         );
       })}
@@ -377,6 +463,10 @@ export function CastDialog({
           )}
         </div>
       )}
+      <div class="row">
+        <OnMap aim={aimOfSpell(s)} />
+        <Star k={from ? `act:${from.key}` : `spell:${s.id}`} name={s.name} word />
+      </div>
       <SpellText s={s} />
     </Dialog>
   );

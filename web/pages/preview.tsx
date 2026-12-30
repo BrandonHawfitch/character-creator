@@ -1,7 +1,11 @@
 /** What players see, for the DM: the table itself, or any player's own device. Only to look at. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { campaign } from '../as.ts';
+import { campaign, playUrl } from '../as.ts';
 import { usePosts } from '../posts.tsx';
+import { Icon, Segmented, useApp } from '../ui.tsx';
+
+const PAGES = { map: 'Map', table: 'Table', 'table/order': 'Turn order', '': 'Characters' } as const;
+type Page = keyof typeof PAGES;
 
 /** The table exactly as a big screen shows it, at any size. */
 export function TablePreview() {
@@ -27,9 +31,13 @@ export function TablePreview() {
 }
 export function PlayersSee() {
   const { v } = usePosts();
+  const { me } = useApp();
   const [who, setWho] = useState('');
+  const [page, setPage] = useState<Page>('map');
+  const [size, setSize] = useState<'phone' | 'laptop'>('phone');
   const players = v?.players ?? [];
   const p = players.find((x) => x.id === who);
+  const at = p ? `/?as=${encodeURIComponent(p.id)}&in=${encodeURIComponent(campaign())}#/${page}` : '';
   return (
     <section class="stack tight">
       <div class="chips towho" role="group" aria-label="Whose view">
@@ -43,14 +51,44 @@ export function PlayersSee() {
           </button>
         ))}
       </div>
+      <div class="panel row between">
+        <p class="grow">
+          <b>Playing a character yourself?</b> Open your own player’s view in a second tab. You see and do what a player
+          can there, and stay the DM here.
+        </p>
+        <a class="btn" href={playUrl(me.id, '#/map')} target="loreforge-play">
+          <Icon n="d20" />
+          Play my character
+        </a>
+      </div>
       {p ? (
         <>
           <p>The app as {p.name} sees it. Look around as you like: nothing you do here changes anything.</p>
+          <div class="row">
+            <Segmented
+              label="Page"
+              value={page}
+              onSet={setPage}
+              options={(Object.keys(PAGES) as Page[]).map((id) => ({ id, name: PAGES[id] }))}
+            />
+            <Segmented
+              label="Size"
+              value={size}
+              onSet={setSize}
+              options={[
+                { id: 'phone', name: 'Phone' },
+                { id: 'laptop', name: 'Full width' },
+              ]}
+            />
+            <a class="btn" target={`loreforge-${p.id}`} href={at}>
+              Open in its own tab
+            </a>
+          </div>
           <iframe
-            key={p.id}
-            class="phoneframe"
+            key={at}
+            class={`phoneframe${size === 'laptop' ? ' full' : ''}`}
             title={`${p.name}’s phone`}
-            src={`/?as=${encodeURIComponent(p.id)}&in=${encodeURIComponent(campaign())}#/table`}
+            src={at}
           />
         </>
       ) : (

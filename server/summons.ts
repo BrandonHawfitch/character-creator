@@ -81,6 +81,16 @@ export function strays(e: Encounter, who: (id: string) => Character | undefined)
   return gone.length || loose.length ? ({ do: 'unsummon', gone, loose } as const satisfies Op) : undefined;
 }
 
+/** Areas on the map whose caster no longer concentrates on them, or has left. */
+export function lapsed(e: Encounter, who: (id: string) => Character | undefined): Op[] {
+  return (e.map?.areas ?? []).flatMap((a): Op[] => {
+    if (!a.held) return [];
+    const c = e.combatants.find((x) => x.id === a.by);
+    const on = c?.character ? who(c.character)?.play.concentration?.name : c?.concentration;
+    return on === a.name ? [] : [{ do: 'map', map: { m: 'area-off', id: a.id } }];
+  });
+}
+
 /** How to put them in: beside whoever called them, on the same side and played by the same person. */
 export function entering(
   e: Encounter,

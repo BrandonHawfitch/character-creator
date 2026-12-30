@@ -5,7 +5,7 @@ import { uid } from '../../../shared/util.ts';
 import { Dialog, Field, Icon, Segmented, useApp } from '../../ui.tsx';
 import type { Do } from './parts.tsx';
 
-const START = (): Favor[] => [
+export const START = (): Favor[] => [
   {
     id: uid(),
     name: 'Healing crate',
@@ -41,10 +41,39 @@ export function AudienceBar({
   manage: () => void;
 }) {
   const { profiles } = useApp();
+  const [no, setNo] = useState('');
   const a = e.audience;
-  if (!a || !e.running) return null;
+  if (!e.running) return null;
   const who = watchers(e, people);
-  if (!who.length) return null;
+  if (!who.length)
+    return a ? (
+      <section class="audience" aria-label="The audience">
+        <button class="quiet" data-tip="What they can choose from" onClick={manage}>
+          <Icon n="eye" />
+          <b>Audience</b>
+        </button>
+        <span class="soft">Nobody is out yet. When someone is, their phone asks them to take part.</span>
+      </section>
+    ) : null;
+  if (!a)
+    return no === e.id ? null : (
+      <section class="audience" aria-label="The audience">
+        <span>
+          <Icon n="eye" /> {who.length === 1 ? '1 player is' : `${who.length} players are`} out with nothing to do.
+        </span>
+        <button
+          class="primary"
+          data-tip="Once a round they choose together: a healing crate, a gust or a spotlight. You press a button to make it happen."
+          onClick={() => void act({ do: 'audience', put: { favors: START(), fresh: true } })}
+        >
+          Let them take part
+        </button>
+        <button onClick={manage}>Choose what they can do…</button>
+        <button class="quiet" onClick={() => setNo(e.id)}>
+          No
+        </button>
+      </section>
+    );
   const groups = new Map<string, { v: Vote; by: string[] }>();
   for (const id of who) {
     const v = a.votes[id];

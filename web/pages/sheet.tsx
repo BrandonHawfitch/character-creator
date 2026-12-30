@@ -1,4 +1,5 @@
 /** The character sheet: numbers on the left, what you do with them on the right. */
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { signed } from '../../shared/engine.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Ability, type Character, type Sheet } from '../../shared/types.ts';
@@ -20,7 +21,14 @@ import {
 } from '../ui.tsx';
 import { explain, Term } from '../tips.tsx';
 import { Inventory } from './items/index.tsx';
+import { misfits } from '../../shared/picked.ts';
+import { Fold } from '../fold.tsx';
+import { dots, Pop } from '../menu.tsx';
+import { SpellRows, useSpells } from './play/actions.tsx';
+import { useDoing } from './play/doing.tsx';
 import { Play } from './play/index.tsx';
+import { Rest } from './play/rest.tsx';
+import { PactPips, SlotPips } from './play/status.tsx';
 import { MorePage, QuickView } from './quick.tsx';
 import { CheckPicks } from '../check.tsx';
 import { useHelp } from '../help.tsx';
@@ -30,7 +38,7 @@ export type Tab = (typeof TABS)[number];
 const NAMES: Record<Tab, string> = {
   quick: 'Quick view',
   play: 'Play',
-  abilities: 'Abilities',
+  abilities: 'Skills',
   spells: 'Spells',
   items: 'Items',
   features: 'Features',
@@ -43,6 +51,7 @@ export function SheetPage({ tab }: { tab?: Tab }) {
   const { me, profiles } = useApp();
   const wide = useMedia('(min-width: 960px)');
   useTitle(c.name);
+  const [rest, setRest] = useState(false);
   const left = todo(c, sheet, content);
   const simple = useHelp('quick');
   const first = simple ? 'quick' : 'play';
@@ -56,7 +65,7 @@ export function SheetPage({ tab }: { tab?: Tab }) {
   const lit = tabs.includes(now) ? now : 'more';
   const owner = profiles.find((p) => p.id === c.ownerId);
   return (
-    <div class="has-tabs">
+    <div class={`has-tabs at-${now}`}>
       <div class="who">
         <div class="grow">
           <h1>{c.name || 'Unnamed'}</h1>
@@ -80,23 +89,26 @@ export function SheetPage({ tab }: { tab?: Tab }) {
         >
           <Icon n="undo" />
         </button>
-        {!(now === 'quick' && c.play.turn) && (
-          <>
-            <a class="btn" href={`#/c/${c.id}/build/species`}>
-              Edit choices
-            </a>
-            {sheet.level < 20 ? (
-              <a class="btn primary" href={`#/c/${c.id}/level`}>
-                <Icon n="up" />
-                Level up
+        <button
+          onClick={() => setRest(true)}
+          data-tip="A short or a long rest: what comes back, and what you can change"
+        >
+          <Icon n="theme" />
+          Rest
+        </button>
+        <Pop label={dots} name={`More for ${c.name || 'this character'}`} tip="Level up, or change earlier choices">
+          {() => (
+            <>
+              <a class="btn quiet" href={`#/c/${c.id}/level`}>
+                {sheet.level < 20 ? 'Level up' : 'Levels'}
               </a>
-            ) : (
-              <a class="btn" href={`#/c/${c.id}/level`}>
-                Levels
+              <a class="btn quiet" href={`#/c/${c.id}/build/species`}>
+                Edit choices
               </a>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </Pop>
+        {rest && <Rest onClose={() => setRest(false)} />}
       </div>
       {left.length > 0 && (
         <Note>
@@ -145,15 +157,17 @@ export function SheetPage({ tab }: { tab?: Tab }) {
         <StatButton title="Initiative" stat={sheet.initiative} id="initiative" sign />
         {now !== 'quick' && (
           <>
-            <StatButton title="Passive Perception" stat={sheet.passive} id="passive" />
+            <StatButton title="Passive Perception" short="Passive" stat={sheet.passive} id="passive" />
             <StatButton
               title="Proficiency"
+              short="Prof."
               stat={{ value: sheet.prof, parts: [{ label: `Level ${sheet.level}`, value: sheet.prof }] }}
               sign
             />
           </>
         )}
       </div>
+      <Scores />
       <div class="sheet">
         {wide && (
           <div class="stack">
@@ -210,40 +224,73 @@ function AcButton() {
   );
 }
 
-function Abilities() {
+/** The six abilities and their saves, on every page of the sheet. */
+function Scores() {
   const { sheet } = useChar();
-  const [open, setOpen] = useState<Ability | null>(null);
   const { roll } = useApp();
-  const list = (l: string[], fix = (x: string) => x) => l.map(fix).join(', ') || 'None';
+  const [open, setOpen] = useState<Ability | null>(null);
   return (
-    <>
-      <section class="panel">
-        <h2 class="sr">Ability scores</h2>
-        <div class="abil">
-          {ABILITIES.map((a) => (
+    <section class="scores" aria-label="Ability scores and saving throws">
+      {ABILITIES.map((a) => {
+        const s = sheet.saves[a];
+        const byHand = sheet.scores[a].calculated !== undefined;
+        return (
+          <div class="score" key={a}>
             <button
-              class={`stat${sheet.scores[a].calculated !== undefined ? ' byhand' : ''}`}
-              key={a}
+              class={`scoretop${byHand ? ' byhand' : ''}`}
               data-tip={ABILITY_NAMES[a]}
               data-tip-more
               onClick={() => setOpen(a)}
-              aria-label={`${ABILITY_NAMES[a]} ${sheet.scores[a].value}, modifier ${signed(sheet.mods[a])}`}
+              aria-label={`${ABILITY_NAMES[a]} ${sheet.scores[a].value}, modifier ${signed(sheet.mods[a])}. Roll a check, or see how it’s worked out`}
             >
-              <span class="stat-l">{ABILITY_NAMES[a]}</span>
-              <span class="stat-v">{signed(sheet.mods[a])}</span>
-              <span class="val">{sheet.scores[a].value}</span>
+              <span class="abbr_">{ABILITY_NAMES[a].slice(0, 3)}</span>
+              <b>{signed(sheet.mods[a])}</b>
+              <small>{sheet.scores[a].value}</small>
             </button>
-          ))}
-        </div>
-      </section>
-      <section class="panel">
-        <h3>Saving throws</h3>
-        {ABILITIES.map((a) => (
-          <RollRow key={a} title={`${ABILITY_NAMES[a]}`} stat={sheet.saves[a]} id={`save.${a}`} mark />
-        ))}
-      </section>
-      <section class="panel">
-        <h3>Skills</h3>
+            <button
+              class={`savebtn${s.prof ? ' prof' : ''}`}
+              data-tip={`Roll a ${ABILITY_NAMES[a]} save${s.prof ? '. You’re proficient in it' : ''}`}
+              onClick={() => roll(s, `${ABILITY_NAMES[a]} save`)}
+              aria-label={`${ABILITY_NAMES[a]} save ${signed(s.value)}${s.prof ? ', proficient' : ''}. Roll it`}
+            >
+              <small>Save</small> <b>{signed(s.value)}</b>
+            </button>
+          </div>
+        );
+      })}
+      {open && (
+        <Breakdown
+          title={ABILITY_NAMES[open]}
+          stat={sheet.scores[open]}
+          id={`score.${open}`}
+          onClose={() => setOpen(null)}
+          notes={
+            <>
+              <button
+                class="primary"
+                onClick={() => {
+                  roll({ value: sheet.mods[open], parts: [] }, `${ABILITY_NAMES[open]} check`);
+                  setOpen(null);
+                }}
+              >
+                <Icon n="d20" />
+                Roll a {ABILITY_NAMES[open]} check ({signed(sheet.mods[open])})
+              </button>
+              <RollRow title={`${ABILITY_NAMES[open]} save`} stat={sheet.saves[open]} id={`save.${open}`} mark />
+            </>
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+function Abilities() {
+  const { sheet } = useChar();
+  const list = (l: string[], fix = (x: string) => x) => l.map(fix).join(', ') || 'None';
+  return (
+    <>
+      <Fold id="skills" class="panel" title={<h3>Skills</h3>}>
         {Object.entries(sheet.skills).map(([id, s]) => (
           <RollRow
             key={id}
@@ -257,9 +304,8 @@ function Abilities() {
         <p>
           <small>A filled dot means proficient; a ring around it means expertise.</small>
         </p>
-      </section>
-      <section class="panel stack tight">
-        <h3>Senses and defenses</h3>
+      </Fold>
+      <Fold id="senses" class="panel" title={<h3>Senses and defenses</h3>}>
         {sheet.senses.map((s) => (
           <p key={s.name}>
             {s.name} {s.range} ft
@@ -288,9 +334,8 @@ function Abilities() {
           </p>
         ))}
         {!sheet.senses.length && !sheet.defenses.length && !sheet.advantages.length && <p class="soft">None.</p>}
-      </section>
-      <section class="panel stack tight">
-        <h3>Proficiencies</h3>
+      </Fold>
+      <Fold id="profs" class="panel" title={<h3>Proficiencies</h3>}>
         <p>
           <b>Armor</b> {list(sheet.proficiencies.armor)}
         </p>
@@ -303,44 +348,55 @@ function Abilities() {
         <p>
           <b>Languages</b> {list(sheet.proficiencies.language)}
         </p>
-      </section>
-      {open && (
-        <Breakdown
-          title={ABILITY_NAMES[open]}
-          stat={sheet.scores[open]}
-          id={`score.${open}`}
-          onClose={() => setOpen(null)}
-          notes={
-            <button
-              class="primary"
-              onClick={() => {
-                roll({ value: sheet.mods[open], parts: [] }, `${ABILITY_NAMES[open]} check`);
-                setOpen(null);
-              }}
-            >
-              <Icon n="d20" />
-              Roll a {ABILITY_NAMES[open]} check ({signed(sheet.mods[open])})
-            </button>
-          }
-        />
-      )}
+      </Fold>
     </>
   );
 }
 function Spells() {
   const { c, content, sheet, update } = useChar();
   const e: Editing = { c, content, sheet, set: (f) => update(tidy(content, f)) };
+  const d = useDoing();
+  const ready = useSpells();
+  const waiting = todo(c, sheet, content).some((x) => x.step === 'spells');
+  const wrong = new Set(misfits(c, sheet, content).map((m) => m.where));
+  // slots of a level without any spell of its own can still be spent on lower ones
+  const bare = sheet.slots.flatMap((n, i) => (n && !ready.some((x) => x.spell.level === i + 1) ? [i + 1] : []));
   return (
     <div class="stack">
-      {sheet.casters.map((k) => (
-        <section class="panel stack" key={k.id}>
-          <div class="row between">
-            <h2>{k.name} spells</h2>
-            <div class="row">
-              <StatButton title="Save DC" stat={k.dc} id={`dc.${k.id}`} />
-              <StatButton title="Spell attack" stat={k.attack} id={`spell-attack.${k.id}`} sign />
-            </div>
+      <section class="panel stack tight">
+        <div class="row between">
+          <h2>Ready to cast</h2>
+          <div class="row">
+            {sheet.casters.map((k) => (
+              <Fragment key={k.id}>
+                {sheet.casters.length > 1 && <b>{k.name}</b>}
+                <StatButton title="Save DC" stat={k.dc} id={`dc.${k.id}`} />
+                <StatButton title="Spell attack" stat={k.attack} id={`spell-attack.${k.id}`} sign />
+              </Fragment>
+            ))}
           </div>
+        </div>
+        <PactPips />
+        {ready.length ? (
+          <SpellRows list={ready} onCast={d.cast} folds />
+        ) : (
+          <p class="soft">Nothing is ready yet. Choose spells below.</p>
+        )}
+        {bare.map((l) => (
+          <div class="res" key={l}>
+            <span class="grow">Level {l} slots</span>
+            <SlotPips level={l} />
+          </div>
+        ))}
+      </section>
+      {sheet.casters.map((k) => (
+        <Fold
+          key={k.id}
+          id={`pick ${k.id}`}
+          class="panel"
+          open={waiting || wrong.has(k.id)}
+          title={<h2>{sheet.casters.length > 1 ? `Change your ${k.name} spells` : 'Change your spells'}</h2>}
+        >
           <p class="soft">
             {k.mode === 'known'
               ? `You know a fixed set of spells and can change them when you gain a ${k.name} level.`
@@ -351,15 +407,21 @@ function Spells() {
                   : 'Change your prepared spells after a long rest.'}
           </p>
           <SpellPicker k={k} e={e} />
-        </section>
+        </Fold>
       ))}
       {sheet.granted.length > 0 && (
-        <section class="panel stack tight">
-          <h2>Always ready</h2>
+        <Fold
+          id="granted"
+          class="panel"
+          open={!sheet.casters.length}
+          title={<h2>Always ready</h2>}
+          note={<small>{sheet.granted.length}</small>}
+        >
           <p class="soft">These don’t count towards your limits, and you can’t swap them.</p>
           <AlwaysReady sheet={sheet} content={content} />
-        </section>
+        </Fold>
       )}
+      {d.dialogs}
     </div>
   );
 }
@@ -382,8 +444,7 @@ function Features() {
       {groups
         .filter(([, l]) => l.length)
         .map(([n, l]) => (
-          <section class="panel" key={n}>
-            <h2>{n}</h2>
+          <Fold key={n} id={`features ${n}`} class="panel" title={<h2>{n}</h2>} note={<small>{l.length}</small>}>
             {l.map((f, i) => (
               <details class="feature" key={`${f.key}${i}`}>
                 <summary>
@@ -394,7 +455,7 @@ function Features() {
                 <Prose text={f.feature.text || 'No description.'} />
               </details>
             ))}
-          </section>
+          </Fold>
         ))}
       {open && (
         <Dialog wide title="Change choices" onClose={() => setOpen(false)}>
@@ -409,7 +470,7 @@ function Features() {
   );
 }
 function About() {
-  const { c, update } = useChar();
+  const { c, sheet, update } = useChar();
   const { me, profiles } = useApp();
   const d = (k: keyof Character['details'], label: string, area = true) => (
     <Field label={label}>
@@ -435,6 +496,15 @@ function About() {
   );
   return (
     <section class="panel stack">
+      <div class="row between">
+        <span>
+          <b>Level {sheet.level}</b>
+          <small class="block">{sheet.classes.map((k) => `${k.name} ${k.level}`).join(', ')}</small>
+        </span>
+        <a class="btn" href={`#/c/${c.id}/level`}>
+          {sheet.level < 20 ? 'Level up' : 'Levels'}
+        </a>
+      </div>
       <Field label="Name">
         <input
           value={c.name}

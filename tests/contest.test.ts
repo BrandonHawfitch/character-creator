@@ -368,7 +368,8 @@ it('ten players in a free-for-all: turns, knockouts, watching and pointing', asy
   expect(seen.filter((t: any) => t.foe)).toHaveLength(4);
   expect((await map(1)).map.tokens.filter((t: any) => t.mate).map((t: any) => t.name)).toEqual(['Hero 2']);
   // neither page for the whole party gives exact health away
-  for (const c of (await call('GET', 'table/party', undefined, players[3].cookie)).body) expect(c.hp).toBeUndefined();
+  for (const c of (await call('GET', 'table/party', undefined, players[3].cookie)).body)
+    expect(c.hp !== undefined, c.name).toBe(c.id === players[3].char);
 
   // everyone takes a turn while all ten pages keep up
   const times: number[] = [];

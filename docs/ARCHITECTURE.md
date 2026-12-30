@@ -40,7 +40,7 @@ data/      what people created, when started from source. Never in git
 | `sheetfile/` | A character from another sheet: `fields.ts` reads form fields and `text.ts` the words on a page into what `found.ts` describes; `names.ts` finds it in the library, `make.ts` makes the character, `compare.ts` says what differs |
 | `merge.ts` | Two people changed one character at once |
 | `fight/` | `encounter.ts` what a fight is, `act.ts` every action in it, `view.ts` what players see |
-| `map/` | `grid.ts` the map itself, `sight.ts` who sees what, `moving.ts` steps and distances, `change.ts` every map action, `layers.ts` areas, falling floor and objects, `rooms.ts` rooms that slide and turn, `view.ts` a player's map, `kept.ts` the starting point |
+| `map/` | `grid.ts` the map itself, `sight.ts` who sees what, `aim.ts` how far a spell goes and what it covers, `moving.ts` steps and distances, `change.ts` every map action, `layers.ts` areas, falling floor and objects, `rooms.ts` rooms that slide and turn, `view.ts` a player's map, `kept.ts` the starting point |
 | `monsters.ts` | Reading stat blocks, and how hard a fight is |
 | `tourney.ts`, `posts.ts`, `stage.ts` | The tournament, table tools and the table |
 | `sample.ts` | The sample campaign |
@@ -55,7 +55,7 @@ data/      what people created, when started from source. Never in git
 
 ## web/
 
-`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items/` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's, `library/` has the lists, entries and sources, `games.tsx` updates whole games, and `creature.tsx` is what a player sees of a creature they run. `quick.tsx` is the short sheet; it and `play/` share `play/doing.tsx`, which carries out attacks, casting and rests. `check.tsx` says which picks to look at again. `sheetfile.tsx` imports characters, and shows on the review what differs from their sheet. `menu.tsx` has the menus. `tour.tsx` shows people around, `pages/guide.tsx` shows the guide, and `about.tsx` the version. `help.tsx` knows which help someone wants, `suggest.tsx` has the buttons that fill in choices, and `remind.tsx` the reminder cards. `character.ts` loads a character and keeps it up to date. `rules.tsx` keeps the rules someone doesn't use out of sight. `gear.tsx` and `classtable.tsx` show items and class tables. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
+`main.tsx` picks the page. `pages/` has one file or folder per page: `play/` and `items/` are parts of the sheet, `fight/`, `dmmap/` and `dmtourney/` are the DM's, `library/` has the lists, entries and sources, `games.tsx` updates whole games, and `creature.tsx` is what a player sees of a creature they run. `mapaim.tsx` has the ranges and other ways to move on a player's map, `fold.tsx` panels that fold, and `play/star.tsx` the favorites' star. `quick.tsx` is the short sheet; it and `play/` share `play/doing.tsx`, which carries out attacks, casting and rests. `check.tsx` says which picks to look at again. `sheetfile.tsx` imports characters, and shows on the review what differs from their sheet. `menu.tsx` has the menus. `tour.tsx` shows people around, `pages/guide.tsx` shows the guide, and `about.tsx` the version. `help.tsx` knows which help someone wants, `suggest.tsx` has the buttons that fill in choices, and `remind.tsx` the reminder cards. `character.ts` loads a character and keeps it up to date. `rules.tsx` keeps the rules someone doesn't use out of sight. `gear.tsx` and `classtable.tsx` show items and class tables. `board.tsx` draws a map and never moves anyone by itself. `ui.tsx` and `tips.tsx` are the shared pieces. `styles/` is loaded in the order given in `main.tsx`.
 
 ## To change something
 
@@ -87,6 +87,8 @@ data/      what people created, when started from source. Never in git
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
 | `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
+| `moves`, `aim` | Jumping, flying, teleporting and passing through; ranges and areas read from spells, and the squares they cover |
+| `playing` | A DM who plays too, what players may know of each other, areas players put on the map, resets |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |
 | `server`, `map-server`, `explore`, `posts`, `offers`, `tourney-steps`, `handbook`, `game`, `games`, `connect`, `safety`, `stand-in` | A real server with several people at once, permissions, damaged files |
 | `sample`, `start`, `package` | The sample campaign works in both editions; starting up, ports and versions; the archives of the downloads |

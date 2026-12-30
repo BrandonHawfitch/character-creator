@@ -1,5 +1,21 @@
 # Changes
 
+## 1.4.0
+
+From an evening of play:
+
+- **More ways to move.** Players can jump, fly up and down, teleport and pass through walls or creatures, with the feet counted and every step undoable. A map can leave teleporting and passing through to the DM.
+- **Ranges and areas.** A spell's or attack's range and shape can be seen on the map before it is used, with the names of who it would catch. An area such as Web or Fog Cloud can stay on the map, slowing or hiding, until its caster stops concentrating.
+- **Looking around.** The map's controls fold away. Tapping an area, an object, the ground or someone tells what may be known about it.
+- **Hit points are for allies.** Everyone else shows as healthy, hurt, bloodied or down, on the map, the turn order, the party page and the shared table alike.
+- **A calmer sheet.** Ability scores and saving throws are at the top. Rest is there on every page, and levelling up is in a menu. Panels fold. The Spells tab shows spell slots and takes far less room.
+- **Shove and Grapple** are among the attacks, every attack, spell and ability has a star for the favorites, and uses can be reset by hand.
+- **The audience** calls whoever is out with a card on any page, and the DM is reminded when someone has nothing to do.
+- **Bets** are tapped as a number, and the page says plainly what is in and what isn't sent yet. Fast taps are no longer lost.
+- **A DM who plays too** can open their own player's view in a second tab.
+- The DM's list of players in **What players see** and the table tools no longer needs a refresh when someone joins.
+- The library is now last in the header.
+
 ## 1.3.0
 
 - **Characters from other sheets.** **Import** on the characters page reads a sheet that was filled in on a computer: the official fillable PDFs for both rules, PDFs from D&D Beyond, other PDFs with text, and Word, text, Markdown and web page files. The character opens at the review, which lists numbers that differ, what is missing, what the library doesn't have and what was guessed.

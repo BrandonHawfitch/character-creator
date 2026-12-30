@@ -747,7 +747,9 @@ const token = z.object({
   extra: z.number().int().min(-1000).max(1000).optional(),
   diag: feet.optional(),
   path: z
-    .array(z.object({ x: square, y: square, moved: feet, diag: feet, dash: dashed.optional() }))
+    .array(
+      z.object({ x: square, y: square, height: height.optional(), moved: feet, diag: feet, dash: dashed.optional() }),
+    )
     .max(60)
     .optional(),
   stealth: stealth.optional(),
@@ -803,6 +805,10 @@ const area = z.object({
   color,
   at: z.array(spot).max(LONG),
   smoke: z.boolean().optional(),
+  slow: z.boolean().optional(),
+  text: z.string().max(1000).optional(),
+  by: cid.optional(),
+  held: z.boolean().optional(),
   hidden: z.boolean().optional(),
   gives: z
     .object({
@@ -853,6 +859,7 @@ const thing = z.object({
   fixed: z.boolean().optional(),
   grab: z.boolean().optional(),
   heals: healDice.optional(),
+  text: z.string().max(1000).optional(),
   items: z.array(loot).max(60).optional(),
   supply: cid.optional(),
 });
@@ -914,6 +921,7 @@ const battleMap = z
     off: z.boolean().optional(),
     open: z.boolean().optional(),
     roam: z.enum(['free', 'locked']).optional(),
+    strict: z.boolean().optional(),
     ceiling: height.optional(),
     start: kept.optional(),
     home: kept.optional(),
@@ -980,6 +988,7 @@ const mapOp = z.discriminatedUnion('m', [
       off: z.boolean().optional(),
       open: z.boolean().optional(),
       roam: z.enum(['free', 'locked']).optional(),
+      strict: z.boolean().optional(),
       ceiling: height.nullable().optional(),
       image: mapImage.nullable().optional(),
     }),
@@ -1008,7 +1017,37 @@ const mapOp = z.discriminatedUnion('m', [
   z.object({ m: z.literal('team'), ids, to: z.enum(['', 'party', 'two', 'three', 'four']) }),
   z.object({ m: z.literal('brush'), who, at: squares, to: z.enum(['+', '-', '.']) }),
   z.object({ m: z.literal('forget'), who, at: squares }),
-  z.object({ m: z.literal('step'), id: cid, dx: by1, dy: by1, from: z.tuple([square, square]) }),
+  z.object({
+    m: z.literal('step'),
+    id: cid,
+    dx: by1,
+    dy: by1,
+    from: z.tuple([square, square]),
+    through: z.boolean().optional(),
+  }),
+  z.object({
+    m: z.literal('lay'),
+    id: cid,
+    name: label,
+    shape: z.object({
+      kind: z.enum(['ball', 'cube', 'cone', 'line', 'around']),
+      feet: z.number().min(2.5).max(400),
+      wide: z.number().min(5).max(100).optional(),
+      self: z.boolean().optional(),
+    }),
+    to: z.tuple([z.number().min(0).max(MAX_SIDE), z.number().min(0).max(MAX_SIDE)]),
+    slow: z.boolean().optional(),
+    smoke: z.boolean().optional(),
+  }),
+  z.object({ m: z.literal('unlay'), id: cid, area: cid }),
+  z.object({ m: z.literal('rise'), id: cid, by: z.number().int().min(-1000).max(1000).multipleOf(5) }),
+  z.object({ m: z.literal('leap'), id: cid, to: z.tuple([square, square]), far: z.boolean().optional() }),
+  z.object({
+    m: z.literal('blink'),
+    id: cid,
+    to: z.tuple([square, square]),
+    feet: z.number().int().min(5).max(10000).optional(),
+  }),
   z.object({ m: z.literal('back'), id: cid }),
   z.object({ m: z.literal('dash'), id: cid }),
   z.object({ m: z.literal('stand'), id: cid }),

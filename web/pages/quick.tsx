@@ -6,7 +6,7 @@ import { around, type Can, pinned, quick } from '../../shared/assist/quick.ts';
 import * as K from '../../shared/combat.ts';
 import { signed } from '../../shared/engine.ts';
 import { CONDITION } from '../../shared/terms.ts';
-import { ABILITIES, ABILITY_NAMES, SKILLS } from '../../shared/types.ts';
+import { SKILLS } from '../../shared/types.ts';
 import { Icon, Note, useApp, useChar } from '../ui.tsx';
 import { useTable } from '../live.ts';
 import { useMap } from './map.tsx';
@@ -188,18 +188,7 @@ export function QuickView() {
           </button>
         ))}
       </div>
-      <h3>Saves</h3>
-      <div class="qrolls">
-        {ABILITIES.map((k) => (
-          <button
-            key={k}
-            onClick={() => roll(sheet.saves[k], `${ABILITY_NAMES[k]} save`)}
-            aria-label={`Roll a ${ABILITY_NAMES[k]} save, ${signed(sheet.saves[k].value)}`}
-          >
-            {ABILITY_NAMES[k]} <b>{signed(sheet.saves[k].value)}</b>
-          </button>
-        ))}
-      </div>
+      <p class="soft">Your saves are at the top, under each ability. Tap one to roll it.</p>
     </section>
   );
   const slots = sheet.slots.flatMap((n, i) =>
@@ -214,10 +203,7 @@ export function QuickView() {
   ];
   const left = have.length > 0 && (
     <section class="panel stack tight">
-      <div class="row between">
-        <h2>What you have left</h2>
-        <button onClick={d.rest}>Rest</button>
-      </div>
+      <h2>What you have left</h2>
       <ul class="qleft">
         {have.map(([n, l, max], i) => (
           <li key={i} class={l ? '' : 'none'}>
@@ -308,7 +294,7 @@ export function MorePage({ abilities }: { abilities: boolean }) {
   return (
     <nav class="stack tight" aria-label="More">
       {[
-        ...(abilities ? [['abilities', 'Abilities', 'Your six scores, all skills and all saves.']] : []),
+        ...(abilities ? [['abilities', 'Skills', 'All your skills, and what you’re proficient with.']] : []),
         ['features', 'Features', 'What your class, species, background and feats give you, in full.'],
         ['about', 'About', 'Looks, story and notes.'],
       ].map(([k, n, x]) => (

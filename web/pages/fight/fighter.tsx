@@ -158,7 +158,9 @@ export function Pending({
   const { roll, say } = useApp();
   const { e, people, suggestions } = full;
   const over =
-    e.ffa && e.running ? e.combatants.filter((c) => c.character && !c.out && isDown(c, people[c.character])) : [];
+    (e.ffa || e.audience) && e.running
+      ? e.combatants.filter((c) => c.character && !c.out && isDown(c, people[c.character]))
+      : [];
   const fell = e.running && e.map ? unfloored(e.map, e.combatants).filter((c) => !c.out && !over.includes(c)) : [];
   if (!suggestions.length && !e.checks.length && !over.length && !fell.length && !full.calls.length) return null;
   const nm = (id: string) => {

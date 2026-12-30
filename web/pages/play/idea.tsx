@@ -1,9 +1,10 @@
 /** One thing a character can do, as a row with its button: in the quick view and among the favorites. */
-import { type Can, pinned, togglePin, whenOf } from '../../../shared/assist/quick.ts';
+import { type Can, whenOf } from '../../../shared/assist/quick.ts';
 import * as K from '../../../shared/combat.ts';
-import { Icon, useChar } from '../../ui.tsx';
+import { useChar } from '../../ui.tsx';
 import { AttackRow } from './actions.tsx';
 import type { Doing } from './doing.tsx';
+import { Star } from './star.tsx';
 
 /** One button for whatever it is. */
 export function DoIt({
@@ -44,19 +45,8 @@ export function Row({
   pin?: boolean;
   /** as a favorite: when, not why */ plain?: boolean;
 }) {
-  const { c, sheet, update } = useChar();
-  const on = pinned(c, x.key);
-  const star = pin && (
-    <button
-      class="iconbtn star"
-      aria-pressed={on}
-      aria-label={`${x.name}: ${on ? 'a favorite' : 'make it a favorite'}`}
-      data-tip={on ? 'Take it out of your favorites' : 'Keep it at the top, with your favorites'}
-      onClick={() => update((y) => togglePin(y, x.key))}
-    >
-      <Icon n="star" />
-    </button>
-  );
+  const { c, sheet } = useChar();
+  const star = pin && <Star k={x.key} name={x.name} />;
   if (x.attack)
     return (
       <div class="qrow atk_">

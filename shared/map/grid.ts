@@ -20,6 +20,7 @@ export interface Grid {
   ground: string;
   walls: Record<string, WallKind>;
   floor?: Floor;
+  /** named parts of the map; some are hard to walk through */ areas?: { at: number[]; slow?: boolean }[];
   /** where the floor is gone, for a device that isn't told about the tiles: one letter per square */ fell?: string;
 }
 
@@ -35,6 +36,7 @@ export interface Lamp {
 interface Was {
   x: number;
   y: number;
+  height?: number;
   moved: number;
   diag: number;
   dash?: 'action' | 'bonus';
@@ -83,7 +85,7 @@ export interface Picture {
   dy: number;
 }
 
-export interface BattleMap extends Grid, Layers {
+export interface BattleMap extends Omit<Grid, 'areas'>, Layers {
   /** rooms that slide and turn */ rooms?: Rooms;
   image?: Picture;
   light: 'bright' | 'dim' | 'dark';
@@ -111,6 +113,8 @@ export interface BattleMap extends Grid, Layers {
   roam?: 'free' | 'locked';
   /** as high as anyone can fly, in feet */
   ceiling?: number;
+  /** players can only walk, swim, jump and fly as their sheet says: no teleporting or passing through things by themselves */
+  strict?: boolean;
   /** its starting point. Only the DM saves it */
   start?: Kept;
   /** how it stood when combat last started. Kept by itself, only used when asked for */

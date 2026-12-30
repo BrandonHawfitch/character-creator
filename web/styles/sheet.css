@@ -999,3 +999,150 @@ button.small {
 .restitem .choice > header {
   display: none;
 }
+
+/* parts that fold away */
+.fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  min-height: 44px;
+}
+.fold > summary > :is(h2, h3, h4) {
+  margin: 0;
+  padding: 0;
+}
+.fold > summary > .slots_ {
+  margin-left: auto;
+}
+.fold > .foldin {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.fold > .foldin > * {
+  min-width: 0;
+}
+.fold.panel {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+.fold.panel[open] {
+  padding-bottom: 1rem;
+}
+.spellfold {
+  border-top: 1px solid var(--line);
+}
+
+/* the six abilities and their saves, on every page of the sheet */
+.scores {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.score {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.score button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0.25rem 0.1rem;
+  gap: 0 0.35rem;
+  flex-wrap: wrap;
+}
+.score button:hover {
+  background: var(--raise);
+}
+.score button:focus-visible {
+  outline-offset: -3px;
+}
+.scoretop {
+  flex-direction: column;
+  line-height: 1.15;
+}
+.scoretop b {
+  font: 600 1.55rem/1 var(--display);
+}
+.abbr_ {
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.score .savebtn {
+  border-top: 1px solid var(--line);
+  line-height: 1.1;
+}
+.savebtn small {
+  font-weight: 500;
+  color: var(--soft);
+}
+.savebtn.prof {
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+.score .byhand {
+  border: 1px dashed var(--accent);
+}
+@media (min-width: 640px) {
+  .scores {
+    gap: 0.6rem;
+  }
+  .scoretop {
+    flex-direction: row;
+    align-items: baseline;
+  }
+}
+/* on a phone, what you came for comes first: the numbers stay on Play and Skills */
+@media (max-width: 640px) {
+  .who {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 0.4rem;
+    margin-bottom: 0.6rem;
+  }
+  .who > .grow {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .who h1 {
+    font-size: 1.5rem;
+  }
+  .vitals {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+  }
+  .at-quick .vitals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .vitals .stat {
+    min-height: 62px;
+    padding: 0.2rem 0;
+  }
+  .vitals .stat-v {
+    font-size: 1.3rem;
+  }
+  .vitals .stat-l {
+    font-size: 0.8rem;
+    line-height: 1.1;
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+  .vitals .shield::before {
+    scale: 0.68;
+    inset-block: -11px;
+  }
+  .has-tabs:is(.at-spells, .at-items, .at-features, .at-about, .at-more) :is(.vitals, .scores) {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .has-tabs:is(.at-spells, .at-items, .at-features, .at-about, .at-more) .sheet {
+    margin-top: 0.7rem;
+  }
+}

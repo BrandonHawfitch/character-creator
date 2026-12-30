@@ -126,6 +126,22 @@ const Tick = ({
   </label>
 );
 
+/** What a player reads when they tap it. */
+const About = ({ v, onSet }: { v?: string; onSet: (t?: string) => void }) => (
+  <Field label="What players read when they tap it">
+    <textarea
+      rows={2}
+      maxLength={1000}
+      placeholder="What it does, if they may know"
+      defaultValue={v ?? ''}
+      onBlur={(x) => {
+        const t = x.currentTarget.value.trim() || undefined;
+        if (t !== v) onSet(t);
+      }}
+    />
+  </Field>
+);
+
 export function AreaPanel({
   e,
   m,
@@ -411,6 +427,10 @@ function Areas({
               </div>
             </>
           )}
+          <About v={a.text} key={a.id} onSet={(text) => put({ text })} />
+          <Tick on={a.slow} set={(v) => put({ slow: v || undefined })} hint="Every foot in it costs two, unless flying">
+            Difficult terrain
+          </Tick>
           <Tick on={a.smoke} set={(v) => put({ smoke: v || undefined })} hint="Blocks sight, but nobody’s way">
             Smoke
           </Tick>
@@ -492,6 +512,7 @@ function Things({
                     fixed: t.fixed,
                     grab: t.grab,
                     heals: t.heals,
+                    text: t.text,
                     items: t.items,
                     supply: t.supply,
                   },
@@ -580,6 +601,7 @@ function Things({
             </Field>
           </>
         )}
+        <About v={v.text} key={`about ${t?.id ?? ''}`} onSet={(text) => put({ text })} />
         {t && kind === 'object' && (
           <Field label="Give it to">
             <select value={t.by ?? ''} onChange={(x) => void op({ m: 'give', thing: t.id, to: x.currentTarget.value })}>

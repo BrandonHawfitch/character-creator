@@ -76,7 +76,7 @@ function OutNote({ v, tell }: { v: View; tell: (b: object) => Promise<boolean> }
           {mine.length > 1
             ? 'Your characters are out'
             : `${mine[0].name} ${mine[0].won ? 'finished' : 'is out'}, in ${ordinal(mine[0].place)} place`}
-          . You can still watch.
+          . {v.audience ? 'You’re in the audience now.' : 'You can still watch.'}
         </b>
         {v.map && (
           <a class="btn" href="#/map">
@@ -85,7 +85,9 @@ function OutNote({ v, tell }: { v: View; tell: (b: object) => Promise<boolean> }
           </a>
         )}
       </div>
-      {v.audience && <AudiencePick a={v.audience} creatures={v.combatants.filter((c) => !c.mine)} tell={tell} />}
+      {v.audience && (
+        <AudiencePick a={v.audience} creatures={v.combatants.filter((c) => !c.mine)} tell={tell} map={v.map} />
+      )}
     </div>
   );
 }

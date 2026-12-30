@@ -151,6 +151,16 @@ textarea {
   font: inherit;
   color: inherit;
 }
+/* two quick taps are two taps, not a zoom */
+button,
+.btn,
+a,
+label,
+summary,
+input,
+select {
+  touch-action: manipulation;
+}
 button,
 .btn {
   min-height: 44px;
@@ -376,4 +386,16 @@ h2.big + p {
   align-items: end;
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+/* the same words, long or short */
+.narrow {
+  display: none;
+}
+@media (max-width: 640px) {
+  .roomy {
+    display: none;
+  }
+  .narrow {
+    display: inline;
+  }
 }

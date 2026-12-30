@@ -11,7 +11,7 @@ export const game: Route = async (c, app) => {
   const [a, id, sub] = parts;
   if (a === 'live' && m === 'GET') return table.listen(res, me, c.ghost);
   if (a === 'shown') return shown(c, app, id, sub);
-  if (a === 'table' && id === 'party' && m === 'GET') return ok(table.partyView());
+  if (a === 'table' && id === 'party' && m === 'GET') return ok(table.partyView(me));
   if (a === 'table' && id === 'squares' && m === 'POST') return bytes(await table.squares(await json(), me));
   if (a === 'posts') {
     if (id === 'picture' && m === 'POST') {

@@ -2,6 +2,7 @@
 import type { Loot } from '../supplies.ts';
 import type { Combatant, Encounter, Person } from '../fight/index.ts';
 import { SKILLS } from '../types.ts';
+import { coverOf, type Shape } from './aim.ts';
 import {
   type Area,
   crumble,
@@ -42,7 +43,22 @@ import {
   whereIs,
 } from './grid.ts';
 import { fresh, keep, restore, tidy } from './kept.ts';
-import { bodies, type Body, campOf, DIRS, fallen, feetLeft, inHand, speedOf, stepTo, type Walker } from './moving.ts';
+import {
+  blinkTo,
+  bodies,
+  type Body,
+  DIRS,
+  fallen,
+  feetLeft,
+  flightOf,
+  inHand,
+  jumpOf,
+  leapTo,
+  speedOf,
+  stepTo,
+  type Walker,
+  walkerOf,
+} from './moving.ts';
 import { canSlide, cutRooms, fits, roomGrid, type Rooms, roomsHome, slide, turnRoom, withoutRooms } from './rooms.ts';
 import { canSee, remember, sights, sneak } from './sight.ts';
 
@@ -56,7 +72,10 @@ export type MapOp =
   | {
       m: 'set';
       put: Partial<
-        Pick<BattleMap, 'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share' | 'open' | 'roam'>
+        Pick<
+          BattleMap,
+          'light' | 'moves' | 'diagonals' | 'memory' | 'order' | 'off' | 'share' | 'open' | 'roam' | 'strict'
+        >
       > & { image?: Picture | null; ceiling?: number | null };
     }
   | { m: 'walls'; set: Record<string, WallKind | ''> }
@@ -75,7 +94,32 @@ export type MapOp =
   | { m: 'team'; ids: string[]; to: string }
   | { m: 'brush'; who: string; at: number[] | 'all'; to: '+' | '-' | '.' }
   | { m: 'forget'; who: string; at: number[] | 'all' }
-  | { m: 'step'; id: string; dx: number; dy: number; from: [number, number] }
+  | {
+      m: 'step';
+      id: string;
+      dx: number;
+      dy: number;
+      from: [number, number];
+      /** walls and creatures don't stop them */ through?: boolean;
+    }
+  | {
+      /** puts a spell's area on the map, for everyone who can see it */ m: 'lay';
+      id: string;
+      name: string;
+      shape: Shape;
+      to: [number, number];
+      slow?: boolean;
+      smoke?: boolean;
+    }
+  | { m: 'unlay'; id: string; area: string }
+  | { /** flies up or down */ m: 'rise'; id: string; by: number }
+  | {
+      /** jumps there; far: farther than they normally can */ m: 'leap';
+      id: string;
+      to: [number, number];
+      far?: boolean;
+    }
+  | { /** teleports there, at most this far */ m: 'blink'; id: string; to: [number, number]; feet?: number }
   | { m: 'back'; id: string }
   | { m: 'dash'; id: string }
   | { m: 'stand'; id: string }
@@ -118,6 +162,11 @@ export type MapOp =
 /** What a player's own device may send, after the server has checked whose turn it is. */
 export const PLAYER_OPS = [
   'step',
+  'rise',
+  'leap',
+  'blink',
+  'lay',
+  'unlay',
   'back',
   'dash',
   'stand',
@@ -168,6 +217,20 @@ function dab(s: string, squares: number[], to: string) {
   return l.join('');
 }
 
+/** Where they were, so this can be taken back. */
+const walked = (t: Token, dash?: 'action' | 'bonus'): Token['path'] =>
+  [
+    ...(t.path ?? []),
+    {
+      x: t.x,
+      y: t.y,
+      ...(t.height ? { height: t.height } : {}),
+      moved: t.moved ?? 0,
+      diag: t.diag ?? 0,
+      ...(dash ? { dash } : {}),
+    },
+  ].slice(-60);
+
 /** Applies one change. Throws NoMove when the rules say no. */
 export function actMap(
   e: Encounter,
@@ -184,6 +247,7 @@ export function actMap(
     return {
       map: {
         ...rest,
+        ...(rest.areas ? { areas: rest.areas.filter((a) => !a.by) } : {}),
         ...(rest.things ? { things: rest.things.map(({ by, ...t }) => t) } : {}),
         moves: 'turns',
         tokens: {},
@@ -205,7 +269,7 @@ export function actMap(
     if (!c || !t) throw new NoMove('You aren’t on the map yet. The DM puts you there.');
     const p = c.character ? people[c.character] : undefined;
     if (fallen(c, p)) throw new NoMove('You’re down.');
-    return { c, t, p, speed: speedOf(c, p), size: sizeOf(c, t), prone: hasTag(c, p, 'Prone') };
+    return { c, t, p, speed: speedOf(c, p, t), size: sizeOf(c, t), prone: hasTag(c, p, 'Prone') };
   };
   /** A step that showed something new can't be taken back. */
   const settle = (next: BattleMap, id: string): BattleMap => {
@@ -308,6 +372,7 @@ export function actMap(
           ...(image !== undefined ? { image: image ?? undefined } : {}),
           off: ('off' in rest ? rest.off : m.off) || undefined,
           open: ('open' in rest ? rest.open : m.open) || undefined,
+          strict: ('strict' in rest ? rest.strict : m.strict) || undefined,
         },
       };
     }
@@ -415,21 +480,12 @@ export function actMap(
       };
     }
     case 'step': {
-      const { c, t, p, speed, size, prone } = walker(op.id);
+      const { c, t, p, speed, prone } = walker(op.id);
       if (t.x !== op.from[0] || t.y !== op.from[1]) throw new NoMove('You were moved. Try again from here.');
       if (!DIRS.some(([dx, dy]) => dx === op.dx && dy === op.dy)) throw new NoMove('That isn’t a direction.');
-      const body: Walker = {
-        id: op.id,
-        x: t.x,
-        y: t.y,
-        size,
-        foe: c.side === 'foe',
-        height: t.height,
-        camp: campOf(s, c),
-        crawling: prone,
-        diag: t.diag,
-      };
-      const r = stepTo(m, body, op.dx, op.dy, bodies(s, people), { edition: e.edition, diagonals: m.diagonals });
+      const body: Walker = { ...walkerOf(s, c, t, p), crawling: prone };
+      const rules = { edition: e.edition, diagonals: m.diagonals };
+      const r = stepTo(m, body, op.dx, op.dy, bodies(s, people), { ...rules, through: op.through });
       if (!r.ok) {
         const see = sights(s, people);
         const met = (b: Body) => {
@@ -437,9 +493,7 @@ export function actMap(
           return see.sees([op.id], x);
         };
         throw new NoMove(
-          r.why === 'An enemy is in the way.' &&
-            stepTo(m, body, op.dx, op.dy, bodies(s, people).filter(met), { edition: e.edition, diagonals: m.diagonals })
-              .ok
+          r.why === 'An enemy is in the way.' && stepTo(m, body, op.dx, op.dy, bodies(s, people).filter(met), rules).ok
             ? 'Something you can’t see is in the way.'
             : r.why!,
         );
@@ -462,9 +516,77 @@ export function actMap(
               diag: Math.min(9999, (t.diag ?? 0) + (op.dx && op.dy ? 1 : 0)),
             }
           : {}),
-        path: [...(t.path ?? []), { x: t.x, y: t.y, moved: t.moved ?? 0, diag: t.diag ?? 0 }].slice(-60),
+        path: walked(t),
       }));
-      return { map: settle(next, op.id) };
+      const barred = op.through ? stepTo(m, body, op.dx, op.dy, bodies(s, people), rules) : r;
+      return {
+        map: settle(next, op.id),
+        ...(barred.ok
+          ? {}
+          : {
+              said: `${p?.name ?? c.name} passed through ${/enemy/.test(barred.why!) ? 'a creature' : 'something solid'}.`,
+            }),
+      };
+    }
+    case 'rise': {
+      const { c, t, p, speed } = walker(op.id);
+      const high = (t.height ?? 0) + op.by;
+      if (!op.by || high < 0) throw new NoMove('You’re on the ground.');
+      if (m.ceiling !== undefined && high > m.ceiling)
+        throw new NoMove(m.ceiling ? `Nobody can fly higher than ${m.ceiling} feet here.` : 'Nobody can fly here.');
+      const pace = Math.max(speed, p ? (p.speed ? flightOf(c, p) : 0) : 0);
+      if (!pace) throw new NoMove(`${p?.name ?? 'You'} can’t move right now.`);
+      const cost = Math.abs(op.by);
+      if (!free && cost > feetLeft(t, pace))
+        throw new NoMove(`That takes ${cost} feet and you have ${feetLeft(t, pace)} left.`);
+      const next = put(op.id, () => ({
+        ...t,
+        height: high || undefined,
+        ...(e.running ? { moved: (t.moved ?? 0) + cost } : {}),
+        path: walked(t),
+      }));
+      const off = !t.height
+        ? ` takes off${flightOf(c, p) ? '' : ', without a flying speed of their own'}.`
+        : high
+          ? ''
+          : ' lands.';
+      return { map: settle(next, op.id), ...(off ? { said: `${p?.name ?? c.name}${off}` } : {}) };
+    }
+    case 'leap': {
+      const { c, t, p, speed, prone } = walker(op.id);
+      const far = jumpOf(c, p);
+      // on your own feet for ten feet first, or it's a standing jump
+      const most = (!e.running || (t.moved ?? 0) >= 10 ? far.run : far.stand) * (op.far ? 3 : 1);
+      const body: Walker = { ...walkerOf(s, c, t, p), crawling: prone };
+      const r = leapTo(m, body, op.to, bodies(s, people), {
+        edition: e.edition,
+        diagonals: m.diagonals,
+        feet: most,
+      });
+      if (!r.ok) throw new NoMove(r.why!);
+      if (!speed) throw new NoMove(`${p?.name ?? 'You'} can’t move right now.`);
+      if (!free && r.cost > feetLeft(t, speed))
+        throw new NoMove(`That takes ${r.cost} feet and you have ${feetLeft(t, speed)} left.`);
+      const next = put(op.id, () => ({
+        ...t,
+        x: op.to[0],
+        y: op.to[1],
+        ...(e.running ? { moved: (t.moved ?? 0) + r.cost } : {}),
+        path: walked(t),
+      }));
+      return {
+        map: settle(next, op.id),
+        said: `${p?.name ?? c.name} jumped ${r.cost} feet${op.far ? ', with help from a spell or an item' : ''}.`,
+      };
+    }
+    case 'blink': {
+      const { c, t, p } = walker(op.id);
+      const r = blinkTo(m, walkerOf(s, c, t, p), op.to, bodies(s, people), op.feet);
+      if (!r.ok) throw new NoMove(r.why!);
+      if (!sights(s, people).of(op.id).level[at(m, ...op.to)]) throw new NoMove('You don’t know what’s there.');
+      const next = put(op.id, () => ({ ...t, x: op.to[0], y: op.to[1], path: walked(t) }));
+      const far = 5 * Math.max(Math.abs(op.to[0] - t.x), Math.abs(op.to[1] - t.y));
+      return { map: settle(next, op.id), said: `${p?.name ?? c.name} teleported ${far} feet.` };
     }
     case 'back': {
       const { c, t } = walker(op.id);
@@ -475,6 +597,7 @@ export function actMap(
           ...t,
           x: last.x,
           y: last.y,
+          height: last.height,
           moved: last.moved || undefined,
           diag: last.diag || undefined,
           dash: last.dash ? (t.dash ?? 1) - 1 || undefined : t.dash,
@@ -493,7 +616,7 @@ export function actMap(
         map: put(op.id, () => ({
           ...t,
           dash: (t.dash ?? 0) + 1,
-          path: [...(t.path ?? []), { x: t.x, y: t.y, moved: t.moved ?? 0, diag: t.diag ?? 0, dash: with_ }],
+          path: walked(t, with_),
         })),
         ...(c.character ? { sheet: { id: c.character, spend: with_ } } : {}),
       };
@@ -546,6 +669,31 @@ export function actMap(
         throw new NoMove(kind === 'secret' ? 'There is no door there.' : 'You can’t reach that door.');
       if (kind === 'locked') throw new NoMove('It’s locked.');
       return { map: settle(next, op.id) };
+    }
+    case 'lay': {
+      const { c, t, p, size } = walker(op.id);
+      const squares = coverOf(m, op.shape, { x: t.x, y: t.y, size }, op.to);
+      if (!squares.length) throw new NoMove('That doesn’t cover any squares.');
+      const others = (m.areas ?? []).filter((a) => !(a.by === op.id && a.name === op.name));
+      if (others.length >= 60) throw new NoMove('There are too many areas on this map already.');
+      let n = 1;
+      while (others.some((a) => a.id === `x${n}`)) n++;
+      const area: Area = {
+        id: `x${n}`,
+        name: op.name,
+        color: '#8a5cc2',
+        at: squares,
+        by: op.id,
+        ...(op.slow ? { slow: true } : {}),
+        ...(op.smoke ? { smoke: true } : {}),
+        ...((p ? p.concentration : c.concentration) === op.name ? { held: true } : {}),
+      };
+      return { map: { ...m, areas: [...others, area] }, said: `${p?.name ?? c.name} put ${op.name} on the map.` };
+    }
+    case 'unlay': {
+      const a = m.areas?.find((x) => x.id === op.area && x.by === op.id);
+      if (!a) throw new NoMove('That is already gone.');
+      return { map: { ...m, areas: m.areas!.filter((x) => x !== a) }, said: `${a.name} is gone from the map.` };
     }
     case 'area': {
       const area = { ...op.put, at: [...new Set(some(n, op.put.at))].sort((a, b) => a - b) };

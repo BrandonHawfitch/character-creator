@@ -16,6 +16,13 @@ export interface Area {
   at: number[];
   /** nobody sees into it, out of it or through it, except from right beside */
   smoke?: boolean;
+  /** difficult terrain: every foot in it costs two, unless flying over it */
+  slow?: boolean;
+  /** what it does, for whoever taps it */
+  text?: string;
+  /** a spell or an effect somebody put here from their own device. Held: it goes when they stop concentrating on it */
+  by?: string;
+  held?: boolean;
   /** only the DM sees it */
   hidden?: boolean;
   /** whoever ends their turn here, or starts it, gets this much of a counter: alone, or with a rival here too */
@@ -55,6 +62,8 @@ export interface Thing {
   grab?: boolean;
   /** used up to regain this many hit points, such as "2d4 + 2" */
   heals?: string;
+  /** what it is or does, for whoever taps it */
+  text?: string;
   /** what is in it. Something that can be picked up is gone once it is empty; a fixed chest stays */
   items?: Loot[];
   /** the shop or supply that is used from here */

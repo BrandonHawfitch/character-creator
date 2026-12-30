@@ -16,7 +16,8 @@ import './styles/handbook.css';
 import { Component, render, type ComponentChildren, type ComponentType } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api, contentChanged, flushAll, forget, heard, type AppState } from './api.ts';
-import { AS, campaign, setCampaign } from './as.ts';
+import { useAudienceCall } from './audience.tsx';
+import { AS, campaign, PLAYING, playUrl, setCampaign } from './as.ts';
 import { connect, useFresh, useNews } from './live.ts';
 import { DmPage } from './pages/dm.tsx';
 import { ScreenPage } from './pages/screen.tsx';
@@ -79,10 +80,11 @@ type Toast = { id: number; text?: string; bad?: boolean; roll?: Roll; href?: str
 /** Whatever slides in from the DM or the tournament. */
 function Calls({ page, view, sub }: { page?: string; view?: string; sub?: string }) {
   const call = useCall(page, view);
+  const aud = useAudienceCall(page);
   const tip = useReminder(page, view, sub);
   return (
     <>
-      <PostBar page={page} other={call ?? tip.card} />
+      <PostBar page={page} other={aud ?? call ?? tip.card} />
       {tip.more}
     </>
   );
@@ -171,6 +173,18 @@ function UserMenu({ dark, flip, here }: { dark: boolean; flip: () => void; here:
               <Icon n="gear" />
               Settings
             </a>
+            {me.role === 'dm' && (
+              <a
+                class="btn quiet"
+                href={playUrl(me.id, '#/map')}
+                target="loreforge-play"
+                onClick={close}
+                data-tip="Opens a second tab that works like a player's device, for your own characters"
+              >
+                <Icon n="d20" />
+                Play my character
+              </a>
+            )}
             <a class="btn quiet" href="#/campaigns" onClick={close}>
               <Icon n="book" />
               Campaigns
@@ -204,6 +218,17 @@ function UserMenu({ dark, flip, here }: { dark: boolean; flip: () => void; here:
     </div>
   );
 }
+/** In the tab where a DM plays a character. */
+const BackToDm = () => (
+  <a
+    class="btn todm"
+    href="/#/dm"
+    data-tip="This tab is your own player's view: what a player sees and may do. Your DM screen is still open in its own tab."
+  >
+    <Icon n="undo" />
+    DM screen
+  </a>
+);
 function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState('');
@@ -388,10 +413,9 @@ function App() {
             <Icon n="d20" />
             Loreforge
           </a>
-          {!AS && <CampaignSwitch />}
+          {!AS && !PLAYING && <CampaignSwitch />}
           <nav aria-label="Main">
             {nav('#/', 'Characters', !a || a === 'c')}
-            {nav('#/library', 'Library', a === 'library')}
             {state.me.role === 'dm' ? (
               <>
                 {nav('#/dm', 'DM screen', a === 'dm' || a === 'table')}
@@ -406,10 +430,17 @@ function App() {
               )
             )}
             {state.campaign && <HandbookLink on={a === 'handbook'} dm={state.me.role === 'dm'} />}
+            {nav('#/library', 'Library', a === 'library')}
           </nav>
           <InboxButton />
           <HelpMenu tour={tourOf(route, state.me.role === 'dm')} start={setTour} />
-          {AS ? <b>{state.me.name}</b> : <UserMenu dark={dark} flip={flip} here={a === 'profile'} />}
+          {AS ? (
+            <b>{state.me.name}</b>
+          ) : PLAYING ? (
+            <BackToDm />
+          ) : (
+            <UserMenu dark={dark} flip={flip} here={a === 'profile'} />
+          )}
         </header>
         <Calls page={a} view={id} sub={sub} />
         <ShowingBar page={a} />

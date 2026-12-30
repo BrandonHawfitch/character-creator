@@ -13,7 +13,7 @@ import {
 import { api } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { Left } from '../posts.tsx';
-import { errorText, Field, Icon, Note, Segmented, useApp, useMedia, useTitle } from '../ui.tsx';
+import { errorText, Field, Icon, Note, NumberInput, Segmented, useApp, useMedia, useTitle } from '../ui.tsx';
 import { ordinal } from '../../shared/util.ts';
 
 export interface TourneyAnswer {
@@ -164,7 +164,7 @@ function TrialNow({
       )}
       {t.bets?.open && (
         <p class="row between">
-          <b>Bets are open: {t.bets.made} placed</b>
+          <b>Bets are open. {t.bets.made === 1 ? '1 player has bet' : `${t.bets.made || 'No'} players have bet`}</b>
           {t.bets.ends && <Left p={t.bets} now={now} />}
         </p>
       )}
@@ -266,6 +266,9 @@ function BetForm({
   const [on, setOn] = useState(m.bet?.on ?? '');
   const most = Math.min(r.maxBet, m.chips + (m.bet?.n ?? 0));
   const [n, setN] = useState(m.bet?.n ?? 1);
+  const spare = m.chips + (m.bet?.n ?? 0);
+  const nameFor = (id: string) =>
+    teams?.find((s) => s.id === id)?.name ?? (id === m.id ? 'yourself' : (folk.find((f) => f.id === id)?.name ?? ''));
   const pay = teams ? teamPay(r, teams.length) : kind === 'top' ? r.payTop : on === m.id ? r.paySelf : r.payRival;
   const win = n * pay;
   const same = m.bet && m.bet.on === on && m.bet.n === n && (teams || m.bet.kind === kind);
@@ -305,29 +308,52 @@ function BetForm({
               ))}
         </select>
       </Field>
-      <div class="row between nowrap">
-        <div class="stepper">
-          <button type="button" aria-label="Bet less" disabled={n <= 1} onClick={() => setN(n - 1)}>
-            −
-          </button>
-          <b aria-live="polite">{n}</b>
-          <button type="button" aria-label="Bet more" disabled={n >= most} onClick={() => setN(n + 1)}>
-            +
-          </button>
-        </div>
-        <span>
-          {on ? (
-            <>
-              Wins <b>{coinsOf(win, r)}</b> on top
-            </>
-          ) : (
-            `1 to ${coinsOf(most, r)}`
-          )}
-        </span>
-      </div>
+      <fieldset class="amount">
+        <legend>How many {r.coins}</legend>
+        {r.maxBet <= 10 ? (
+          <div class="chips">
+            {Array.from({ length: r.maxBet }, (_, i) => i + 1).map((x) => (
+              <button
+                type="button"
+                class="chip"
+                key={x}
+                aria-pressed={n === x}
+                disabled={x > most}
+                aria-label={coinsOf(x, r)}
+                onClick={() => setN(x)}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div class="row">
+            <NumberInput label={r.coins} min={1} max={most} value={n} onSet={setN} />
+            <button type="button" onClick={() => setN(most)}>
+              All {most}
+            </button>
+          </div>
+        )}
+        <small class="block">
+          {most < r.maxBet
+            ? `You have ${coinsOf(spare, r)}, so ${most} is the most you can bet.`
+            : `${most} is the most for one bet.`}
+          {on && ` If you’re right, you win ${coinsOf(win, r)} on top.`}
+        </small>
+      </fieldset>
+      {m.bet && (
+        <p class={`betnow${same ? '' : ' differs'}`} role="status">
+          <Icon n={same ? 'check' : 'warn'} />
+          <span>
+            {same ? 'Your bet is in: ' : 'Not changed yet. Your bet is still '}
+            <b>{coinsOf(m.bet.n, r)}</b> on <b>{nameFor(m.bet.on)}</b>
+            {!teams && (m.bet.kind === 'win' ? ' coming 1st' : ` in the top ${r.top}`)}.
+          </span>
+        </p>
+      )}
       <div class="row">
         <button class="primary" disabled={!on || !!same}>
-          {same ? 'Bet placed' : m.bet ? 'Change my bet' : `Bet ${coinsOf(n, r)}`}
+          {same ? 'Bet placed' : m.bet ? `Change it to ${coinsOf(n, r)}` : `Bet ${coinsOf(n, r)}`}
         </button>
         {m.bet && (
           <button

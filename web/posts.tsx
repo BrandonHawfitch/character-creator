@@ -52,7 +52,7 @@ export function PostsProvider({ children }: { children: ComponentChildren }) {
   const { me, say } = useApp();
   const f = useFresh<PostsAnswer>(
     () => api('GET', 'posts'),
-    (w) => w === 'posts' || w === 'party',
+    (w) => w === 'posts' || w === 'party' || w === 'people',
     `${me.id} ${me.role}`,
   );
   const skew = useRef(0);

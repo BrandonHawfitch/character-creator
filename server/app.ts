@@ -128,7 +128,10 @@ export function createApp(opts: {
     let me = asIn(self);
     // a DM looking at a player's device: answered as for that player, and nothing can be changed
     const as = q.get('as');
-    if (as) {
+    if (as === self?.id && me?.role === 'dm') {
+      // a DM playing a character: a player like any other, for as long as this tab says so
+      me = { ...me, role: 'player' };
+    } else if (as) {
       if (me?.role !== 'dm') throw new HttpError(403, 'Only a DM can look at someone else’s view.');
       if (m !== 'GET' && !(a === 'table' && id === 'squares') && !(a === 'shown' && id === 'squares'))
         throw new HttpError(403, 'You are only looking. Nothing was changed.');
@@ -184,7 +187,7 @@ export function createApp(opts: {
       }
     }
 
-    const call = Object.assign(c, { me, ghost: !!as });
+    const call = Object.assign(c, { me, ghost: !!as && as !== self?.id });
     for (const route of ROUTES) if ((await route(call, app)) !== false) return;
     throw lost();
   }

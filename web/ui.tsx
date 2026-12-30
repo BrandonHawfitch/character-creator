@@ -489,6 +489,7 @@ export function Breakdown({
 /** A number that opens its breakdown. A hand-set value has a mark and says so. */
 export function StatButton({
   title,
+  short,
   stat,
   id,
   sign,
@@ -497,6 +498,7 @@ export function StatButton({
   notes,
 }: {
   title: string;
+  /** for a narrow screen */ short?: string;
   stat: Stat & { adv?: string[]; dis?: string[] };
   id?: string;
   sign?: boolean;
@@ -520,7 +522,16 @@ export function StatButton({
           {unit && <small>{unit}</small>}
           {by && <sup aria-hidden="true">✎</sup>}
         </span>
-        <span class="stat-l">{title}</span>
+        <span class="stat-l">
+          {short ? (
+            <>
+              <span class="roomy">{title}</span>
+              <span class="narrow">{short}</span>
+            </>
+          ) : (
+            title
+          )}
+        </span>
       </button>
       {open && <Breakdown {...{ title, stat, id, sign, notes, unit }} onClose={() => setOpen(false)} />}
     </>

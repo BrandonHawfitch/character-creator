@@ -4,9 +4,12 @@ import { useState } from 'preact/hooks';
 import { type PlayAction, type Standard, TIME_NAMES } from '../../../shared/actions.ts';
 import * as K from '../../../shared/combat.ts';
 import { signed } from '../../../shared/engine.ts';
-import { ABILITY_NAMES, type Attack } from '../../../shared/types.ts';
+import { ABILITY_NAMES, type Attack, SKILLS } from '../../../shared/types.ts';
 import { type Castable, CastDialog, useWord } from './actions.tsx';
 import { Rest } from './rest.tsx';
+import { Star } from './star.tsx';
+import { aimOfAttack, aimOfText } from '../../../shared/map/index.ts';
+import { OnMap } from '../mapaim.tsx';
 import { Breakdown, Dialog, Icon, Prose, RollRow, useApp, useChar } from '../../ui.tsx';
 
 /** Whether something can be used now, or ended. */
@@ -95,12 +98,37 @@ export function useDoing(): Doing {
               )}
             </div>
             <Prose text={info.full} />
+            {info.uses && info.uses.max < 99 && info.uses.left < info.uses.max && (
+              <div>
+                <button
+                  onClick={() => {
+                    update((x) => K.resetUses(x, sheet, [info.uses!.id]));
+                    say(`${info.uses!.name} is back to full.`);
+                    setInfo(null);
+                  }}
+                >
+                  <Icon n="undo" />
+                  Reset its uses
+                </button>
+              </div>
+            )}
+            <div class="row">
+              <Star k={`act:${info.key}`} name={info.name} word />
+              <OnMap aim={aimOfText(info.name, info.full)} />
+            </div>
           </Dialog>
         )}
         {std && (
           <Dialog title={std.name} onClose={() => setStd(null)}>
             <p>{std.text}</p>
-            <div>
+            {std.check && <RollRow title={SKILLS[std.check].name} stat={sheet.skills[std.check]} mark />}
+            {std.attack && sheet.attacksPerAction > 1 && (
+              <p class="soft">
+                It takes the place of one of your {sheet.attacksPerAction} attacks. Your other attacks are still yours.
+              </p>
+            )}
+            <div class="row">
+              <Star k={`std:${std.name}`} name={std.name} word />
               <button
                 class="primary"
                 onClick={() => {
@@ -173,6 +201,8 @@ export function useDoing(): Doing {
                   </tbody>
                 </table>
                 {attack.text && <p>{attack.text}</p>}
+                <Star k={`atk:${attack.id}`} name={attack.name} word />
+                <OnMap aim={aimOfAttack(attack)} />
                 <button
                   onClick={() => {
                     dice(attack.damage, `${attack.name} critical damage`, true);

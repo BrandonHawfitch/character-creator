@@ -3,13 +3,15 @@ import { useState } from 'preact/hooks';
 import * as K from '../../../shared/combat.ts';
 import { describeEffect } from '../../../shared/import/effects.ts';
 
+import type { Sheet } from '../../../shared/types.ts';
+import { Fold } from '../../fold.tsx';
 import { EX14 } from './index.tsx';
 import { useFightFor } from '../table.tsx';
 import { Term } from '../../tips.tsx';
 import { CONDITION } from '../../../shared/terms.ts';
 import { Icon, Note, useApp, useChar } from '../../ui.tsx';
 
-const Pips = ({
+export const Pips = ({
   max,
   used,
   label,
@@ -53,7 +55,7 @@ const Pips = ({
 
 // ---------------------------------------------------------------- the bar on top
 
-export function Status({ onSave, onRest }: { onSave: (dc: number) => void; onRest: () => void }) {
+export function Status({ onSave }: { onSave: (dc: number) => void }) {
   const { c, sheet, update } = useChar();
   const t = c.play.turn;
   const { led, other } = useFightFor(c.id);
@@ -65,16 +67,11 @@ export function Status({ onSave, onRest }: { onSave: (dc: number) => void; onRes
       <section class="panel stack tight">
         <div class="row between">
           <h2>{t ? `Round ${t.round}` : 'Your turn'}</h2>
-          <div class="row">
-            <button class="quiet" onClick={onRest}>
-              Rest
+          {t && !led && (
+            <button class="quiet" onClick={() => update(K.endTurns)}>
+              Stop tracking
             </button>
-            {t && !led && (
-              <button class="quiet" onClick={() => update(K.endTurns)}>
-                Stop tracking
-              </button>
-            )}
-          </div>
+          )}
         </div>
         {t ? (
           <>
@@ -264,14 +261,42 @@ export function Hp({
 
 // ---------------------------------------------------------------- what's left to spend, and what's affecting you
 
-export function Spend({ onNoSpells }: { onNoSpells: boolean }) {
+/** The slots of one level, to tick off or give back. */
+export function SlotPips({ level }: { level: number }) {
   const { c, sheet, update } = useChar();
-  const { dice } = useApp();
+  const max = sheet.slots[level - 1] ?? 0;
+  return max ? (
+    <Pips
+      max={max}
+      used={Math.min(max, c.play.slotsUsed[level] ?? 0)}
+      label={`level ${level} slot`}
+      onSet={(n) => update((x) => ({ ...x, play: { ...x.play, slotsUsed: { ...x.play.slotsUsed, [level]: n } } }))}
+    />
+  ) : null;
+}
+export function PactPips() {
+  const { c, sheet, update } = useChar();
+  return sheet.pact ? (
+    <div class="res">
+      <span class="grow">
+        <Term>Pact slot</Term>s, level {sheet.pact.level}
+      </span>
+      <Pips
+        max={sheet.pact.count}
+        used={Math.min(sheet.pact.count, c.play.pactUsed)}
+        label="pact slot"
+        onSet={(n) => update((x) => ({ ...x, play: { ...x.play, pactUsed: n } }))}
+      />
+    </div>
+  ) : null;
+}
+
+/** Uses of features and items: ticking them off, giving them back, and setting them back to full by hand. */
+export function Uses({ list }: { list: Sheet['resources'] }) {
+  const { c, sheet, update } = useChar();
+  const { dice, say } = useApp();
   const p = c.play;
-  const setSlot = (l: number, used: number) =>
-    update((x) => ({ ...x, play: { ...x.play, slotsUsed: { ...x.play.slotsUsed, [l]: used } } }));
-  const res = sheet.resources.filter((r) => r.max < 99);
-  const back = (r: (typeof res)[number]) =>
+  const back = (r: (typeof list)[number]) =>
     r.regain
       ? `Regains ${r.regain} at dawn`
       : r.reset === 'short'
@@ -281,10 +306,92 @@ export function Spend({ onNoSpells }: { onNoSpells: boolean }) {
           : r.reset === 'event'
             ? 'Once per event'
             : 'Doesn’t come back by itself';
+  const reset = (ids: string[], what: string) => {
+    update((x) => K.resetUses(x, sheet, ids));
+    say(`${what} back to full.`);
+  };
+  const spent = list.filter((r) => (p.resourcesUsed[r.id] ?? 0) > 0);
+  return (
+    <>
+      {list.map((r) => {
+        const used = p.resourcesUsed[r.id] ?? 0;
+        return (
+          <div class="res" key={r.id}>
+            <span class="grow">
+              {r.name}
+              {r.die ? ` d${r.die}` : ''}
+              <small>
+                {back(r)}
+                {r.source !== r.name && `, ${r.source}`}
+              </small>
+            </span>
+            {r.die ? (
+              <button
+                class="rollbtn"
+                onClick={() => dice(`1d${r.die}`, r.name)}
+                aria-label={`Roll 1d${r.die} for ${r.name}`}
+              >
+                d{r.die}
+              </button>
+            ) : null}
+            {r.regain && used > 0 && (
+              <button
+                class="rollbtn"
+                onClick={() => {
+                  const n = dice(r.regain!, `${r.name} regained`).total;
+                  update((x) => K.useResource(x, sheet, r.id, -n));
+                }}
+                aria-label={`Dawn: ${r.name} regains ${r.regain}`}
+              >
+                Dawn
+              </button>
+            )}
+            {used > 0 && (
+              <button
+                class="iconbtn quiet"
+                data-tip="Set it back to full by hand"
+                aria-label={`Reset ${r.name} to full`}
+                onClick={() => reset([r.id], `${r.name} is`)}
+              >
+                <Icon n="undo" />
+              </button>
+            )}
+            <Pips
+              max={r.max}
+              used={used}
+              label={r.name}
+              onSet={(n) => update((x) => K.useResource(x, sheet, r.id, n - used))}
+            />
+          </div>
+        );
+      })}
+      {spent.length > 1 && (
+        <div class="row end">
+          <button
+            class="quiet"
+            data-tip="When the DM gives them back, or something was used by mistake. You can undo it."
+            onClick={() =>
+              reset(
+                spent.map((r) => r.id),
+                'All of these are',
+              )
+            }
+          >
+            <Icon n="undo" />
+            Reset all of these
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Spend({ onNoSpells }: { onNoSpells: boolean }) {
+  const { c, sheet } = useChar();
+  const res = sheet.resources.filter((r) => r.max < 99);
   if (!res.length && !sheet.slots.some(Boolean) && !sheet.pact && !onNoSpells) return null;
   return (
-    <section class="panel">
-      <h2>What you have left</h2>
+    <Fold id="left" class="panel" title={<h2>What you have left</h2>}>
       {(sheet.slots.some(Boolean) || sheet.pact) && (
         <>
           <h4 data-tip="spell slot">Spell slots</h4>
@@ -292,28 +399,11 @@ export function Spend({ onNoSpells }: { onNoSpells: boolean }) {
             max ? (
               <div class="res" key={i}>
                 <span class="grow">Level {i + 1}</span>
-                <Pips
-                  max={max}
-                  used={Math.min(max, p.slotsUsed[i + 1] ?? 0)}
-                  label={`level ${i + 1} slot`}
-                  onSet={(n) => setSlot(i + 1, n)}
-                />
+                <SlotPips level={i + 1} />
               </div>
             ) : null,
           )}
-          {sheet.pact && (
-            <div class="res">
-              <span class="grow">
-                <Term>Pact slot</Term>s, level {sheet.pact.level}
-              </span>
-              <Pips
-                max={sheet.pact.count}
-                used={Math.min(sheet.pact.count, p.pactUsed)}
-                label="pact slot"
-                onSet={(n) => update((x) => ({ ...x, play: { ...x.play, pactUsed: n } }))}
-              />
-            </div>
-          )}
+          <PactPips />
         </>
       )}
       {onNoSpells && (
@@ -324,51 +414,10 @@ export function Spend({ onNoSpells }: { onNoSpells: boolean }) {
       {res.length > 0 && (
         <>
           <h4>Features and items</h4>
-          {res.map((r) => {
-            const used = p.resourcesUsed[r.id] ?? 0;
-            return (
-              <div class="res" key={r.id}>
-                <span class="grow">
-                  {r.name}
-                  {r.die ? ` d${r.die}` : ''}
-                  <small>
-                    {back(r)}
-                    {r.source !== r.name && `, ${r.source}`}
-                  </small>
-                </span>
-                {r.die ? (
-                  <button
-                    class="rollbtn"
-                    onClick={() => dice(`1d${r.die}`, r.name)}
-                    aria-label={`Roll 1d${r.die} for ${r.name}`}
-                  >
-                    d{r.die}
-                  </button>
-                ) : null}
-                {r.regain && used > 0 && (
-                  <button
-                    class="rollbtn"
-                    onClick={() => {
-                      const n = dice(r.regain!, `${r.name} regained`).total;
-                      update((x) => K.useResource(x, sheet, r.id, -n));
-                    }}
-                    aria-label={`Dawn: ${r.name} regains ${r.regain}`}
-                  >
-                    Dawn
-                  </button>
-                )}
-                <Pips
-                  max={r.max}
-                  used={used}
-                  label={r.name}
-                  onSet={(n) => update((x) => K.useResource(x, sheet, r.id, n - used))}
-                />
-              </div>
-            );
-          })}
+          <Uses list={res} />
         </>
       )}
-    </section>
+    </Fold>
   );
 }
 
@@ -387,8 +436,12 @@ export function Effects() {
     else update(() => r.c);
   };
   return (
-    <section class="panel stack tight">
-      <h2>Effects on you</h2>
+    <Fold
+      id="effects"
+      class="panel"
+      title={<h2>Effects on you</h2>}
+      note={on.length > 0 && <small>{on.length} on</small>}
+    >
       {on.map((b) => (
         <div class="line" key={b.id}>
           <span class="grow">
@@ -428,7 +481,7 @@ export function Effects() {
           ))}
         </optgroup>
       </select>
-    </section>
+    </Fold>
   );
 }
 
@@ -437,8 +490,12 @@ export function Conditions() {
   const p = c.play;
   const ex = (d: number) => update((x) => ({ ...x, play: { ...x.play, exhaustion: x.play.exhaustion + d } }));
   return (
-    <section class="panel stack tight">
-      <h2>Conditions</h2>
+    <Fold
+      id="conditions"
+      class="panel"
+      title={<h2>Conditions</h2>}
+      note={p.conditions.length > 0 && <small>{p.conditions.join(', ')}</small>}
+    >
       {p.conditions.map((x) => (
         <div class="line" key={x}>
           <span class="grow">
@@ -495,6 +552,6 @@ export function Conditions() {
         />
         <span data-tip="inspiration">{c.edition === '2024' ? 'Heroic Inspiration' : 'Inspiration'}</span>
       </label>
-    </section>
+    </Fold>
   );
 }

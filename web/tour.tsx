@@ -58,7 +58,11 @@ const TOURS = {
       title: 'What you make',
       text: 'Infusions and other things of yours: make one, see how many you have, or end it, whoever carries it.',
     },
-    { at: 'a[href$="/level"]', title: 'Levelling up', text: 'It asks only for what is new at that level.' },
+    {
+      at: '.who .more_ > button',
+      title: 'Levelling up',
+      text: 'It is in here, and asks only for what is new at that level. Rest is right beside it.',
+    },
   ],
   build: [
     {
@@ -121,7 +125,17 @@ const TOURS = {
     {
       at: '.board',
       title: 'Looking around',
-      text: 'Drag to look around and pinch to zoom. That never moves your character.',
+      text: 'Drag to look around and pinch to zoom. That never moves your character. Tap anything to read about it.',
+    },
+    {
+      at: '.maprange',
+      title: 'Ranges',
+      text: 'See how far a spell or attack reaches and who it would catch, before you use it.',
+    },
+    {
+      at: '.feet .foldmap',
+      title: 'Only the map',
+      text: 'This puts the controls away. They come back when it is your turn.',
     },
   ],
   dmmap: [
