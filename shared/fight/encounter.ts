@@ -1,5 +1,6 @@
 /** A fight and everyone in it, as it is saved, and what it needs to know about a character. */
 import * as K from '../combat.ts';
+import { isCondition } from '../conditions.ts';
 import { type BattleMap, bodies, sharing, sizeOf } from '../map/index.ts';
 import { type Difficulty, difficulty, xpOf } from '../monsters.ts';
 import type { Character, Edition, Monster, Sheet } from '../types.ts';
@@ -195,6 +196,8 @@ export interface TableSettings {
   watch: 'all' | 'table';
   /** feet within which an invisible creature that isn't hiding is noticed; 0 for never */
   ears: number;
+  /** whoever hides is told who sees them, instead of only what they could tell by themselves */
+  tellSeen: boolean;
 }
 
 export const SETTINGS: TableSettings = {
@@ -218,6 +221,7 @@ export const SETTINGS: TableSettings = {
   limit: 0,
   watch: 'all',
   ears: 30,
+  tellSeen: false,
 };
 
 export const newEncounter = (id: string, name: string, edition: Edition): Encounter => {
@@ -349,7 +353,7 @@ export const isDown = (c: Combatant, p?: Person) => (c.character ? (p?.hp ?? 1) 
 export const nameOf = (c: Combatant, p?: Record<string, Person>) =>
   c.alias || (c.character && p?.[c.character]?.name) || `${c.name}${c.number ? ` ${c.number}` : ''}`;
 
-export const isCondition = (t: string) => K.CONDITIONS.find((x) => x.toLowerCase() === t.trim().toLowerCase());
+export { isCondition };
 
 /** Prepared, but not in the fight (yet). */
 export const inReserve = (e: Encounter, c: Combatant) => !!c.reserve && (!e.running || !!c.out);

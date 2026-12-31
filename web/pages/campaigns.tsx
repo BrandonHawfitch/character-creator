@@ -1,12 +1,14 @@
 /** Campaigns: choosing one, starting one, and looking after one. */
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { CampaignCard, PersonRow, Profile } from '../../shared/types.ts';
-import { api } from '../api.ts';
+import type { CampaignCard, PersonRow, Profile, Roster, RosterRow } from '../../shared/types.ts';
+import { api, flushAll, forget } from '../api.ts';
 import { useFresh } from '../live.ts';
 import { dots, More, Pop } from '../menu.tsx';
 import { Confirm, Dialog, errorText, Field, go, Icon, Note, useApp, useTitle } from '../ui.tsx';
 import { rulesOf } from '../rules.tsx';
 import { Invite } from './dmmap/invite.tsx';
+import { type Change, Give, Move } from './moving.tsx';
 
 export const COLORS = ['#4a5d8c', '#8c4a3b', '#3f6b57', '#7a5a1f', '#6d4680', '#2f6d7c', '#8a3f5e', '#55612f'];
 export const Dot = ({ c }: { c?: string }) => <i class="cdot" style={{ '--c': c } as any} aria-hidden="true" />;
@@ -297,8 +299,22 @@ function Make({ onClose, made }: { onClose: () => void; made: (id: string) => Pr
   );
 }
 
+/** One character in the list of a campaign's players. */
+function Who({ r, at, children }: { r: RosterRow; at?: string; children: ComponentChildren }) {
+  return (
+    <div class="line whose">
+      <span class="grow">
+        <b>{r.name || 'Unnamed'}</b>
+        <br />
+        <small>{[r.classes || 'No class yet', !r.done && 'not finished', at].filter(Boolean).join(' · ')}</small>
+      </span>
+      {children}
+    </div>
+  );
+}
+
 function One({ c }: { c: CampaignCard }) {
-  const { me, reload, say, enter, campaign } = useApp();
+  const { me, reload, say, enter, campaign, campaigns } = useApp();
   const runs = c.role === 'dm' || !!me.host;
   const [v, set] = useState<Draft>({ name: c.name, about: c.about, color: c.color, open: c.open });
   const [ask, setAsk] = useState<'leave' | 'delete' | null>(null);
@@ -313,12 +329,21 @@ function One({ c }: { c: CampaignCard }) {
     () => (runs ? api('GET', 'people') : Promise.resolve([])),
     (w) => w === 'people',
   );
+  const roster = useFresh<Roster | null>(
+    () => (runs ? api('GET', 'roster') : Promise.resolve(null)),
+    (w) => w === 'people' || w === 'character' || w === 'content',
+    c.id,
+  );
+  const list = (roster.v?.rows ?? []).slice().sort((x, y) => x.name.localeCompare(y.name));
+  const [moving, setMoving] = useState<RosterRow | null>(null);
+  const [giving, setGiving] = useState<RosterRow | null>(null);
   const run = async (f: () => Promise<unknown>, done?: string) => {
     try {
       await f();
       await reload();
       people.again();
       all.again();
+      roster.again();
       if (done) say(done);
       return true;
     } catch (e) {
@@ -328,6 +353,16 @@ function One({ c }: { c: CampaignCard }) {
   };
   const member = (id: string, role: Profile['role'] | null, done: string) =>
     run(() => api('PUT', `campaigns/${c.id}/members/${id}`, { role }), done);
+  const change: Change = (what, rows, done, more = {}) =>
+    run(async () => {
+      await flushAll();
+      await api('POST', 'roster/do', { ids: rows.map((r) => r.id), do: what, ...more });
+      if (what === 'move') rows.forEach((r) => forget(r.id));
+    }, done);
+  const open = async (r: RosterRow) => {
+    if (r.campaign !== campaign) await enter(r.campaign ?? 'none');
+    go(`#/c/${r.id}/${r.done ? 'play' : 'build/species'}`);
+  };
   const left = all.v?.filter((p) => !people.v?.some((x) => x.id === p.id)) ?? [];
   const dirty = v.name !== c.name || v.about !== c.about || v.color !== c.color || v.open !== c.open;
   return (
@@ -356,7 +391,7 @@ function One({ c }: { c: CampaignCard }) {
         <>
           <section class="panel stack">
             <div class="row between">
-              <h2>People</h2>
+              <h2>Players and characters</h2>
               {c.id === campaign && c.role === 'dm' && !c.archived && (
                 <button onClick={() => setInviting(true)}>Invite players</button>
               )}
@@ -364,6 +399,10 @@ function One({ c }: { c: CampaignCard }) {
             <div>
               {people.v?.map((p) => {
                 const more = all.v?.find((x) => x.id === p.id);
+                const theirs = list.filter((r) => r.owner === p.id && !r.archived);
+                const here = theirs.filter((r) => r.campaign === c.id);
+                const loose = theirs.filter((r) => !r.campaign);
+                const else_ = theirs.filter((r) => r.campaign && r.campaign !== c.id);
                 const acts: [string, () => void][] = [
                   ...(more?.reset && p.hasPin
                     ? [
@@ -384,47 +423,112 @@ function One({ c }: { c: CampaignCard }) {
                     : []),
                 ];
                 return (
-                  <div class="line" key={p.id}>
-                    <b class="grow">
-                      {p.name}
-                      {p.id === me.id && <small> (you)</small>}
-                    </b>
-                    <select
-                      class="fit"
-                      aria-label={`${p.name}’s role`}
-                      value={p.role}
-                      onChange={async (e) => {
-                        const el = e.currentTarget;
-                        if (!(await member(p.id, el.value as Profile['role'], 'Role changed.'))) el.value = p.role;
-                      }}
-                    >
-                      <option value="player">Player</option>
-                      <option value="dm">DM</option>
-                    </select>
-                    {acts.length > 0 && <More label={dots} items={acts} name={`More for ${p.name}`} />}
-                  </div>
+                  <section class="member" key={p.id} aria-label={p.name}>
+                    <div class="row nowrap">
+                      <h3 class="grow">
+                        {p.name}
+                        {p.id === me.id && <small> (you)</small>}
+                      </h3>
+                      <select
+                        class="fit"
+                        aria-label={`${p.name}’s role`}
+                        value={p.role}
+                        onChange={async (e) => {
+                          const el = e.currentTarget;
+                          if (!(await member(p.id, el.value as Profile['role'], 'Role changed.'))) el.value = p.role;
+                        }}
+                      >
+                        <option value="player">Player</option>
+                        <option value="dm">DM</option>
+                      </select>
+                      {acts.length > 0 && <More label={dots} items={acts} name={`More for ${p.name}`} />}
+                    </div>
+                    {here.map((r) => (
+                      <Who key={r.id} r={r}>
+                        <More
+                          label={dots}
+                          name={`More for ${r.name || 'this character'}`}
+                          items={[
+                            ['Open the sheet', () => void open(r)],
+                            ['Move or copy to a campaign…', () => setMoving(r)],
+                            ['Give to someone…', () => setGiving(r)],
+                            [
+                              'Take out of this campaign',
+                              () =>
+                                void change('move', [r], `${r.name || 'The character'} is in no campaign now.`, {
+                                  to: null,
+                                }),
+                            ],
+                          ]}
+                        />
+                      </Who>
+                    ))}
+                    {!here.length && c.role === 'dm' && p.role === 'player' && (
+                      <p class="soft">No character in this campaign yet.</p>
+                    )}
+                    {loose.map((r) => (
+                      <Who key={r.id} r={r} at="In no campaign">
+                        <button
+                          aria-label={`Bring in ${r.name || 'Unnamed'}`}
+                          onClick={() =>
+                            void change('move', [r], `${r.name || 'The character'} is in ${c.name} now.`, { to: c.id })
+                          }
+                        >
+                          Bring in
+                        </button>
+                      </Who>
+                    ))}
+                    {else_.length > 0 && (
+                      <details>
+                        <summary>In your other campaigns ({else_.length})</summary>
+                        {else_.map((r) => (
+                          <Who
+                            key={r.id}
+                            r={r}
+                            at={`In ${campaigns.find((x) => x.id === r.campaign)?.name ?? 'another campaign'}`}
+                          >
+                            <button aria-label={`Move or copy ${r.name || 'Unnamed'}`} onClick={() => setMoving(r)}>
+                              Move or copy…
+                            </button>
+                          </Who>
+                        ))}
+                      </details>
+                    )}
+                  </section>
                 );
               }) ?? <p>Loading…</p>}
             </div>
             {left.length > 0 && (
-              <select
-                class="fit"
-                aria-label="Add someone"
-                value=""
-                onChange={(e) => {
-                  const p = left.find((x) => x.id === e.currentTarget.value);
-                  e.currentTarget.value = '';
-                  if (p) void member(p.id, 'player', `${p.name} is in ${c.name} now.`);
-                }}
-              >
-                <option value="">Add someone…</option>
+              <details class="others" open={left.length <= 4 || undefined}>
+                <summary>Not in this campaign ({left.length})</summary>
                 {left.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
+                  <div class="line" key={p.id}>
+                    <span class="grow">
+                      <b>{p.name}</b>
+                      <br />
+                      <small>
+                        {p.campaigns.length
+                          ? `In ${p.campaigns.join(', ')}`
+                          : `In no campaign · ${
+                              p.characters
+                                ? p.characters === 1
+                                  ? '1 character, who comes along'
+                                  : `${p.characters} characters, who come along`
+                                : 'no characters yet'
+                            }`}
+                      </small>
+                    </span>
+                    <button
+                      aria-label={`Add ${p.name}`}
+                      onClick={() => void member(p.id, 'player', `${p.name} is in ${c.name} now.`)}
+                    >
+                      Add
+                    </button>
+                  </div>
                 ))}
-              </select>
+              </details>
             )}
+            {c.role !== 'dm' && <small>Only a DM of this campaign sees the characters in it.</small>}
             <small>
               A DM sees every character here and runs the table. Anyone removed keeps their characters, outside the
               campaign.
@@ -484,6 +588,8 @@ function One({ c }: { c: CampaignCard }) {
         </div>
         {runs && <small>A finished campaign keeps everything, and is out of the way.</small>}
       </section>
+      {moving && <Move rows={[moving]} onClose={() => setMoving(null)} change={change} />}
+      {giving && <Give r={giving} onClose={() => setGiving(null)} change={change} />}
       {inviting && <Invite onClose={() => setInviting(false)} />}
       {ask === 'leave' && (
         <Confirm

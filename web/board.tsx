@@ -2,6 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useImperativeHandle, useRef } from 'preact/hooks';
 import { forwardRef } from 'preact/compat';
+import { AWAY } from '../shared/conditions.ts';
 import type { SeenToken } from '../shared/map/index.ts';
 import { api, ApiError } from './api.ts';
 
@@ -558,21 +559,22 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
     line(of('window'), '#3a7f9c', thick);
     line(of('window'), '#d5f1ff', Math.max(1, thick / 3));
     for (const [e, t] of s.walls) {
-      if (!['door', 'locked', 'open', 'far'].includes(t)) continue;
+      if (!['door', 'locked', 'open', 'ajar', 'far'].includes(t)) continue;
       const [ax, ay, bx, by] = ends(e);
       const up = ax === bx;
       const wide = Math.max(4, z / 5);
       g.lineWidth = Math.max(1, z / 30);
       g.strokeStyle = '#2a1a0c';
       g.fillStyle = t === 'far' ? '#8d7a63' : '#b0752f';
-      if (t === 'open') {
+      if (t === 'open' || t === 'ajar') {
         g.fillStyle = '#211b16';
         for (const [qx, qy] of [
           [ax, ay],
           [bx, by],
         ])
           g.fillRect(qx - wide / 2, qy - wide / 2, wide, wide);
-        g.fillStyle = '#b0752f';
+        // gold, like the dashes of a closed secret door
+        g.fillStyle = t === 'ajar' ? '#e2a13a' : '#b0752f';
         const len = z * 0.62;
         g.save();
         g.translate(ax, ay);
@@ -715,7 +717,7 @@ export const Board = forwardRef<BoardApi, Props>(function Board(props, ref) {
       const py = (y + p.size / 2 - c.y) * z + h / 2;
       const R = (p.size * z) / 2 - Math.max(1, z / 14);
       if (px < -R * 2 || py < -R * 2 || px > w + R * 2 || py > h + R * 2) continue;
-      const unseen = !!p.hiding || p.tags.includes('Invisible');
+      const unseen = !!p.hiding || p.tags.some((x) => x === 'Invisible' || AWAY.includes(x));
       g.globalAlpha = p.ghost ? 0.55 : unseen ? 0.62 : 1;
       if (p.active) {
         g.fillStyle = '#ffd35c';

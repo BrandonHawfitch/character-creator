@@ -2,7 +2,6 @@
 import { timeName, TIMES } from './fight/turntime.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CONDITIONS } from '../../shared/combat.ts';
 import { signed } from '../../shared/engine.ts';
 import type { Person, TableSettings } from '../../shared/fight/index.ts';
 import { ABILITIES, ABILITY_NAMES, SKILLS, type Edition } from '../../shared/types.ts';
@@ -10,6 +9,7 @@ import type { EncounterFile, GameFile } from '../../shared/game.ts';
 import { readFiles } from '../../shared/util.ts';
 import { addGame, makeGame, saveFile } from './gamefile.tsx';
 import { api } from '../api.ts';
+import { StateDialog } from '../conditions.tsx';
 import { EditionPick, startWith } from '../rules.tsx';
 import { useFresh } from '../live.ts';
 import { CONDITION } from '../../shared/terms.ts';
@@ -407,7 +407,7 @@ function Party() {
   const [got, setGot] = useState<{ title: string; rows: { name: string; total: number; detail: string }[] } | null>(
     null,
   );
-  const [ask, setAsk] = useState<'long' | 'short' | 'event' | null>(null);
+  const [ask, setAsk] = useState<'long' | 'short' | 'event' | 'condition' | null>(null);
   const [fresh, setFresh] = useState({
     heal: localStorage.getItem('eventHeal') === 'on',
     clear: localStorage.getItem('eventClear') === 'on',
@@ -479,21 +479,7 @@ function Party() {
           <button disabled={!amount} onClick={() => void act({ do: 'temp', amount })}>
             Temp HP
           </button>
-          <select
-            aria-label="Add a condition"
-            style={{ width: 'auto' }}
-            value=""
-            onChange={(e) => {
-              const v = e.currentTarget.value;
-              e.currentTarget.value = '';
-              if (v) void act({ do: 'condition', condition: v, on: true });
-            }}
-          >
-            <option value="">Add a condition…</option>
-            {CONDITIONS.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          <button onClick={() => setAsk('condition')}>Add a condition…</button>
           <button onClick={() => setAsk('short')}>Short rest</button>
           <button onClick={() => setAsk('long')}>Long rest</button>
           <button
@@ -694,7 +680,15 @@ function Party() {
           </label>
         </Confirm>
       )}
-      {ask && ask !== 'event' && (
+      {ask === 'condition' && (
+        <StateDialog
+          title={`Conditions for ${target.length === 1 ? target[0].name : `${target.length} characters`}`}
+          on={target[0]?.conditions.filter((x) => target.every((p) => p.conditions.includes(x))) ?? []}
+          pick={(x) => void act({ do: 'condition', condition: x, on: !target.every((p) => p.conditions.includes(x)) })}
+          onClose={() => setAsk(null)}
+        />
+      )}
+      {(ask === 'long' || ask === 'short') && (
         <Confirm
           title={ask === 'long' ? 'Long rest?' : 'Short rest?'}
           yes={ask === 'long' ? 'Take a long rest' : 'Take a short rest'}
@@ -828,6 +822,18 @@ function Settings_() {
                   {n ? `${n} feet` : 'Never: I point them out myself'}
                 </option>
               ))}
+          </select>
+        </Field>
+        <Field
+          label="Someone who hides is told"
+          hint="Under Hide on their map. The second also gives away how alert their rivals are, and their senses."
+        >
+          <select
+            value={s.tellSeen ? 'all' : 'own'}
+            onChange={(e) => void put({ tellSeen: e.currentTarget.value === 'all' })}
+          >
+            <option value="own">Only what they can tell themselves</option>
+            <option value="all">Exactly who sees them, and why</option>
           </select>
         </Field>
         {sel('watch', 'On their own map, someone knocked out sees', [

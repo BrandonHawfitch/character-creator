@@ -24,6 +24,7 @@ import {
   inside,
   listenFor,
   type MapOp,
+  hasTag,
   mapShown,
   newRound,
   NoMove,
@@ -449,12 +450,29 @@ export function act(was: Encounter, op: Op, w: World): Outcome {
     say(t);
     notes.push(t);
   };
+  /** The Blink spell: at the end of each turn, half the time, they are gone until their next one. */
+  const blinks = (id: string) => {
+    const c = by(id);
+    if (!c || c.out || isDown(c) || !hasTag(c, person(c), 'Blinking') || hasTag(c, person(c), 'Vanished')) return;
+    const [die, least] = e.edition === '2024' ? [6, 4] : [20, 11];
+    const r = w.d(die);
+    const t = `${nm(c)} rolled ${r} for Blink and ${r >= least ? 'vanished until their next turn' : 'is still here'}.`;
+    say(t);
+    notes.push(t);
+    if (r < least) return;
+    charDo(c, (ch) => (ch.play.conditions.includes('Vanished') ? ch : K.toggleCondition(ch, 'Vanished')));
+    put(id, (x) => ({
+      ...x,
+      tags: [...x.tags, { id: w.id(), text: 'Vanished', of: id, until: 'start', left: 1 }],
+    }));
+  };
   const next = () => {
     if (!e.running || !e.combatants.length) return;
     clock();
     if (e.active) listen(e.active);
     if (e.active) scoreHere(e.active, 'end');
     if (e.active) tick(e.active, 'end');
+    if (e.active) blinks(e.active);
     let { c, wraps } = step();
     if (wraps) {
       e = { ...e, round: e.round + 1 };

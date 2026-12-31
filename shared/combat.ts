@@ -1,27 +1,13 @@
 /** What happens at the table: each function takes a character and returns the changed one. */
 import { rested } from './craft.ts';
 import { type Recovery, recover as recoverSlots, restReport } from './rest.ts';
+import { leaves, STATES } from './conditions.ts';
 import { evalNumber } from './formula.ts';
 import type { PlayAction } from './actions.ts';
 import { summonsOf } from './summon.ts';
 import type { ActionTime, Attack, Buff, Character, Content, Edition, Play, Sheet, Spell, Summoned } from './types.ts';
 
-export const CONDITIONS = [
-  'Blinded',
-  'Charmed',
-  'Deafened',
-  'Frightened',
-  'Grappled',
-  'Incapacitated',
-  'Invisible',
-  'Paralyzed',
-  'Petrified',
-  'Poisoned',
-  'Prone',
-  'Restrained',
-  'Stunned',
-  'Unconscious',
-];
+export { CONDITIONS } from './conditions.ts';
 /** These end concentration at once. */
 export const BREAKS = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
 
@@ -113,8 +99,14 @@ export function setHp(c: Character, s: Sheet, to: number): Character {
 /** What was called and is still there once this is over. Without concentration it goes; broken, some turn on their caster. */
 const without = (l: Summoned[] | undefined, gone: (x: Summoned) => boolean, broken = false) =>
   l && l.flatMap((x) => (!gone(x) ? [x] : broken && x.wild ? [{ ...x, held: undefined, loose: true as const }] : []));
+/** The conditions left when the spell they concentrate on is over, on themselves too. */
+const lasting = (c: Character) => {
+  const over = leaves(c.play.concentration?.spell ?? '')?.state;
+  return over ? c.play.conditions.filter((x) => x !== over) : c.play.conditions;
+};
 const endConcentration = (c: Character, broken = false): Partial<Play> => ({
   concentration: null,
+  conditions: lasting(c),
   buffs: c.play.buffs.filter((b) => b !== c.play.concentration?.spell),
   ...(c.play.summons ? { summons: without(c.play.summons, (x) => !!x.held, broken) } : {}),
 });
@@ -203,6 +195,7 @@ export function cast(c: Character, s: Sheet, sp: Spell, o: CastOptions): Charact
   let buffs = c.play.buffs;
   if (sp.concentration) {
     buffs = buffs.filter((b) => b !== c.play.concentration?.spell);
+    p.conditions = lasting(c);
     p.concentration = { spell: sp.id, name: sp.name };
     if (c.play.summons) p.summons = without(c.play.summons, (x) => !!x.held);
   }
@@ -214,6 +207,11 @@ export function cast(c: Character, s: Sheet, sp: Spell, o: CastOptions): Charact
   }
   if (sp.buff && o.self && !buffs.includes(sp.buff)) buffs = [...buffs, sp.buff];
   p.buffs = buffs;
+  const state = leaves(sp.id);
+  if (state && (state.self || o.self)) {
+    const now = p.conditions ?? c.play.conditions;
+    if (!now.includes(state.state)) p.conditions = [...now, state.state];
+  }
   if (c.play.turn)
     p.turn = {
       ...c.play.turn,
@@ -358,6 +356,9 @@ export function newEvent(c: Character, s: Sheet, o: { heal?: boolean; clear?: bo
   );
 }
 
+const STAYS = ['Cursed', 'Diseased', 'Banished', 'Ethereal', 'Polymorphed', 'Disguised', 'Swallowed'];
+const PASSES = new Set(STATES.flatMap((x) => (x.group !== 'basic' && !STAYS.includes(x.name) ? [x.name] : [])));
+
 export function longRest(before: Character, s: Sheet): Character {
   const c = rested(before);
   const used = Object.fromEntries(
@@ -392,7 +393,8 @@ export function longRest(before: Character, s: Sheet): Character {
       ...(c.play.summons ? { summons: without(c.play.summons, (x) => !x.stays) } : {}),
       death: { success: 0, fail: 0 },
       turn: null,
-      conditions: c.play.conditions.filter((x) => x !== 'Unconscious'),
+      // whatever a spell or a blow left is over by then; an illness or a curse isn't
+      conditions: c.play.conditions.filter((x) => x !== 'Unconscious' && !PASSES.has(x)),
     },
     'Long rest.',
   );

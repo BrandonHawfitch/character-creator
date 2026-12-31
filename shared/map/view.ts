@@ -8,15 +8,18 @@ import {
   besides,
   hasTag,
   inside,
+  isAway,
   type Moves,
   movesNow,
   type People,
+  shareOf,
   sizeOf,
+  teamOf,
   type WallKind,
   whereIs,
 } from './grid.ts';
 import { allowance, campOf, fallen, feetLeft, flightOf, inHand, jumpOf, speedOf, walkerOf } from './moving.ts';
-import type { Sight } from './sight.ts';
+import type { Sight, Why } from './sight.ts';
 import type { Edition } from '../types.ts';
 
 // ---------------------------------------------------------------- what a player is sent
@@ -91,6 +94,9 @@ export interface Mine {
   /** has rolled to hide this turn */ hid?: boolean;
   invisible?: boolean;
   /** invisible, but someone in sight noticed where they are */ noticed?: boolean;
+  /** on another plane, or gone for the moment */ away?: boolean;
+  /** glows, so being invisible doesn't help */ outlined?: boolean;
+  /** while they hide or are invisible: what they can tell about those they see */ watched?: Watched[];
   /** has tried to snatch something this turn */ tried?: boolean;
   /** flying speed of their own */ fly?: number;
   swim?: boolean;
@@ -102,6 +108,14 @@ export interface Mine {
   /** why they can't move now */ why?: string;
 }
 
+/** Whether someone in view sees a player who hides. What the player can't know is "unsure", unless the table tells everything. */
+export interface Watched {
+  id: string;
+  name: string;
+  how: 'ally' | 'sees' | 'no' | 'unsure';
+  why?: Why;
+}
+
 export interface MapView {
   cols: number;
   rows: number;
@@ -110,6 +124,7 @@ export interface MapView {
   /** no fight is on: feet and turns don't count */ exploring?: boolean;
   /** no teleporting or passing through things without the DM */ strict?: boolean;
   ceiling?: number;
+  /** feet within which the invisible are heard at the end of their turn; 0 for never */ ears?: number;
   diagonals: BattleMap['diagonals'];
   /** the picture, sent square by square as squares are seen */
   image?: string;
@@ -141,6 +156,11 @@ export function viewMap(
   sees: (c: Combatant) => boolean,
   look: (c: Combatant) => Omit<SeenToken, 'x' | 'y' | 'size'> | undefined,
   mine: string[],
+  /** for those who hide: how one of the others sees them */ eyes?: {
+    look: (v: Combatant, c: Combatant) => { sees: boolean; why: Why };
+    /** players are told all of it */ tell: boolean;
+    ears: number;
+  },
 ): MapView {
   const m = e.map;
   const moves = movesNow(e, m);
@@ -160,15 +180,18 @@ export function viewMap(
     const now = next.some(([x, y]) => knows(x, y, 2));
     walls.push([
       k,
-      kind === 'secret'
+      // an open secret door is an open door to whoever sees it, and never gives away that it was one
+      kind === 'secret' || (kind === 'ajar' && !now)
         ? 'wall'
-        : kind === 'wall' || kind === 'window'
-          ? kind
-          : !now
-            ? 'far'
-            : kind === 'locked'
-              ? 'door'
-              : kind,
+        : kind === 'ajar'
+          ? 'open'
+          : kind === 'wall' || kind === 'window'
+            ? kind
+            : !now
+              ? 'far'
+              : kind === 'locked'
+                ? 'door'
+                : kind,
     ]);
   }
   const visible = new Set(
@@ -231,6 +254,17 @@ export function viewMap(
           },
         ],
   );
+  const watchers_ = (c: Combatant) =>
+    e.combatants.flatMap((v): Watched[] => {
+      const name = visible.has(v.id) && !mine.includes(v.id) && !v.out && look(v)?.name;
+      if (!name || !eyes || fallen(v, v.character ? people[v.character] : undefined)) return [];
+      const team = teamOf(m, c);
+      if (team && teamOf(m, v) === team) return shareOf(m) === 'none' ? [] : [{ id: v.id, name, how: 'ally' }];
+      const { sees: seen, why } = eyes.look(v, c);
+      // plain view and a wall between are there for all to see; the rest is a matter of senses and dice
+      const plain = why === 'open' || why === 'dim' || why === 'wall';
+      return [{ id: v.id, name, ...(eyes.tell || plain ? { how: seen ? 'sees' : 'no', why } : { how: 'unsure' }) }];
+    });
   const heard = (m.heard ?? []).flatMap(({ who, by, ...at }) =>
     by.some((id) => mine.includes(id)) && !visible.has(who) ? [at] : [],
   );
@@ -249,6 +283,7 @@ export function viewMap(
     ...(m.strict ? { strict: true } : {}),
     ...(m.ceiling !== undefined ? { ceiling: m.ceiling } : {}),
     diagonals: m.diagonals,
+    ...(eyes ? { ears: eyes.ears } : {}),
     ...(m.image ? { image: m.image.id } : {}),
     squares: level.reduce((t, v) => t + v, ''),
     ground: [...m.ground].map((g, i) => (level[i] ? g : ' ')).join(''),
@@ -312,6 +347,9 @@ export function viewMap(
           ...(t.stealth ? { hiding: t.stealth } : {}),
           ...(t.hid ? { hid: true } : {}),
           ...(hasTag(c, p, 'Invisible') ? { invisible: true } : {}),
+          ...(isAway(c, p) ? { away: true } : {}),
+          ...(hasTag(c, p, 'Outlined') ? { outlined: true } : {}),
+          ...(eyes && (t.stealth || hasTag(c, p, 'Invisible')) ? { watched: watchers_(c) } : {}),
           ...(m.heard?.some((h) => h.who === id && h.by.some((x) => visible.has(x))) ? { noticed: true } : {}),
           ...(t.tried ? { tried: true } : {}),
           ...(why ? { why } : {}),

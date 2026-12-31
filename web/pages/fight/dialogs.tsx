@@ -1,15 +1,14 @@
 /** The small windows of a fight: starting, resetting, conditions, notes and shortcuts. */
 import { useEffect, useState } from 'preact/hooks';
-import { CONDITIONS } from '../../../shared/combat.ts';
 import { signed } from '../../../shared/engine.ts';
 import { type Combatant, type Encounter, nameOf } from '../../../shared/fight/index.ts';
 import { initOf } from '../../../shared/monsters.ts';
 import { api } from '../../api.ts';
+import { StateChips } from '../../conditions.tsx';
 
 import type { Do, Full } from './parts.tsx';
 
 import { backTo, PickBack } from '../dmmap/startpoint.tsx';
-import { CONDITION } from '../../../shared/terms.ts';
 import { Dialog, errorText, Field, go, Icon, NumberInput, Segmented, useApp } from '../../ui.tsx';
 
 export type Ask =
@@ -120,20 +119,7 @@ export function TagDialog({ full, sel, act, onClose }: { full: Full; sel: Combat
           void save();
         }}
       >
-        <div class="chips" role="group" aria-label="Conditions">
-          {CONDITIONS.map((x) => (
-            <button
-              type="button"
-              class="chip"
-              key={x}
-              aria-pressed={text === x}
-              data-tip={CONDITION[x]}
-              onClick={() => setText(text === x ? '' : x)}
-            >
-              {x}
-            </button>
-          ))}
-        </div>
+        <StateChips on={[text]} pick={(x) => setText(text === x ? '' : x)} />
         <Field label="Or anything else">
           <input
             value={text}

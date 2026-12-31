@@ -730,7 +730,7 @@ const square = z
   .max(MAX_SIDE - 1);
 const side80 = z.number().int().min(3).max(MAX_SIDE);
 const feet = z.number().int().min(0).max(10_000);
-const wallKind = z.enum(['wall', 'window', 'secret', 'door', 'open', 'locked']);
+const wallKind = z.enum(['wall', 'window', 'secret', 'ajar', 'door', 'open', 'locked']);
 const walls = z.record(z.string().max(12), wallKind);
 const lampFeet = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
 const dashed = z.enum(['action', 'bonus']);
@@ -1188,6 +1188,7 @@ export const settingsSchema = z.object({
   limit: turnTime,
   watch: z.enum(['all', 'table']),
   ears: z.number().int().min(0).max(300),
+  tellSeen: z.boolean(),
 });
 const plain = <T extends string>(...l: T[]) => l.map((x) => z.object({ do: z.literal(x) }));
 const several = <T extends string>(...l: T[]) => l.map((x) => z.object({ do: z.literal(x), ids }));

@@ -30,6 +30,7 @@ import { together, useFresh, usePings, useTable } from '../live.ts';
 import { Join } from './join.tsx';
 import { Checks, TimeLeft, useTell } from './table.tsx';
 import { CONDITION } from '../../shared/terms.ts';
+import { watchedText } from '../seen.ts';
 import { buzz, Dialog, errorText, Icon, Note, Segmented, typing, useApp, useTitle } from '../ui.tsx';
 import { HEALTH, type SeenAudience } from '../../shared/fight/index.ts';
 import { AS } from '../as.ts';
@@ -533,13 +534,19 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
     const tries = near.filter((l) => l.off <= near[0].off + (h.finger ? 8 / h.px : 0));
     for (const l of tries) {
       try {
-        set(
-          await api<MapAnswer>('POST', 'table', {
-            do: 'map',
-            map: { m: 'door', edge: l.edge, to: l.kind === 'open' ? 'door' : 'open', id: mine.id },
-          }),
+        const now = await api<MapAnswer>('POST', 'table', {
+          do: 'map',
+          map: { m: 'door', edge: l.edge, to: l.kind === 'open' ? 'door' : 'open', id: mine.id },
+        });
+        set(now);
+        const shut = l.kind === 'open' && now.map?.walls.some(([k, w]) => k === l.edge && w === 'wall');
+        setNote(
+          l.kind === 'wall'
+            ? 'You found a secret door!'
+            : shut
+              ? 'It looks like plain wall again. Tap the same spot to open it.'
+              : '',
         );
-        setNote(l.kind === 'wall' ? 'You found a secret door!' : '');
         buzz(l.kind === 'wall' ? [30, 40, 30] : 12);
         return true;
       } catch (e) {
@@ -1117,7 +1124,9 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
           <button onClick={() => setAim(null)}>Cancel</button>
         </div>
       )}
-      {sneaking && mine && <Sneak me={mine} send={send} note={note} onClose={() => setSneaking(false)} />}
+      {sneaking && mine && (
+        <Sneak me={mine} ears={v.ears ?? 0} send={send} note={note} onClose={() => setSneaking(false)} />
+      )}
       {list && (
         <Dialog title="In view" onClose={() => setList(false)}>
           <ul class="inview">
@@ -1180,11 +1189,13 @@ function Play({ r, v, set, again }: { r: MapAnswer; v: MapView; set: (r: MapAnsw
 /** Going unseen: invisible, hiding, or both. */
 function Sneak({
   me,
+  ears,
   send,
   note,
   onClose,
 }: {
   me: Mine;
+  /** feet within which the invisible are heard */ ears: number;
   send: (m: MapOp) => Promise<void>;
   note: string;
   onClose: () => void;
@@ -1198,9 +1209,13 @@ function Sneak({
           <h3>Invisible</h3>
           <p>
             {me.invisible
-              ? `You’re gone from everyone else’s map and turn order. Only your allies, the DM, and anyone with a sense like blindsight still see you. Those nearby may still hear you when your turn ends, unless you hide too.${me.noticed ? ' Someone heard you last turn, and knows that square.' : ''}`
-              : 'For a spell or an item that makes you invisible. You disappear from everyone else’s map.'}
+              ? 'You’re gone from your rivals’ maps and turn order.'
+              : 'For a spell or an item that makes you invisible. You disappear from your rivals’ maps.'}
           </p>
+          {me.invisible && me.outlined && (
+            <Note bad>You’re Outlined, so being invisible doesn’t help until that ends.</Note>
+          )}
+          {me.noticed && <Note bad>Someone heard you at the end of your last turn, and knows that square.</Note>}
           <button
             class={me.invisible ? '' : 'primary'}
             onClick={() => void send({ m: 'vanish', id: me.id, on: !me.invisible })}
@@ -1246,10 +1261,57 @@ function Sneak({
           {me.hiding && <button onClick={() => void send({ m: 'reveal', id: me.id })}>Stop hiding</button>}
         </section>
         {note && <Note bad>{note}</Note>}
-        <p class="soft">
-          Attacking or casting a spell usually gives you away. Then become visible or stop hiding here. A light you
-          carry still shows.
-        </p>
+        {me.away && <Note>You’re not here at the moment, so nobody sees or hears you.</Note>}
+        {me.watched && !me.away && (
+          <section class="stack tight">
+            <h3>Who sees you now</h3>
+            <ul class="watched">
+              {me.watched.map((w) => (
+                <li key={w.id} class={w.how}>
+                  <b>{w.name}</b>
+                  <br />
+                  <small>{watchedText(w, me.hiding)}</small>
+                </li>
+              ))}
+              {!me.watched.length && <li>Nobody is in your view.</li>}
+            </ul>
+            <small>This lists only those you can see yourself. Someone out of your sight may still see you.</small>
+          </section>
+        )}
+        <details>
+          <summary>How it works</summary>
+          <dl class="sneakrules">
+            <dt>Your allies</dt>
+            <dd>Whoever shares sight or position with you on this map always sees you, and so does the DM.</dd>
+            <dt>Invisible</dt>
+            <dd>
+              Nobody else sees you, however close. The exceptions are blindsight, truesight, tremorsense and See
+              Invisibility, within their range. If you’re Outlined, as by Faerie Fire, being invisible doesn’t help.
+            </dd>
+            <dt>Being heard</dt>
+            <dd>
+              {ears
+                ? `Invisible isn’t silent. When your turn ends, a rival within ${ears} feet learns which square you’re in, but still can’t see you. If you hide as well, they only do with a passive Perception of at least your Stealth.`
+                : 'At this table nobody hears you by themselves. The DM may still point out your square.'}
+            </dd>
+            <dt>Hiding, not invisible</dt>
+            <dd>
+              Your Stealth counts in dim light: anyone whose passive Perception is at least as high sees you. In bright
+              light with nothing between you, everyone sees you, whatever you rolled. Darkvision turns darkness into dim
+              light.
+            </dd>
+            <dt>Both</dt>
+            <dd>The safest: you can’t be seen, and only the most alert hear you.</dd>
+            <dt>Sharing what they see</dt>
+            <dd>A rival who can’t see you may have an ally who does. If they share sight, both see you.</dd>
+            <dt>Giving yourself away</dt>
+            <dd>
+              Attacking or casting a spell ends the Invisibility spell, but not Greater Invisibility. An attack also
+              gives away where you hide. The app doesn’t end either for you: press the buttons above. The light of a
+              torch you carry still shows.
+            </dd>
+          </dl>
+        </details>
       </div>
     </Dialog>
   );

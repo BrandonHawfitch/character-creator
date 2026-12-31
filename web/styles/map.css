@@ -1053,3 +1053,36 @@ i.tile.t3 {
     border-left: 3px solid var(--accent);
   }
 }
+
+/* ---- who sees someone who hides */
+.watched {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.watched li {
+  padding: 0.4rem 0 0.4rem 0.7rem;
+  border-left: 4px solid var(--edge);
+  margin-bottom: 0.35rem;
+}
+.watched .sees {
+  border-color: var(--bad);
+}
+.watched .no {
+  border-color: var(--good);
+}
+.sneakrules {
+  margin: 0.6rem 0 0;
+}
+.sneakrules dt {
+  font-weight: 700;
+}
+.sneakrules dd {
+  margin: 0 0 0.7rem;
+}
+.noticing li {
+  flex-wrap: wrap;
+}
+.noticing .why {
+  flex-basis: 100%;
+}

@@ -76,6 +76,17 @@ it('moving a character to another campaign of the same DM brings its player', as
   await call('POST', `campaigns/${third}/join`, {}, ann.cookie);
   expect(at(sol)).toBeUndefined();
 });
+it('a copy goes to another campaign with its player, and the one here stays', async () => {
+  const [a, b] = [one, (await call('POST', 'campaigns', { name: 'Fourth' }, dee.cookie)).body.id];
+  await act(dee, { ids: [sol], do: 'move', to: a });
+  expect((await act(ann, { ids: [sol], do: 'copy', to: b })).status).toBe(403);
+  expect((await act(dee, { ids: [sol], do: 'copy', to: b })).status).toBe(200);
+  expect(at(sol)).toBe(a);
+  const made = [...app.shelf.characters.values()].filter((c) => c.campaign === b);
+  expect(made.map((c) => [c.name, c.ownerId])).toEqual([['Sol', ann.id]]);
+  expect(app.hub.roleIn(b, ann.id)).toBe('player');
+  await act(dee, { ids: [sol], do: 'move', to: null });
+});
 it('the DM’s list hears when a player changes one that is outside', async () => {
   const stop = new AbortController();
   let got = '';

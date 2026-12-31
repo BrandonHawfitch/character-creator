@@ -1,6 +1,6 @@
 /** The Table page: what the DM put on the table, the turn order and the party. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CONDITIONS } from '../../shared/combat.ts';
+import { STATES } from '../../shared/conditions.ts';
 import { type Check, HEALTH, type Seen } from '../../shared/fight/index.ts';
 import { api } from '../api.ts';
 import { clock, type SeenTable, useFresh, useLeft, useSeconds, useTable } from '../live.ts';
@@ -609,8 +609,8 @@ export function Suggest({
               onInput={(e) => setCond(e.currentTarget.value)}
             />
             <datalist id="conds">
-              {CONDITIONS.map((x) => (
-                <option key={x} value={x} />
+              {STATES.map((x) => (
+                <option key={x.name} value={x.name} />
               ))}
             </datalist>
           </>

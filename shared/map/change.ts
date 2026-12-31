@@ -660,8 +660,11 @@ export function actMap(
     }
     case 'door': {
       const kind = m.walls[op.edge];
-      if (!kind || !['door', 'open', 'locked', 'secret'].includes(kind)) throw new NoMove('There is no door there.');
-      const next = { ...m, walls: { ...m.walls, [op.edge]: op.to } };
+      if (!kind || kind === 'wall' || kind === 'window') throw new NoMove('There is no door there.');
+      // a secret door stays one: open it shows, closed it is a wall again to everyone but the DM
+      const hidden = kind === 'secret' || kind === 'ajar';
+      const to = hidden && op.to !== 'locked' ? (op.to === 'open' ? 'ajar' : 'secret') : op.to;
+      const next: BattleMap = { ...m, walls: { ...m.walls, [op.edge]: to } };
       if (!op.id) return { map: next };
       const { t, size } = walker(op.id);
       // a secret door out of reach gets the same answer as a plain wall, so nobody can find one from afar

@@ -25,14 +25,18 @@ A campaign has its own people, characters, encounters, maps, table, messages, to
 
 Whoever made the first profile is the **host** of this copy. A host can manage every profile and campaign, and make others a host, in **Settings**.
 
+### Players in a campaign
+
+**Manage players**, on the Characters page, or **Manage** on a campaign's card, has everyone in one place. Under each player are their characters in this campaign, those in no campaign with **Bring in**, and those in other campaigns you run with **Move or copy…**. The three dots open a sheet, give a character to someone else or take it out. Below them, **Not in this campaign** lists everybody else with a profile and which campaigns they are in: **Add** lets them join, and if it is their first campaign the characters they already have come along. **Invite players** shows the QR code.
+
 ### Your characters
 
 A character is in one campaign, or in none. The list shows those of the open campaign; choose **All campaigns** to see the rest.
 
 - With more than a few, you can search, filter by player, rules or tag, change the order, and switch between cards and a list.
-- The three dots beside a character hold the rest: **Tags…**, **Duplicate**, **Move to a campaign…**, **Give to someone…**, **Export**, **Put away** and **Delete…**.
-- As a DM you also see **Players without a character here**, and above the list who and what isn't in the campaign yet: **Add player** for someone who only has a profile, **Bring in** for a player's character that is in no campaign. When someone joins their first campaign, the characters they already have come along.
-- **Take out of this campaign** keeps the character with its player, in no campaign. **Move to a campaign…** can bring the player along, if you are the DM there.
+- The three dots beside a character hold the rest: **Tags…**, **Duplicate**, **Move or copy to a campaign…**, **Give to someone…**, **Export**, **Put away** and **Delete…**.
+- **Take out of this campaign** keeps the character with its player, in no campaign. **Move or copy to a campaign…** takes them to another one; a copy goes its own way from then on. If you are the DM there, the player comes along.
+- As a DM you get one line above the list when somebody new is in no campaign, or a player's only character is outside yours. **Not now** puts it aside for good, in every campaign.
 - **Choose several** does most of that for many at once.
 - Characters you **put away** are out of the list but not gone. **Deleted characters**, at the end, brings back deleted ones.
 
@@ -80,7 +84,7 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
 
 **Ability scores** and saving throws. They stand at the top of your sheet; tap one to roll it. **Skills** has the rest. Panels fold away when you press their heading, and stay the way you left them.
 
-**Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, conditions, rests, casting and death saves are all there, with a log and **Undo**.
+**Playing.** The **Play** tab lists what you can do by what it costs: action, bonus action, reaction, other. Beside it is what you have left. Damage, healing, [conditions](#conditions), rests, casting and death saves are all there, with a log and **Undo**.
 
 **Shove** and **Grapple** stand with your attacks. The **Spells** tab has your spell slots beside each level: tap one to use it or get it back.
 
@@ -117,7 +121,7 @@ The advice goes by what you can see yourself. It never gives away a hidden creat
   - The app doesn't check that you have a spell for it, but the log tells the DM. The feet are counted, and **Undo step** takes it back.
 - **Ranges** shows how far your spells and attacks reach and what they would cover. Tap the map to aim, and it names who is caught. **Show on the map**, in a spell's or attack's details, does the same. **Put it on the map** leaves an area there for everyone, such as a Web that slows whoever walks in or a Fog Cloud nobody sees through. It goes when you stop concentrating, or when you tap it and take it off.
 - **Tap anything** to read about it: an area and what it gives, an object, the ground, or someone and their conditions.
-- **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door.
+- **Doors** beside you open and close with a tap. A tap on the right piece of wall finds a secret door. Closed again, it looks like wall, and the same tap opens it.
 - **My actions**, on the map, opens your character sheet, where everything you can do has a button under **Play**. Attacks and spells roll there, and once you use something the DM sees it.
 - **Look at** a chest, a pile or a shop beside you to see what is in it, and take or buy from it.
 - Tap an object beside you to pick it up. If the DM allows it, **Snatch** takes one from whoever carries it, and **Use** opens something that heals.
@@ -156,7 +160,7 @@ Make one under **DM screen > Maps**, or open an encounter and switch from **List
 
 **Fighting.** Press **Start combat** on the same map. Tick who takes part, and from then on players move on their own turn; positions and explored squares stay. **Add** brings in a prepared encounter. Ending the fight goes back to exploring.
 
-- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too, and Shift-drag to measure. Select someone to give movement back, change their size or give them a torch.
+- **Move:** place everyone, then drag them or use the arrow keys. Click a door to open or close it, secret doors too: an open one is drawn in gold for you, and is a secret again once it is closed, and Shift-drag to measure. Select someone to give movement back, change their size or give them a torch.
 - **Build:** walls, windows, secret doors, doors, terrain and lights. Walls follow the grid lines.
 - **Fog:** each character sees what they have a clear line to, within their light and darkvision. Paint **Show** or **Hide** for everyone, one group or one person; the most personal setting wins. **Fog for** chooses whose fog you change, and **Painted now** lists all of it. Point at a square to read who sees it, or why not.
 - **Alliances:** who is in a group with whom. **Allies share** decides what that means: sight and position, position only, or nothing. What people saw for themselves, or through an ally, stays on their map, dimmed.
@@ -172,12 +176,24 @@ Players open the **Map** tab once you show a map or start a fight on it. Draggin
 
 Map pictures are kept in `data/maps/`. An exported encounter has its picture inside.
 
+### Conditions
+
+Wherever you add a condition, the fourteen from the rules come first. **More conditions…** opens the rest, in groups and with a search box: what holds someone back, such as Slowed, Baned, Outlined or Confused; what helps, such as Blessed, Hasted, Blurred or Mirror Image; and what takes them away or changes them, such as Vanished, Banished, Ethereal or Gaseous. In a fight the DM can also type anything else.
+
+- What only changes someone's own numbers is worked out on their sheet, such as half speed and −2 AC for Slowed. A condition and the spell of the same kind never count twice.
+- **Blinking**: at the end of each of their turns in a fight the app rolls, and half the time they are Vanished until their next one.
+- **Vanished**, **Banished** and **Ethereal** take someone off everyone else's map, and nobody is blocked by them.
+- **Outlined** undoes being invisible, and **See Invisibility** finds whoever is.
+- Casting Blink, Blur, Mirror Image, Etherealness or See Invisibility puts the condition on the caster. Invisibility, Sanctuary, Levitate and Gaseous Form do when you tick that you are the target. It ends with the concentration, or press **End**.
+
 ### Staying unseen
 
-A player's map has a **Hide** button. It opens two choices:
+A player's map has a **Hide** button. It opens two choices, who sees them now, and the rules in short under **How it works**:
 
 - **I'm invisible** puts the Invisible condition on their sheet and takes them off everyone else's map, turn order and table at once. Only allies who share sight, and creatures with blindsight, truesight or tremorsense in range, still see them. **Become visible** ends it. It doesn't end by itself when they attack.
 - **Roll Stealth** hides them. The app rolls, or they type in their own d20. In a fight that is once a turn, and it doesn't take their action for them. Someone hiding in the open is still seen. In dim light, or for someone with darkvision in the dark, it takes a passive Perception of at least their Stealth. Behind a wall nobody sees them anyway.
+
+**Who sees you now** lists everyone in the player's view with the reason. It only says what they could tell themselves: an ally, someone they stand in plain view of, or someone with a wall between. For the rest it says what it would take, so nobody learns how alert a rival is. In **Table settings**, **Someone who hides is told** can give them the exact answer instead. You always have it: select someone who hides on the **Move** tab, and **Who notices** gives the reason for each creature.
 
 Someone who is only invisible isn't silent. When their turn ends, rivals within 30 feet learn which square they are in: it gets a mark with a question mark on those maps, but no name. Whoever is also hiding is noticed only by a passive Perception of at least their Stealth. The distance is **Someone invisible is noticed within** in **Table settings**, and can be switched off.
 
@@ -203,7 +219,7 @@ On your own map an unseen creature is faint, with a dashed ring. Select it to op
 
 **The Areas tab** on the DM's map has four more tools:
 
-- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. **Smoke** blocks sight but nobody's way, and **Difficult terrain** slows whoever walks there. **What players read when they tap it** is for whatever they should know; objects have it too.
+- **Areas** have a name and a color. Drag them, move them in a random direction, or turn them. An area can add to a counter whenever someone ends their turn there, or starts it there after holding it for a round, with a different number when a rival is there too. Under **Standing here** choose one of your counters or **New counter…**, which asks for its name and whether each has their own or there is one for everyone. **Rename or change counters…** is right below. **Smoke** blocks sight but nobody's way, and **Difficult terrain** slows whoever walks there. **What players read when they tap it** is for whatever they should know; objects have it too.
 - **Falling floor** splits the map into tiles. A tile turns red as a warning, and falls later. Choose how big the tiles are and how they turn red, then lay the floor.
   - **Which tiles turn red?** **Edges first** eats the map from the outside, **Random tiles** picks them by chance, **Edges and random** does both, and with **Only my picks** nothing turns red by itself. Set how many random tiles, and every how many rounds the outer ring.
   - **When do red tiles fall?** With **Each round**, red tiles fall as a round begins and the next ones turn red. With **When I say**, you press the buttons.

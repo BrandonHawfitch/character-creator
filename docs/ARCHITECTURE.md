@@ -33,6 +33,7 @@ data/      what people created, when started from source. Never in git
 | `supplies.ts`, `stock.ts` | Shops, free supplies and money; the ready-made sets of ordinary items |
 | `ready.ts` | The spells someone can cast right now |
 | `assist/` | Help for casual players: `favorites.ts` which options are good and what they do in plain words, `suggest.ts` what to pick and filling it in, `quick.ts` what matters most right now, and a player's favorites, `remind.ts` when to say something |
+| `conditions.ts` | Every condition: its group, text, effects on a sheet, and the spells that leave it |
 | `progression.ts`, `terms.ts` | A class's table by level; what conditions and words such as Heavy or Finesse mean |
 | `sources.ts`, `quality.ts` | Which book and pack an entry is from; what looks missing in its text |
 | `picked.ts` | Spells once they are picked: how many count, which don't fit the rules, what the DM allows |
@@ -86,7 +87,7 @@ data/      what people created, when started from source. Never in git
 | `supplies` | Ready-made stock, shops, limits, taking back, chests on the map: money and items add up |
 | `import`, `books`, `monsters`, `export` | Reading and writing content |
 | `complete` | No built-in text lacks a table, an ending or a description; how entries are judged and sorted by source |
-| `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
+| `encounter`, `fight-actions`, `map`, `stealth`, `noticed`, `conditions`, `hands-on`, `areas`, `rooms`, `kits`, `creatures`, `contest`, `tourney` | Fights, maps and tournaments |
 | `moves`, `aim` | Jumping, flying, teleporting and passing through; ranges and areas read from spells, and the squares they cover |
 | `playing` | A DM who plays too, what players may know of each other, areas players put on the map, resets |
 | `random-play` | Thousands of random actions: nothing breaks, and hidden monsters stay hidden |

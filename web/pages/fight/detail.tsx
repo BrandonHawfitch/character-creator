@@ -1,7 +1,7 @@
 /** Everything about whoever is selected. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CONDITIONS } from '../../../shared/combat.ts';
+import { isCondition } from '../../../shared/conditions.ts';
 import { signed } from '../../../shared/engine.ts';
 import {
   type Combatant,
@@ -125,7 +125,7 @@ export function Detail({
             }
             onClick={() =>
               void act(
-                CONDITIONS.includes(t.text)
+                isCondition(t.text)
                   ? { do: 'uncondition', id: c.id, text: t.text }
                   : { do: 'untag', id: c.id, tag: t.id },
               )

@@ -1,12 +1,14 @@
 /** The battle map itself: a grid, what is on it, and small sums about squares. */
 import type { Combatant, Encounter, Person } from '../fight/index.ts';
+import { AWAY } from '../conditions.ts';
 import type { Floor, Layers, Thing } from './layers.ts';
 import { DIRS } from './moving.ts';
 import type { Rooms } from './rooms.ts';
 
 export const MAX_SIDE = 80;
 
-export type WallKind = 'wall' | 'window' | 'secret' | 'door' | 'open' | 'locked';
+/** "ajar" is a secret door that stands open: once closed, it is a secret again. */
+export type WallKind = 'wall' | 'window' | 'secret' | 'ajar' | 'door' | 'open' | 'locked';
 
 /** One letter per square. */
 export const GROUND = { '.': 'Floor', g: 'Grass', d: 'Difficult', w: 'Water', x: 'Hazard', '#': 'Solid' } as const;
@@ -227,6 +229,15 @@ export type Scene = Pick<Encounter, 'combatants' | 'ffa'> & { map: BattleMap };
 export const hasTag = (c: Combatant, p: Person | undefined, t: string) =>
   !!p?.conditions.includes(t) ||
   c.tags.some((x) => x.over === undefined && x.text === t && !(p && !p.conditions.includes(t)));
+
+/** What is on someone now, by name. */
+export const tagsOn = (c: Combatant, p: Person | undefined) => [
+  ...new Set([...(p?.conditions ?? []), ...c.tags.flatMap((x) => (hasTag(c, p, x.text) ? [x.text] : []))]),
+];
+/** Invisible, and nothing gives them away. */
+export const unseen = (c: Combatant, p: Person | undefined) => hasTag(c, p, 'Invisible') && !hasTag(c, p, 'Outlined');
+/** On another plane, or gone for the moment. */
+export const isAway = (c: Combatant, p: Person | undefined) => AWAY.some((x) => hasTag(c, p, x));
 
 export const teamOf = (m: BattleMap, c: Combatant) =>
   m.teams[c.id] ?? (c.character || (c.summon && !c.summon.loose) ? 'party' : '');

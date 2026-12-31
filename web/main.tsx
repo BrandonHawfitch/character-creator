@@ -247,7 +247,8 @@ function App() {
     try {
       const next = await api<AppState>('GET', 'state');
       // the server says which campaign it is, when the one asked for is gone or none was named
-      const at = next.campaign ?? 'none';
+      // someone in no campaign at all leaves it open, so the first one a DM adds them to opens by itself
+      const at = next.campaign ?? (next.campaigns.some((c) => c.role) ? 'none' : '');
       if (next.me && at !== campaign()) {
         setCampaign(at);
         forget();

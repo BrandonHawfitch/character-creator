@@ -246,14 +246,16 @@ export const roster: Route = async ({ m, me, ok, json, parts }, { hub, info }) =
     case 'copy':
       for (const c of list) {
         const at = new Date().toISOString();
-        // a copy is one's own, and in a campaign its maker is in
-        const to = hub.roleIn(c.campaign, me.id) ? c.campaign : info?.id;
+        // for another campaign it stays the same person's
+        if (b.to) await hub.letIn(me, c, b.to);
+        // otherwise a copy is one's own, and in a campaign its maker is in
+        const to = b.to ? b.to : hub.roleIn(c.campaign, me.id) ? c.campaign : info?.id;
         const { campaign: _, archived: __, ...x } = asCopy(c, newId());
         await shelf.saveCharacter(
           {
             ...x,
             ownerId: hub.roleIn(to, c.ownerId) === undefined && to ? me.id : c.ownerId,
-            name: `${c.name} (copy)`.slice(0, 200),
+            name: b.to && b.to !== c.campaign ? c.name : `${c.name} (copy)`.slice(0, 200),
             created: at,
             ...(to ? { campaign: to } : {}),
           },

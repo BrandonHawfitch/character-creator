@@ -2,6 +2,7 @@
  * The quick view: from everything a character can do, the few things that matter right now, best first.
  * It only knows what the player may know: what is around comes from their own turn order and map.
  */
+import { stateOf } from '../conditions.ts';
 import { type PlayAction, playActions, type Standard, standardActions, TIME_NAMES } from '../actions.ts';
 import { BREAKS, castingOptions, CONDITIONS, currentHp, spellDice } from '../combat.ts';
 import type { Health, PlayerView } from '../fight/index.ts';
@@ -563,6 +564,9 @@ export function quick(
       ? []
       : heals.sort((x, y) => Number(y.time === 'bonus') - Number(x.time === 'bonus') || x.n - y.n).slice(0, 4),
     on: playActions(c, sheet).filter((x) => x.on),
-    conditions: c.play.conditions.map((name) => ({ name, ways: waysOut(name, all, stuck) })),
+    conditions: c.play.conditions.map((name) => ({
+      name,
+      ways: stateOf(name)?.group === 'good' ? [] : waysOut(name, all, stuck),
+    })),
   };
 }

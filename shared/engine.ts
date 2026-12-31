@@ -2,6 +2,7 @@
  * The rules engine: one pure function from (character, content) to the calculated sheet.
  * Nothing here is stored, so a rules fix corrects every existing character.
  */
+import { slowed, stateOf } from './conditions.ts';
 import { evalBool, evalNumber, evaluate, type Env } from './formula.ts';
 import { heldTo, learnable, renamed, spellFinder, withPicks, withSpells } from './spells.ts';
 import { resolveItem } from './items.ts';
@@ -316,21 +317,6 @@ export function lacks(entry: InventoryEntry, item: Item | undefined, s: Sheet): 
   return undefined;
 }
 const magicBonus = (entry: InventoryEntry, item?: Item) => entry.bonus ?? item?.bonus ?? 0;
-/** What each condition does to your own rolls. */
-const CONDITION_EFFECTS: Record<string, Effect[]> = {
-  Blinded: [{ type: 'advantage', on: 'attack', dis: true }],
-  Frightened: ['check', 'attack'].map((on) => ({
-    type: 'advantage',
-    on,
-    dis: true,
-    note: 'while you can see what frightens you',
-  })),
-  Invisible: [{ type: 'advantage', on: 'attack' }],
-  Poisoned: ['check', 'attack'].map((on) => ({ type: 'advantage', on, dis: true })),
-  Prone: [{ type: 'advantage', on: 'attack', dis: true }],
-  Restrained: ['attack', 'save.dex'].map((on) => ({ type: 'advantage', on, dis: true })),
-};
-const NO_MOVE = ['Grappled', 'Paralyzed', 'Petrified', 'Restrained', 'Stunned', 'Unconscious'];
 const AMMO: [RegExp, RegExp][] = [
   [/crossbow/, /\bbolt/i],
   [/bow/, /\barrow/i],
@@ -501,8 +487,11 @@ export function compute(c: Character, content: Content): Sheet {
       for (const e of b?.effects ?? [])
         out.push({ e: mine(e, buffFrom.get(id)), label: b!.name, env: localEnv(buffLevel(id)) });
     }
-    for (const x of c.play.conditions)
-      for (const e of CONDITION_EFFECTS[x] ?? []) out.push({ e, label: x, env: localEnv() });
+    for (const x of c.play.conditions) {
+      const st = stateOf(x);
+      const fx = !st?.buff ? st?.effects : c.play.buffs.includes(st.buff) ? [] : content.buffs[st.buff]?.effects;
+      for (const e of fx ?? []) out.push({ e, label: x, env: localEnv() });
+    }
     const ex = c.play.exhaustion;
     if (ex > 0) {
       const add = (e: Effect) => out.push({ e, label: `Exhaustion ${ex}`, env: localEnv() });
@@ -755,13 +744,11 @@ export function compute(c: Character, content: Content): Sheet {
   const ex = c.play.exhaustion;
   if (ex && c.edition === '2024') speedParts.push({ label: 'Exhaustion', value: -5 * ex });
   const speed = finish('speed', speedParts, (n) =>
-    NO_MOVE.some((x) => c.play.conditions.includes(x))
-      ? 0
-      : c.edition === '2014' && ex >= 5
-        ? 0
-        : c.edition === '2014' && ex >= 2
-          ? Math.floor(n / 2)
-          : Math.max(0, n),
+    slowed(
+      c.edition === '2014' && ex >= 5 ? 0 : c.edition === '2014' && ex >= 2 ? Math.floor(n / 2) : Math.max(0, n),
+      // Haste is counted with the bonuses
+      c.play.conditions.filter((x) => !stateOf(x)?.buff),
+    ),
   );
   env.vars.speed = speed.value;
   const speeds: Record<string, number> = {};

@@ -2,6 +2,7 @@
  * Reminders: when something a character has would help right now, say so once. Compares how things were with how they
  * are, so a note appears because something happened, not because it could be true all the time.
  */
+import { stateOf } from '../conditions.ts';
 import { BREAKS, currentHp } from '../combat.ts';
 import { CONDITION } from '../terms.ts';
 import type { Character, Content, Sheet } from '../types.ts';
@@ -68,6 +69,7 @@ export function remind(
 
   // a condition that just arrived, or one that is still there when the turn comes
   for (const x of q.conditions) {
+    if (stateOf(x.name)?.group === 'good') continue;
     const fresh = was && !was.conditions.includes(x.name);
     const way = x.ways.find((w) => w.can);
     if (!fresh && !(turn && way)) continue;

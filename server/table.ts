@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import * as K from '../shared/combat.ts';
+import { isCondition } from '../shared/conditions.ts';
 import {
   act,
   type CharChange,
@@ -660,6 +661,11 @@ export class Table {
         };
       },
       mine.map((c) => c.id),
+      {
+        look: sights({ combatants: e.combatants, map: e.map, ffa: e.ffa }, people).look,
+        tell: this.saved.settings.tellSeen,
+        ears: this.saved.settings.ears,
+      },
     );
     return {
       ...base,
@@ -1263,7 +1269,7 @@ export class Table {
   /** The same change to one or more characters, in or out of a fight. */
   private async party(b: any) {
     const n = Math.max(0, Math.min(10_000, Math.trunc(Number(b.amount) || 0)));
-    const cond = K.CONDITIONS.find((x) => x === b.condition);
+    const cond = isCondition(String(b.condition ?? ''));
     const notes: string[] = [];
     const f: CharChange | undefined =
       b.do === 'damage'

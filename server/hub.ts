@@ -319,6 +319,11 @@ export class Hub {
   async moveCharacter(me: Profile, c: Character, to: string | undefined) {
     if (c.campaign === to) return;
     if (!to) return void (await this.moveOut(c.id));
+    await this.letIn(me, c, to);
+    await this.moveIn(c.id, to);
+  }
+  /** Before a character, or a copy of one, goes into a campaign: whoever plays them has to be in it. */
+  async letIn(me: Profile, c: Character, to: string) {
     const role = this.roleIn(to, me.id);
     const { name } = this.get(to).info!;
     if (!role) throw no(403, `You aren’t in ${name}.`);
@@ -327,7 +332,6 @@ export class Hub {
       // the DM of both: the player comes with their character
       await this.setMember(this.get(to), c.ownerId, 'player');
     }
-    await this.moveIn(c.id, to);
   }
 
   // ---- the library

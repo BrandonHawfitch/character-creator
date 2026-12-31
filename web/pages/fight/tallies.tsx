@@ -88,12 +88,25 @@ export function TallyDialog({ e, act, onClose }: { e: Encounter; act: Do; onClos
         {list.map((t) => (
           <section class="tallyset" key={t.id}>
             <div class="row between">
-              <h3>{t.name}</h3>
+              <h3>
+                {t.name} <small>{t.each ? 'each their own' : 'one for everyone'}</small>
+              </h3>
               <button class="quiet" onClick={() => void act({ do: 'tally-off', id: t.id })}>
                 Delete
               </button>
             </div>
             <div class="row wrapfields">
+              <Field label="Name">
+                <input
+                  value={t.name}
+                  maxLength={60}
+                  onChange={(x) => {
+                    const name = x.currentTarget.value.trim();
+                    if (name) void put(t, { name });
+                    else x.currentTarget.value = t.name;
+                  }}
+                />
+              </Field>
               {!t.each && (
                 <Field label="Now">
                   <NumberInput value={t.value} min={-9999} onSet={(value) => void put(t, { value })} />

@@ -18,6 +18,7 @@ import type { Do } from '../fight/parts.tsx';
 import { Reserve } from '../fight/runs.tsx';
 import { type Aim, LIGHTS } from './tools.ts';
 
+import { whyOf } from '../../seen.ts';
 import { Field, Icon, NumberInput } from '../../ui.tsx';
 
 export function MovePanel({
@@ -398,6 +399,7 @@ function Noticing({
                   Point out
                 </button>
               )}
+              <small class="why">{whyOf(x, x.via && name(e.combatants.find((z) => z.id === x.via)!))}</small>
             </li>
           );
         })}

@@ -1,7 +1,7 @@
 /** The "Areas" tools beside the DM's map: named areas and smoke, a floor that falls away, and things to pick up. */
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
-import { nameOf, type Encounter, type Op, type Person } from '../../../shared/fight/index.ts';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { nameOf, type Encounter, type Op, type Person, type Tally } from '../../../shared/fight/index.ts';
 import {
   DIRS,
   feetBetween,
@@ -14,6 +14,7 @@ import {
 import { Contents, WhichShop } from './contents.tsx';
 import { FallingFloor, FLOOR_KIT, type FloorKit } from './floor.tsx';
 import { MovingRooms, type RoomKit, type SlideRooms } from './rooms.tsx';
+import { TallyDialog } from '../fight/tallies.tsx';
 import { Field, Icon, NumberInput, Segmented, useApp } from '../../ui.tsx';
 import { uid } from '../../../shared/util.ts';
 
@@ -217,26 +218,13 @@ function Areas({
   const put = (p: Partial<Area>) => a && void op({ m: 'area', put: { ...a, ...p } });
   const n = Number(feet) / 5;
   const go = (dx: number, dy: number) => a && op({ m: 'area-move', id: a.id, dx: dx * n, dy: dy * n });
-  const each = e.tallies?.filter((t) => t.each) ?? [];
-  const counts = async (id: string) => {
-    if (!a) return;
-    if (!id) {
-      put({ gives: undefined });
-      return;
-    }
-    let to = id;
-    if (id === 'new') {
-      to = uid();
-      if (
-        !(await act({
-          do: 'tally',
-          put: { id: to, name: `${a.name} points`.slice(0, 60), each: true, from: 0, show: 'all' },
-        }))
-      )
-        return;
-    }
-    put({ gives: { alone: 2, shared: 1, ...a.gives, counter: to } });
-  };
+  const tallies = e.tallies ?? [];
+  const gives = a?.gives && tallies.some((t) => t.id === a.gives!.counter) ? a.gives : undefined;
+  /** naming a new counter, for the area with this id */
+  const [naming, setNaming] = useState('');
+  const [managing, setManaging] = useState(false);
+  const counts = (counter: string) =>
+    put({ gives: counter ? { alone: 2, shared: 1, ...a?.gives, counter } : undefined });
   return (
     <>
       <div class="row">
@@ -376,32 +364,52 @@ function Areas({
           <Colors v={a.color} onSet={(color) => put({ color })} />
           <Field
             label="Standing here"
-            hint={a.gives ? 'Added by itself, once a round. A rival here too means the second number.' : undefined}
+            hint={gives ? 'Added by itself, once a round. A rival here too means the second number.' : undefined}
           >
             <select
-              value={a.gives && each.some((t) => t.id === a.gives!.counter) ? a.gives.counter : ''}
-              onChange={(x) => void counts(x.currentTarget.value)}
+              value={naming === a.id ? 'new' : (gives?.counter ?? '')}
+              onChange={(x) => {
+                const to = x.currentTarget.value;
+                setNaming(to === 'new' ? a.id : '');
+                if (to !== 'new') counts(to);
+              }}
             >
               <option value="">Counts for nothing</option>
-              {each.map((t) => (
+              {tallies.map((t) => (
                 <option key={t.id} value={t.id}>
-                  Adds to {t.name}
+                  Adds to {t.name} {t.each ? '(each their own)' : '(one for everyone)'}
                 </option>
               ))}
-              <option value="new">Adds to a new counter</option>
+              {tallies.length < 30 && <option value="new">New counter…</option>}
             </select>
           </Field>
-          {a.gives && (
+          {naming === a.id && (
+            <NewCounter
+              name={`${a.name} points`.slice(0, 60)}
+              taken={tallies.map((t) => t.name)}
+              onClose={() => setNaming('')}
+              onAdd={async (t) => {
+                if (!(await act({ do: 'tally', put: t }))) return;
+                counts(t.id);
+                setNaming('');
+              }}
+            />
+          )}
+          {tallies.length > 0 && naming !== a.id && (
+            <button class="quiet start" onClick={() => setManaging(true)}>
+              Rename or change counters…
+            </button>
+          )}
+          {managing && <TallyDialog {...{ e, act }} onClose={() => setManaging(false)} />}
+          {gives && naming !== a.id && (
             <>
               <Field
                 label="Counted"
                 tip="As a turn starts, only those who held the place for a whole round score, so pushing them out matters"
               >
                 <select
-                  value={a.gives.start ? 'start' : 'end'}
-                  onChange={(x) =>
-                    put({ gives: { ...a.gives!, start: x.currentTarget.value === 'start' || undefined } })
-                  }
+                  value={gives.start ? 'start' : 'end'}
+                  onChange={(x) => put({ gives: { ...gives, start: x.currentTarget.value === 'start' || undefined } })}
                 >
                   <option value="end">When a turn ends here</option>
                   <option value="start">When a turn starts here</option>
@@ -410,18 +418,18 @@ function Areas({
               <div class="row">
                 <Field label="Alone">
                   <NumberInput
-                    value={a.gives.alone}
+                    value={gives.alone}
                     min={-99}
                     max={99}
-                    onSet={(alone) => put({ gives: { ...a.gives!, alone } })}
+                    onSet={(alone) => put({ gives: { ...gives, alone } })}
                   />
                 </Field>
                 <Field label="With a rival">
                   <NumberInput
-                    value={a.gives.shared}
+                    value={gives.shared}
                     min={-99}
                     max={99}
-                    onSet={(shared) => put({ gives: { ...a.gives!, shared } })}
+                    onSet={(shared) => put({ gives: { ...gives, shared } })}
                   />
                 </Field>
               </div>
@@ -444,6 +452,67 @@ function Areas({
         </section>
       )}
     </>
+  );
+}
+
+/** A counter gets its name before it is made, so there is never one nobody asked for. */
+function NewCounter({
+  name: first,
+  taken,
+  onAdd,
+  onClose,
+}: {
+  name: string;
+  taken: string[];
+  onAdd: (t: Omit<Tally, 'value'>) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(first);
+  const [each, setEach] = useState<'each' | 'one'>('each');
+  const at = useRef<HTMLFormElement>(null);
+  useEffect(() => at.current?.scrollIntoView({ block: 'nearest' }), []);
+  const twice = taken.some((x) => x.toLowerCase() === name.trim().toLowerCase());
+  return (
+    <form
+      ref={at}
+      class="panel stack tight"
+      aria-label="New counter"
+      onSubmit={(x) => {
+        x.preventDefault();
+        if (name.trim() && !twice)
+          void onAdd({
+            id: uid(),
+            name: name.trim(),
+            from: 0,
+            show: 'all',
+            ...(each === 'each' ? { each: true } : {}),
+          });
+      }}
+    >
+      <Field
+        label="Name of the counter"
+        hint={twice ? 'There is one by this name already. Choose it above.' : undefined}
+      >
+        <input autoFocus maxLength={60} value={name} onInput={(x) => setName(x.currentTarget.value)} />
+      </Field>
+      <Segmented
+        label="What it counts"
+        value={each}
+        onSet={setEach}
+        options={[
+          { id: 'each', name: 'Each their own' },
+          { id: 'one', name: 'One for everyone' },
+        ]}
+      />
+      <div class="row">
+        <button class="primary" disabled={!name.trim() || twice}>
+          Add counter
+        </button>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

@@ -9,6 +9,7 @@ import { EX14 } from './index.tsx';
 import { useFightFor } from '../table.tsx';
 import { Term } from '../../tips.tsx';
 import { CONDITION } from '../../../shared/terms.ts';
+import { StateDialog } from '../../conditions.tsx';
 import { Icon, Note, useApp, useChar } from '../../ui.tsx';
 
 export const Pips = ({
@@ -488,6 +489,7 @@ export function Effects() {
 export function Conditions() {
   const { c, update } = useChar();
   const p = c.play;
+  const [adding, setAdding] = useState(false);
   const ex = (d: number) => update((x) => ({ ...x, play: { ...x.play, exhaustion: x.play.exhaustion + d } }));
   return (
     <Fold
@@ -507,20 +509,18 @@ export function Conditions() {
           </button>
         </div>
       ))}
-      <select
-        aria-label="Add a condition"
-        value=""
-        onChange={(e) => {
-          const v = e.currentTarget.value;
-          e.currentTarget.value = '';
-          if (v) update((x) => K.toggleCondition(x, v));
-        }}
-      >
-        <option value="">Add a condition…</option>
-        {K.CONDITIONS.filter((x) => !p.conditions.includes(x)).map((x) => (
-          <option key={x}>{x}</option>
-        ))}
-      </select>
+      <button class="start" onClick={() => setAdding(true)}>
+        <Icon n="plus" />
+        Add a condition
+      </button>
+      {adding && (
+        <StateDialog
+          title="Conditions"
+          on={p.conditions}
+          pick={(x) => update((y) => K.toggleCondition(y, x))}
+          onClose={() => setAdding(false)}
+        />
+      )}
       <div class="res">
         <span class="grow">
           <Term>Exhaustion</Term>

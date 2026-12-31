@@ -182,7 +182,7 @@ One file each in `data/encounters`, with `"format": "loreforge.encounter"`. It h
 An encounter with a battle map has `map`:
 
 - `cols`, `rows`, and `ground`, one letter per square, row by row: `.` floor, `g` grass, `d` difficult, `w` water, `x` hazard, `#` solid.
-- `walls`: grid lines by name. `"4,2,v"` is the left side of square 4,2 and `"4,2,h"` its top, counted from 0 at the top left. Values: `wall`, `window`, `secret`, `door`, `open`, `locked`.
+- `walls`: grid lines by name. `"4,2,v"` is the left side of square 4,2 and `"4,2,h"` its top, counted from 0 at the top left. Values: `wall`, `window`, `secret`, `ajar` (a secret door that stands open), `door`, `open`, `locked`.
 - `light` (`bright`, `dim`, `dark`) and `lamps`, with `bright` and `dim` in feet.
 - `tokens`: where each combatant stands, by combatant id.
 - `teams`: which group each combatant shares sight with. Characters not listed are in `party`; an empty text means on their own. `share` is what a group shares: `sight` (the usual), `place` or `none`.

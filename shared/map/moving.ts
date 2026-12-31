@@ -1,4 +1,5 @@
 /** Moving on the grid: what a step costs, what is in the way, and how far someone gets. */
+import { slowed } from '../conditions.ts';
 import type { Combatant, Person } from '../fight/index.ts';
 import { type Area, floorAt } from './layers.ts';
 import {
@@ -8,6 +9,8 @@ import {
   feetBetween,
   type Grid,
   inside,
+  isAway,
+  tagsOn,
   type People,
   type Scene,
   sizeOf,
@@ -210,7 +213,10 @@ export function doorsBy(
       if (dx && dy) continue;
       const k = edge(x, y, dx, dy);
       const kind = g.walls[k];
-      if ((kind === 'door' || kind === 'open' || kind === 'locked') && !out.some((d) => d.edge === k))
+      if (
+        (kind === 'door' || kind === 'open' || kind === 'ajar' || kind === 'locked') &&
+        !out.some((d) => d.edge === k)
+      )
         out.push({ edge: k, kind, side: name });
     }
   return out;
@@ -257,7 +263,10 @@ export const speedOf = (c: Combatant, p?: Person, t?: Pick<Token, 'height'>) =>
     ? p.speed && t?.height
       ? Math.max(p.speed, p.fly ?? 0)
       : p.speed
-    : Math.max(0, ...[...(c.block?.speed ?? '').matchAll(/(\d+)\s*(?:ft|feet)/gi)].map((m) => Number(m[1])));
+    : slowed(
+        Math.max(0, ...[...(c.block?.speed ?? '').matchAll(/(\d+)\s*(?:ft|feet)/gi)].map((m) => Number(m[1]))),
+        tagsOn(c, p),
+      );
 
 /** The flying speed someone has of their own, if any. */
 export const flightOf = (c: Combatant, p?: Person): number =>
@@ -291,7 +300,8 @@ export const bodies = (s: Scene, people: People): Body[] =>
   s.combatants.flatMap((c) => {
     const t = s.map.tokens[c.id];
     const p = c.character ? people[c.character] : undefined;
-    return t
+    // whoever is on another plane is in nobody's way
+    return t && !isAway(c, p)
       ? [
           {
             id: c.id,

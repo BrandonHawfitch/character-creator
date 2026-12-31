@@ -28,7 +28,8 @@ import {
   useTitle,
 } from '../ui.tsx';
 import { ImportCharacters } from '../sheetfile.tsx';
-import { Dot, Sample } from './campaigns.tsx';
+import { Sample } from './campaigns.tsx';
+import { type Change, Give, Move, n_ } from './moving.tsx';
 
 type Sort = 'recent' | 'name' | 'level' | 'made';
 interface View {
@@ -55,7 +56,6 @@ const ORDER: Record<Sort, (a: RosterRow, b: RosterRow) => number> = {
 };
 /** With this many, finding one takes more than looking. */
 const MANY = 7;
-const n_ = (n: number) => `${n} character${n === 1 ? '' : 's'}`;
 
 export function Home({ tour }: { tour: () => void }) {
   const { me, say, campaigns, campaign, enter, mayRun } = useApp();
@@ -169,7 +169,7 @@ export function Home({ tour }: { tour: () => void }) {
       ['Export', () => void exported([r])],
       ['Tags…', () => setAsk({ what: 'tag', rows: [r] })],
       ...(campaigns.some((c) => c.role && c.id !== r.campaign) || r.campaign
-        ? [['Move to a campaign…', () => setAsk({ what: 'move', rows: [r] })] as [string, () => void]]
+        ? [['Move or copy to a campaign…', () => setAsk({ what: 'move', rows: [r] })] as [string, () => void]]
         : []),
       ...(r.campaign
         ? [
@@ -290,6 +290,15 @@ export function Home({ tour }: { tour: () => void }) {
       <div class="pagehead">
         <h1>Characters</h1>
         <div class="row">
+          {here?.role === 'dm' && (
+            <a
+              class="btn"
+              href={`#/campaigns/${here.id}`}
+              data-tip="Who plays in this campaign, and with which characters"
+            >
+              Manage players
+            </a>
+          )}
           <ImportCharacters onDone={got.again}>Import</ImportCharacters>
           <button class="primary" onClick={() => setMaking(true)}>
             <Icon n="plus" />
@@ -315,18 +324,12 @@ export function Home({ tour }: { tour: () => void }) {
         </Note>
       )}
       {got.v && here && !narrowed && (
-        <Waiting
+        <News
+          key={here.id}
           at={here}
           v={got.v}
-          rows={rows}
           bring={(r) =>
             void change('move', [r], `${r.name || 'The character'} is in ${here.name} now.`, { to: here.id })
-          }
-          add={(id) =>
-            void act(
-              () => api('PUT', `campaigns/${here.id}/members/${id}`, { role: 'player' }),
-              `${nameOf(id)} is in ${here.name} now.`,
-            )
           }
         />
       )}
@@ -433,7 +436,7 @@ export function Home({ tour }: { tour: () => void }) {
                     chosen.length
                       ? [
                           ['Add a tag…', () => setAsk({ what: 'tag', rows: chosen })],
-                          ['Move to a campaign…', () => setAsk({ what: 'move', rows: chosen })],
+                          ['Move or copy to a campaign…', () => setAsk({ what: 'move', rows: chosen })],
                           ['Put away', () => void change('archive', chosen, `${n_(chosen.length)} put away.`)],
                           [
                             'Bring back',
@@ -473,10 +476,9 @@ export function Home({ tour }: { tour: () => void }) {
         </section>
       ))}
       {none.length > 0 && (
-        <section style={{ marginTop: '2rem' }}>
-          <h2 style={{ marginBottom: '.8rem' }}>Players without a character here</h2>
-          <p>{none.map(nameOf).join(', ')}</p>
-        </section>
+        <p class="soft" style={{ marginTop: '1.5rem' }}>
+          No character here yet: {none.map(nameOf).join(', ')}.
+        </p>
       )}
       {away.length > 0 && (
         <details class="away" open={narrowed || undefined}>
@@ -525,68 +527,63 @@ export function Home({ tour }: { tour: () => void }) {
     </div>
   );
 }
-/** Characters and people that could be in the open campaign and aren't, each with a button that brings them in. */
-function Waiting({
-  at,
-  v,
-  rows,
-  bring,
-  add,
-}: {
-  at: CampaignCard;
-  v: Roster;
-  rows: RosterRow[];
-  bring: (r: RosterRow) => void;
-  add: (id: string) => void;
-}) {
+/** What a DM or player has put aside with "Not now", by id: it doesn't come back, whichever campaign is open. */
+const quiet = (): string[] => {
+  try {
+    const l = JSON.parse(localStorage.getItem('rosterQuiet') ?? '[]');
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+};
+/** One line about someone who may have been left out, until it is dealt with or put aside. */
+function News({ at, v, bring }: { at: CampaignCard; v: Roster; bring: (r: RosterRow) => void }) {
   const { me } = useApp();
+  const [off, setOff] = useState(quiet);
   const dm = at.role === 'dm';
-  const mine = rows.some((r) => r.owner === me.id && r.campaign === at.id);
-  const list = [
-    // one's own spare ones aren't news to someone who has a character here
-    ...rows.filter((r) => r.owner === me.id && !r.campaign && !r.archived && !dm && !mine),
-    ...v.rows.filter((r) => dm && r.outside && !r.archived && v.players[at.id]?.includes(r.owner)),
-  ];
-  const people = dm ? v.nowhere : [];
-  if (!list.length && !people.length) return null;
+  const has = (who: string) => v.rows.some((r) => r.owner === who && r.campaign === at.id);
+  const fresh = (id: string) => !off.includes(id);
+  const people = dm ? v.nowhere.filter(fresh) : [];
+  // someone with a character here has their others elsewhere on purpose
+  const left = v.rows.filter(
+    (r) =>
+      !r.campaign &&
+      !r.archived &&
+      !has(r.owner) &&
+      fresh(r.id) &&
+      (dm ? r.outside && v.players[at.id]?.includes(r.owner) : r.owner === me.id),
+  );
+  if (!people.length && !left.length) return null;
+  const said = (l: string[]) => (l.length > 3 ? `${l.slice(0, 2).join(', ')} and ${l.length - 2} more` : l.join(', '));
+  const text = [
+    people.length &&
+      `${said(people.map((x) => v.names[x]))} ${people.length === 1 ? 'has a profile, but is' : 'have profiles, but are'} in no campaign.`,
+    left.length &&
+      `${said(left.map((r) => r.name || 'Unnamed'))} ${left.length === 1 ? 'isn’t' : 'aren’t'} in ${at.name}${dm ? '' : ', so its DM can’t see them'}.`,
+  ].filter(Boolean);
   return (
-    <section class="panel stack tight" style={{ marginBottom: '1.5rem' }}>
-      <h2>Not in {at.name} yet</h2>
-      <div>
-        {people.map((id) => (
-          <div class="line" key={id}>
-            <span class="grow">
-              <b>{v.names[id]}</b>
-              <br />
-              <small>Has a profile, but is in no campaign. Their characters come along.</small>
-            </span>
-            <button aria-label={`Add ${v.names[id]}`} onClick={() => add(id)}>
-              Add player
-            </button>
-          </div>
-        ))}
-        {list.map((r) => (
-          <div class="line" key={r.id}>
-            <span class="grow">
-              <b>{r.name || 'Unnamed'}</b>
-              <br />
-              <small>
-                {[r.owner !== me.id && v.names[r.owner], r.classes || 'No class yet', `${r.edition} rules`]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-            </span>
-            <button aria-label={`Bring in ${r.name || 'Unnamed'}`} onClick={() => bring(r)}>
-              Bring in
-            </button>
-          </div>
-        ))}
-      </div>
-    </section>
+    <div class="rosternews" role="status">
+      <span class="grow">{text.join(' ')}</span>
+      {dm ? (
+        <a class="btn" href={`#/campaigns/${at.id}`}>
+          Manage players
+        </a>
+      ) : (
+        <button onClick={() => bring(left[0])}>Bring in{left.length > 1 ? ` ${left[0].name || 'Unnamed'}` : ''}</button>
+      )}
+      <button
+        class="quiet"
+        onClick={() => {
+          const next = [...new Set([...off, ...people, ...left.map((r) => r.id)])].slice(-500);
+          localStorage.setItem('rosterQuiet', JSON.stringify(next));
+          setOff(next);
+        }}
+      >
+        Not now
+      </button>
+    </div>
   );
 }
-type Change = (what: string, list: RosterRow[], done: string, more?: object) => Promise<boolean>;
-
 function Tags({
   rows,
   now,
@@ -647,82 +644,6 @@ function Tags({
             ))}
           </div>
         )}
-      </div>
-    </Dialog>
-  );
-}
-function Move({ rows, onClose, change }: { rows: RosterRow[]; onClose: () => void; change: Change }) {
-  const { campaigns } = useApp();
-  const all = (id?: string) => rows.every((r) => r.campaign === id);
-  const go_ = async (to: string | undefined, name: string) => {
-    onClose();
-    await change('move', rows, rows.length > 1 ? `Moved to ${name}.` : `${rows[0].name || 'Moved'}: now in ${name}.`, {
-      to: to ?? null,
-    });
-  };
-  return (
-    <Dialog
-      title={rows.length > 1 ? `Move ${n_(rows.length)}` : `Move ${rows[0].name || 'character'}`}
-      onClose={onClose}
-    >
-      <div class="stack">
-        <p>A character is in one campaign at a time. To play them in two, duplicate them first.</p>
-        <div class="stack tight">
-          {campaigns
-            .filter((c) => c.role && !c.archived)
-            .map((c) => (
-              <button key={c.id} class="movebtn" disabled={all(c.id)} onClick={() => void go_(c.id, c.name)}>
-                <Dot c={c.color} />
-                {c.name}
-                {all(c.id) && <small>already here</small>}
-              </button>
-            ))}
-          <button class="movebtn" disabled={all()} onClick={() => void go_(undefined, 'no campaign')}>
-            <Dot />
-            No campaign
-          </button>
-        </div>
-        <small>
-          What they have from a pack the new campaign doesn’t use won’t count there until its DM switches that pack on.
-        </small>
-      </div>
-    </Dialog>
-  );
-}
-function Give({ r, onClose, change }: { r: RosterRow; onClose: () => void; change: Change }) {
-  const { me } = useApp();
-  const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    api('GET', `campaigns/${r.campaign}/members`).then(setList, (e) => setError(errorText(e)));
-  }, []);
-  return (
-    <Dialog title={`Give ${r.name || 'this character'} to`} onClose={onClose}>
-      {error && <Note bad>{error}</Note>}
-      <div class="stack tight">
-        {list
-          ?.filter((p) => p.id !== r.owner)
-          .map((p) => (
-            <button
-              key={p.id}
-              class="movebtn"
-              onClick={() => {
-                onClose();
-                void change(
-                  'give',
-                  [r],
-                  `${r.name || 'The character'} is ${p.id === me.id ? 'yours' : `${p.name}’s`} now.`,
-                  {
-                    to: p.id,
-                  },
-                );
-              }}
-            >
-              {p.name}
-              {p.id === me.id && <small>you</small>}
-            </button>
-          ))}
-        {list?.length === 1 && <p>Nobody else is in this campaign yet.</p>}
       </div>
     </Dialog>
   );

@@ -349,9 +349,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
   const doorAt = (q: Point, within = 0.28) => {
     const k = nearest(m, q);
     const kind = k && k.off < within ? m.walls[k.edge] : undefined;
-    return k && (kind === 'door' || kind === 'open' || kind === 'locked' || kind === 'secret')
-      ? { edge: k.edge, kind }
-      : undefined;
+    return k && kind && kind !== 'wall' && kind !== 'window' ? { edge: k.edge, kind } : undefined;
   };
   const tokenAt = (q: Point) =>
     e.combatants
@@ -456,9 +454,12 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
       }
       const door_ = doorAt(q);
       if (door_) {
-        void op({ m: 'door', edge: door_.edge, to: door_.kind === 'open' ? 'door' : 'open' });
+        void op({ m: 'door', edge: door_.edge, to: door_.kind === 'open' || door_.kind === 'ajar' ? 'door' : 'open' });
         if (door_.kind === 'secret')
-          say('Secret door opened. Players can see it now, and it closes like any other door.');
+          say(
+            'Secret door opened. Players can see it now. Click it again to close it, and it looks like a wall once more.',
+          );
+        if (door_.kind === 'ajar') say('Closed. Players see a plain wall there again.');
         return;
       }
     }
@@ -872,6 +873,7 @@ function Editor({ e, m, people, act, picked, setPicked, onAdd, detail, top, ears
               locked: 'Locked door. Click to open it.',
               door: 'Closed door. Click to open it.',
               open: 'Open door. Click to close it.',
+              ajar: 'Open secret door. Click to close it: players see a plain wall again.',
             }[overDoor.kind]
           : tab === 'areas' && kit.part === 'floor' && m.floor && square
             ? floorHint(m, kit.floor, ...square)

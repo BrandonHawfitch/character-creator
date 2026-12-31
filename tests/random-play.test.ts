@@ -49,7 +49,7 @@ function play(seed: number, steps: number) {
     () => ({ m: 'back', id: id() }),
     () => ({ m: 'dash', id: id() }),
     () => ({ m: 'stand', id: id() }),
-    () => ({ m: 'walls', set: { [edge()]: r.of(['wall', 'door', 'secret', 'window', ''] as const) } }),
+    () => ({ m: 'walls', set: { [edge()]: r.of(['wall', 'door', 'secret', 'ajar', 'window', ''] as const) } }),
     () => ({
       m: 'door',
       edge: edge(),

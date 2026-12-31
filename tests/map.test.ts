@@ -243,7 +243,7 @@ describe('fog and alliances', () => {
     t.map({ m: 'brush', who: 'all', at: [at(t.e.map!, 4, 5)], to: '-' });
     expect(why('Aria', 4)).toBe('Hidden, because you painted it for everyone.');
   });
-  it('a player opens a secret door only from beside it, and it is an ordinary door from then on', () => {
+  it('a player opens a secret door only from beside it, and closed it is a secret again', () => {
     const t = split().map({ m: 'walls', set: { '10,5,v': 'secret' } });
     const try_ = (edge: string) => () => t.map({ m: 'door', edge, to: 'open', id: t.id('Aria') });
     t.map({ m: 'place', at: { [t.id('Aria')]: [7, 5] } });
@@ -253,12 +253,22 @@ describe('fog and alliances', () => {
     t.map({ m: 'place', at: { [t.id('Aria')]: [9, 5] } });
     expect(try_('10,4,v')).toThrow('There is no door there.');
     try_('10,5,v')();
-    expect(t.e.map!.walls['10,5,v']).toBe('open');
+    expect(t.e.map!.walls['10,5,v']).toBe('ajar');
     t.map({ m: 'door', edge: '10,5,v', to: 'door', id: t.id('Aria') });
+    expect(t.e.map!.walls['10,5,v']).toBe('secret');
+    // out of reach it answers like any wall, and up close it opens again
+    t.map({ m: 'place', at: { [t.id('Aria')]: [5, 5] } });
+    expect(try_('10,5,v')).toThrow('There is no door there.');
+    // the DM can open and close one from anywhere
+    t.map({ m: 'door', edge: '10,5,v', to: 'open' });
+    expect(t.e.map!.walls['10,5,v']).toBe('ajar');
+    t.map({ m: 'door', edge: '10,5,v', to: 'door' });
+    expect(t.e.map!.walls['10,5,v']).toBe('secret');
+    // an ordinary door stays ordinary
+    t.map({ m: 'walls', set: { '10,5,v': 'door' } })
+      .map({ m: 'door', edge: '10,5,v', to: 'open' })
+      .map({ m: 'door', edge: '10,5,v', to: 'door' });
     expect(t.e.map!.walls['10,5,v']).toBe('door');
-    // the DM can open one from anywhere
-    t.map({ m: 'walls', set: { '10,5,v': 'secret' } }).map({ m: 'door', edge: '10,5,v', to: 'open' });
-    expect(t.e.map!.walls['10,5,v']).toBe('open');
   });
   it('someone large reaches the lines around their space, not the ones inside it', () => {
     const w = { x: 4, y: 4, size: 2 };

@@ -62,7 +62,7 @@ Smaller choices that shape the rest:
 ### 3.1a Campaigns
 - **F1a.1** Make, open, change, finish and delete campaigns. Everything on screen belongs to the open one, whose name is always at the top.
 - **F1a.2** Joining: by the DM's QR code or link, from the list if the DM allows it, or by being added.
-- **F1a.7** A DM sees everyone who joined, with or without a character, and people who are in no campaign. Characters made before joining come along, and a DM can bring in a player's character that is in no campaign.
+- **F1a.7** A campaign's page shows everyone in it with their characters, there, in no campaign and in the DM's other campaigns, and everybody else with a profile. From there a DM adds and removes people and brings in, moves, copies, hands over or takes out characters. Characters made before joining come along. The Characters page mentions somebody new in one line, which can be put aside for good.
 - **F1a.3** Two groups can play in two campaigns at the same moment without noticing each other.
 - **F1a.4** Nobody learns anything about a campaign they aren't in, except its name and description if it can be joined.
 - **F1a.5** Data from before campaigns existed moves into one campaign by itself, after a complete copy is made.
@@ -167,9 +167,10 @@ Smaller choices that shape the rest:
 - **F12.6** Player view: turn order, party and own map in the app, beside the table. The DM decides how much it shows.
 - **F12.7** Changes reach every open screen within about a second. Changes made at the same moment are merged; only a real contradiction asks.
 - **F12.8** A fight ends by itself when the last one in it is removed. Getting up from 0 hit points, by any means, ends being unconscious and the death saves.
+- **F12.9** Conditions: the fourteen of the rules first, over thirty more specific ones a tap away, grouped and searchable, and the same everywhere. Those that change someone's own numbers are worked out; being vanished, banished or ethereal takes them off other people's maps.
 
 ### 3.13 Battle map
-- **F13.1** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it. It is saved, copied and undone with the encounter, and can be copied into another one.
+- **F13.1** A map can stand on its own or belong to an encounter: a square grid up to 80 × 80, with an optional picture, walls, windows, doors, secret doors, terrain and lights. Players use doors beside their character, on their turn. A secret door looks like a wall to them until someone beside it taps it, or the DM opens it, and again once it is closed. It is saved, copied and undone with the encounter, and can be copied into another one.
 - **F13.2** Sight is worked out per character from walls, light, darkvision, blindsight and conditions. Allies share sight and position, position only, or nothing, as the DM chooses. Explored squares stay visible but dimmed, without creatures.
 - **F13.3** The DM can show or hide any square for everyone, a group or one person. Separately from that, they can see the map exactly as any of them does, with the reason a square is seen or not.
 - **F13.4** The DM sets alliances during play, and sight changes at once.

@@ -56,7 +56,7 @@ export const keep = (m: BattleMap, at?: number): Kept => ({
   rooms: m.rooms ?? null,
 });
 
-const DOORS: (WallKind | undefined)[] = ['door', 'open', 'locked', 'secret'];
+const DOORS: (WallKind | undefined)[] = ['door', 'open', 'locked', 'secret', 'ajar'];
 
 /** Puts the chosen parts back. Whoever wasn't on the map then stays where they are, and doors drawn since stay too. */
 export function restore(m: BattleMap, k: Kept, what: readonly Part[], combatants: Pick<Combatant, 'id'>[]): BattleMap {

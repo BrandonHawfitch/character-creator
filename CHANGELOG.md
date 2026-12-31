@@ -1,5 +1,14 @@
 # Changes
 
+## 1.5.0
+
+- **Players and characters in one place.** A campaign's page lists everyone in it with their characters, wherever those are, and everybody else with a profile. Add people, and bring in, move, copy, hand over or take out characters there. The box on the Characters page is now one line that can be put aside for good.
+- A player who is added to their first campaign finds it open, without looking for it.
+- **Secret doors stay secret.** Once closed, an open secret door looks like plain wall to players again. The same tap opens it.
+- **Many more conditions**, from Blinking and Vanished to Slowed, Hasted and Outlined. The common ones come first and the rest are a tap away, grouped and searchable. Those that change numbers are worked out, Blink rolls by itself, and whoever has vanished is gone from other people's maps.
+- **Hiding explained.** The Hide panel on the map has the rules in short, and says who sees you and why, as far as you can know. The DM reads the full reason for each creature.
+- **Counters for areas** are named as they are made, can be shared by everyone, and can be renamed. Choosing one no longer makes another.
+
 ## 1.4.0
 
 From an evening of play:

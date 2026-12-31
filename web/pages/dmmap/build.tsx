@@ -54,7 +54,7 @@ export function BuildPanel({
                 wall: 'Stops sight and movement.',
                 window: 'Stops movement but not sight. Good for railings and arrow slits too.',
                 secret:
-                  'Players see an ordinary wall. It opens when a player beside it taps it, on their turn if a fight is on, or when you click it on the Move tab. From then on it is an ordinary door.',
+                  'Players see an ordinary wall. It opens when a player beside it taps it, on their turn if a fight is on, or when you click it on the Move tab. While it is open, everyone who sees it sees an open door. Closed, it is a plain wall to them again.',
               }[wall]
             }
           </p>

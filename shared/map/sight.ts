@@ -18,6 +18,8 @@ import {
   teamOf,
   unpack,
   type WallKind,
+  isAway,
+  unseen,
   whereIs,
 } from './grid.ts';
 
@@ -36,7 +38,7 @@ const plans = new Map<string, Plan>();
 
 const known = new WeakMap<object, Map<string, Plan>>();
 
-const STOPS: Record<WallKind, number> = { wall: 3, secret: 3, door: 3, locked: 3, window: 2, open: 0 };
+const STOPS: Record<WallKind, number> = { wall: 3, secret: 3, door: 3, locked: 3, window: 2, open: 0, ajar: 0 };
 
 /** With smoke, its squares block sight like rock does; such a plan is only for looking, never for moving. */
 export function planOf(g: Grid, smoke?: Uint8Array): Plan {
@@ -182,7 +184,15 @@ export interface Notice {
   feet: number;
   /** they see them; or only hear them, which players are never told by themselves; or neither */
   how: 'sees' | 'hears' | 'no';
+  why: Why;
+  /** the ally whose eyes it is, when it isn't their own */ via?: string;
 }
+/**
+ * What decides it. Seen: plain view, dim light, Perception against Stealth, a sense like blindsight, or See Invisibility.
+ * Not seen: a wall between, too dark, beaten by Stealth, invisible, on another plane, or the one looking is blind.
+ */
+export type Why =
+  'open' | 'dim' | 'alert' | 'sense' | 'magic' | 'wall' | 'dark' | 'stealth' | 'gone' | 'away' | 'blind';
 
 /** 0 dark, 1 dim, 2 bright, for every square. */
 function lightOn(s: Scene): Uint8Array {
@@ -211,7 +221,8 @@ function lightOn(s: Scene): Uint8Array {
   return out;
 }
 
-/** 0 never seen, 1 remembered, 2 seen dimly, 3 seen clearly. `sharp` marks where even the invisible show. */
+/** 0 never seen, 1 remembered, 2 seen dimly, 3 seen clearly. `sharp` marks where even the invisible show: 1 to a sense that needs no
+    light, 2 to magic that only undoes invisibility. */
 export interface Sight {
   level: Uint8Array;
   sharp: Uint8Array;
@@ -239,6 +250,7 @@ export function sights(s: Scene, people: People) {
     const t = m.tokens[c.id];
     if (!t) return out;
     const e = eyesOf(c, c.character ? people[c.character] : undefined);
+    const magic = hasTag(c, c.character ? people[c.character] : undefined, 'See Invisibility');
     for (const [x0, y0] of squaresOf(t, sizeOf(c, t))) {
       if (!inside(m, x0, y0)) continue;
       const lines = linesFrom(p, x0, y0);
@@ -266,6 +278,7 @@ export function sights(s: Scene, people: People) {
                       ? 2
                       : 0;
           if (v > out.level[i]) out.level[i] = v;
+          if (magic && v >= 2 && !out.sharp[i]) out.sharp[i] = 2;
         }
       const i = at(m, x0, y0);
       out.level[i] = Math.max(2, out.level[i]);
@@ -307,7 +320,7 @@ export function sights(s: Scene, people: People) {
         const e = solo(mate);
         for (let i = 0; i < n; i++) {
           if (e.level[i] > out.level[i]) out.level[i] = e.level[i];
-          if (e.sharp[i]) out.sharp[i] = 1;
+          if (e.sharp[i] && out.sharp[i] !== 1) out.sharp[i] = e.sharp[i];
         }
       }
       const own = m.brush[`c:${id}`];
@@ -329,6 +342,7 @@ export function sights(s: Scene, people: People) {
       const keys = layers(v);
       return squaresOf(t, sizeOf(c, t)).some(([x, y]) => inside(m, x, y) && stroke(m, keys, at(m, x, y)) !== '-');
     }
+    if (isAway(c, c.character ? people[c.character] : undefined)) return false;
     if (!spots(s, people, of(id), c.hidden ? { ...c, hidden: false } : c)) return false;
     return !t.stealth || (shareOf(m) === 'sight' ? [v, ...mates(v)] : [v]).some((x) => finds(x, c));
   };
@@ -336,13 +350,37 @@ export function sights(s: Scene, people: People) {
   const finds = (v: Combatant, c: Combatant): boolean => {
     const t = m.tokens[c.id];
     const { level, sharp } = solo(v);
-    const gone = hasTag(c, c.character ? people[c.character] : undefined, 'Invisible');
+    const gone = unseen(c, c.character ? people[c.character] : undefined);
     const alert = alertOf(v, v.character ? people[v.character] : undefined) >= (t.stealth ?? 0);
     return squaresOf(t, sizeOf(c, t)).some(([x, y]) => {
       if (!inside(m, x, y)) return false;
       const i = at(m, x, y);
-      return sharp[i] === 1 || (!gone && (level[i] === 3 || (level[i] === 2 && alert)));
+      return sharp[i] === 1 || ((!gone || sharp[i] === 2) && (level[i] === 3 || (level[i] === 2 && alert)));
     });
+  };
+  /** What one pair of eyes makes of someone, and what decides it. */
+  const look = (v: Combatant, c: Combatant): { sees: boolean; why: Why } => {
+    const no = (why: Why) => ({ sees: false, why });
+    const yes = (why: Why) => ({ sees: true, why });
+    const t = m.tokens[c.id];
+    const u = m.tokens[v.id];
+    const q = c.character ? people[c.character] : undefined;
+    if (isAway(c, q)) return no('away');
+    const gone = unseen(c, q);
+    const { level, sharp } = solo(v);
+    const on = squaresOf(t, sizeOf(c, t)).flatMap(([x, y]) => (inside(m, x, y) ? [at(m, x, y)] : []));
+    if (on.some((i) => sharp[i] === 1)) return yes('sense');
+    const shows = on.filter((i) => level[i] >= 2);
+    const can = gone ? shows.filter((i) => sharp[i] === 2) : shows;
+    if (can.some((i) => level[i] === 3)) return yes(gone ? 'magic' : 'open');
+    if (can.length && finds(v, c)) return yes(gone ? 'magic' : t.stealth ? 'alert' : 'dim');
+    if (can.length) return no('stealth');
+    if (shows.length) return no('gone');
+    if (u && eyesOf(v, v.character ? people[v.character] : undefined).blind) return no('blind');
+    const clear =
+      !!u &&
+      squaresOf(u, sizeOf(v, u)).some(([a, b]) => inside(m, a, b) && on.some((i) => linesFrom(p, a, b)[i] === 1));
+    return no(clear ? (gone ? 'gone' : 'dark') : 'wall');
   };
   /** For the DM: everyone who might notice this one, the nearest first. */
   const noticing = (id: string, ears = EARSHOT): Notice[] => {
@@ -351,6 +389,7 @@ export function sights(s: Scene, people: People) {
     if (!c || !t) return [];
     const size = sizeOf(c, t);
     const needs = t.stealth;
+    const away = isAway(c, c.character ? people[c.character] : undefined);
     const team = teamOf(m, c);
     return s.combatants
       .flatMap((v): Notice[] => {
@@ -369,11 +408,16 @@ export function sights(s: Scene, people: People) {
           : open &&
               feet <= (ears || EARSHOT) &&
               passive >= (needs ?? 0) &&
+              !away &&
               !hasTag(v, q, 'Unconscious') &&
               !hasTag(v, q, 'Deafened')
             ? 'hears'
             : 'no';
-        return [{ id: v.id, passive, needs, feet, how }];
+        const own = look(v, c);
+        const other =
+          how === 'sees' && !own.sees && shareOf(m) === 'sight' ? mates(v).find((x) => look(x, c).sees) : undefined;
+        const why = other ? look(other, c).why : how === 'sees' && !own.sees ? 'open' : own.why;
+        return [{ id: v.id, passive, needs, feet, how, why, ...(other ? { via: other.id } : {}) }];
       })
       .sort((a, b) => a.feet - b.feet);
   };
@@ -446,7 +490,7 @@ export function sights(s: Scene, people: People) {
       sharp: Uint8Array.from({ length: n }, (_, i) => Number(on.every((a) => a.sharp[i]))),
     };
   };
-  return { of, any, all, sees, why, noticing };
+  return { of, any, all, sees, why, noticing, look };
 }
 
 /** The stroke that counts on a square, the most personal first. */
@@ -470,11 +514,11 @@ function paint(m: BattleMap, who: string[], level: Uint8Array, seen?: Uint8Array
 /** Whether someone looking with this sight sees this combatant. */
 export function spots(s: Scene, people: People, sight: Sight, c: Combatant): boolean {
   const t = s.map.tokens[c.id];
-  if (!t || c.hidden) return false;
-  const gone = hasTag(c, c.character ? people[c.character] : undefined, 'Invisible');
+  const q = c.character ? people[c.character] : undefined;
+  if (!t || c.hidden || isAway(c, q)) return false;
+  const gone = unseen(c, q);
   return squaresOf(t, sizeOf(c, t)).some(
-    ([x, y]) =>
-      inside(s.map, x, y) && sight.level[at(s.map, x, y)] >= 2 && (!gone || sight.sharp[at(s.map, x, y)] === 1),
+    ([x, y]) => inside(s.map, x, y) && sight.level[at(s.map, x, y)] >= 2 && (!gone || sight.sharp[at(s.map, x, y)] > 0),
   );
 }
 
@@ -491,8 +535,7 @@ export function listenFor(s: Scene, people: People, id: string, ears: number): B
   const c = s.combatants.find((x) => x.id === id);
   const t = m.tokens[id];
   const rest = (m.heard ?? []).filter((h) => h.who !== id);
-  const gone =
-    !!c && !!t && !c.hidden && !c.out && hasTag(c, c.character ? people[c.character] : undefined, 'Invisible');
+  const gone = !!c && !!t && !c.hidden && !c.out && unseen(c, c.character ? people[c.character] : undefined);
   const by =
     gone && ears
       ? sights(s, people)
